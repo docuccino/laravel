@@ -48,9 +48,11 @@ function arrayChoicesBuild(): GenerationResult
 it('emits choice lists beside an array rule byte-identical to their committed goldens', function (): void {
     $result = arrayChoicesBuild();
 
-    assertGolden('array-choices.uir.json', (new UirEmitter)->emit($result->document));
-    assertGolden('array-choices.openapi31.json', (new OpenApi31DownlevelEmitter)->emit($result->document));
-    assertGolden('array-choices.openapi30.json', (new OpenApi30DownlevelEmitter)->emit($result->document));
+    $name = notInRefusesAnyElement() ? 'array-choices.any-element' : 'array-choices';
+
+    assertGolden($name.'.uir.json', (new UirEmitter)->emit($result->document));
+    assertGolden($name.'.openapi31.json', (new OpenApi31DownlevelEmitter)->emit($result->document));
+    assertGolden($name.'.openapi30.json', (new OpenApi30DownlevelEmitter)->emit($result->document));
 });
 
 /*
@@ -80,13 +82,15 @@ it('takes every list whose elements the server takes, and refuses the rest', fun
     // Every case listed, so the items are the enum's own component.
     'listed grades' => [['grades' => [1, 3]], true, true],
     'a grade no case is' => [['grades' => [4]], false, false],
-    // `not_in` beside `array` refuses a list whose every element it lists, and no other.
-    'a muted word among others' => [['muted' => ['spam', 'politics']], true, true],
+    // `not_in` beside `array` refuses a list by the elements it lists: any one of them, or before Laravel 12.75
+    // and 13.45 only all of them, which an empty list also is.
+    'a muted word among others' => [['muted' => ['spam', 'politics']], ! notInRefusesAnyElement(), ! notInRefusesAnyElement()],
     'only muted words' => [['muted' => ['spam', 'ads']], false, false],
-    'nothing muted, which every listed element is' => [['muted' => []], false, false],
+    'nothing muted' => [['muted' => []], notInRefusesAnyElement(), notInRefusesAnyElement()],
     'muted null' => [['muted' => null], true, true],
     'only excluded ids' => [['ids' => [1, 2]], false, false],
-    'an id not excluded' => [['ids' => [1, 3]], true, true],
+    'an excluded id beside one that is not' => [['ids' => [1, 3]], ! notInRefusesAnyElement(), ! notInRefusesAnyElement()],
+    'an id not excluded' => [['ids' => [3]], true, true],
     // `list` is not `array`, so `in` compares the value itself, which no list is.
     'a listed list' => [['listed' => ['a']], false, false],
 ]);

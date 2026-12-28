@@ -102,11 +102,11 @@ it('keeps the array rule when the only child is a wildcard, which IS an array', 
 
 /*
  * Beside Laravel's `array` rule, `in` compares each element of an array value, so it is the items' rule, and
- * `not_in` refuses an array whose every element is listed, which is the container's. Without `array` —
- * `list` included — both compare the value itself and stand. Laravel reads it so in 12 and 13 alike
- * (`ValidatesAttributes::validateIn()`), whatever order the rules are written in.
+ * without it — `list` included — the value itself, and stands. `not_in` refuses an array holding any listed
+ * element, `list` or `array`, so it is the items' rule too; before Laravel 12.75 and 13.45 it refuses one beside
+ * `array` whose every element is listed, which is the container's. The order the rules are written in is no matter.
  */
-it('moves in beside array onto the items, and reads not_in beside it as the elements', function (array $fields, array $expected): void {
+it('moves in beside array onto the items, and not_in where the framework reads it so', function (array $fields, array $expected): void {
     expect(normalizedNames($fields))->toBe($expected);
 })->with([
     'no item rules, so the item key is written beside its list' => [
@@ -131,11 +131,11 @@ it('moves in beside array onto the items, and reads not_in beside it as the elem
     ],
     'not_in' => [
         ['tags' => ['array', 'not_in']],
-        ['tags' => ['array_or_object', 'array_not_in']],
+        notInRefusesAnyElement() ? ['tags' => ['array_or_object'], 'tags.*' => ['not_in']] : ['tags' => ['array_or_object', 'array_not_in']],
     ],
     'list, which is not array' => [
         ['tags' => ['list', 'in', 'not_in']],
-        ['tags' => ['list', 'in', 'not_in']],
+        notInRefusesAnyElement() ? ['tags' => ['list', 'in'], 'tags.*' => ['not_in']] : ['tags' => ['list', 'in', 'not_in']],
     ],
     // An enum rule asks the enum's tryFrom() about the value, which an array never is.
     'an enum rule' => [

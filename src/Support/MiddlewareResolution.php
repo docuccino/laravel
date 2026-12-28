@@ -27,8 +27,8 @@ final class MiddlewareResolution
      * because it cannot be one: without the groups map a group name is indistinguishable from an alias,
      * and taking the map would give this the expansion job the route resolver already owns.
      *
-     * What "its class" is changed in Laravel 13.39. Before, it is the whole resolved name, so an entry
-     * with arguments is only removed by the same arguments. From 13.39 it is the name without its
+     * What "its class" is changed in Laravel 13.39 and back in 13.46. Outside those, it is the whole resolved name, so an entry
+     * with arguments is only removed by the same arguments. Within them it is the name without its
      * arguments, so an exclusion naming a middleware bare removes it whatever arguments it carries.
      * `$bareCoversArguments` says which of the two the installed framework does.
      *
@@ -145,7 +145,7 @@ final class MiddlewareResolution
 
     /**
      * The framework's subclass fallback, gate included: it asks `class_exists()` of both sides first,
-     * so neither an excluded name with arguments nor, before 13.39, a gathered one ever reaches it.
+     * so neither an excluded name with arguments nor, outside 13.39 to 13.45, a gathered one ever reaches it.
      *
      * @param  list<string>  $excluded
      */

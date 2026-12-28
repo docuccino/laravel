@@ -21,6 +21,7 @@ use Docuccino\Core\Provenance\RootRelativeSourcePathResolver;
 use Docuccino\Core\Support\ConfiguredKeyword;
 use Docuccino\Core\Support\ConfinedPath;
 use Docuccino\Core\Support\Hydrate;
+use Docuccino\Core\Support\YamlExpansion;
 use Docuccino\Laravel\Config\BuildConfig;
 use Docuccino\Laravel\Config\ConfiguredDocuments;
 use Docuccino\Laravel\Config\ConfiguredFlags;
@@ -383,7 +384,7 @@ final class DocumentBuilder
                         message: sprintf(
                             'Skipped overlay %s: %s',
                             $paths->relative($file),
-                            $messages->relative($exception->getMessage()),
+                            $exception instanceof ParseException && YamlExpansion::refused($exception) ? YamlExpansion::REASON : $messages->relative($exception->getMessage()),
                         ),
                     );
                 }

@@ -755,8 +755,10 @@ it('publishes an exclusion-only rule no narrower than the server reads it', func
 
 /*
  * Beside Laravel's `array` rule, `in` and `not_in` compare an array value's elements, each by its string, and
- * refuse an element that is itself an array: `array|in:a,b` takes `["a"]` and `[]`, and `array|not_in:a,b`
- * refuses exactly those. Without `array` — `list` included — they compare the value, which no array matches.
+ * `in` refuses an element that is itself an array: `array|in:a,b` takes `["a"]` and `[]`. Without `array` —
+ * `list` included — `in` compares the value, which no array matches. `not_in` refuses an array holding any
+ * listed element, whatever stands beside it, or before Laravel 12.75 and 13.45 one beside `array` whose every
+ * element is listed.
  * Each row states the server's answer, read from Laravel itself, and the document's, read through the
  * normalizer every recovery runs. They differ only where a row's comment says why.
  */
@@ -804,18 +806,22 @@ it('publishes in and not_in beside array as the elements Laravel compares', func
     'a list with no array rule' => [['f' => 'in:a,b'], ['a'], false, false],
     'every element excluded' => [['f' => 'array|not_in:a,b'], ['a'], false, false],
     'an element not excluded' => [['f' => 'array|not_in:a,b'], ['c'], true, true],
-    'one element of two excluded' => [['f' => 'array|not_in:a,b'], ['a', 'c'], true, true],
-    'no elements, which are all excluded' => [['f' => 'array|not_in:a,b'], [], false, false],
+    'one element of two excluded' => [['f' => 'array|not_in:a,b'], ['a', 'c'], ! notInRefusesAnyElement(), ! notInRefusesAnyElement()],
+    'no elements, beside an exclusion' => [['f' => 'array|not_in:a,b'], [], notInRefusesAnyElement(), notInRefusesAnyElement()],
     'an element that is an array, never excluded' => [['f' => 'array|not_in:a,b'], [['a']], true, true],
-    'an object whose value is excluded' => [['f' => 'array|not_in:a,b'], ['k' => 'a'], false, false],
+    // On the items, the exclusion says nothing of an object's values, as `in` does not: the wider answer.
+    'an object whose value is excluded' => [['f' => 'array|not_in:a,b'], ['k' => 'a'], false, notInRefusesAnyElement()],
     'an object whose value is not excluded' => [['f' => 'array|not_in:a,b'], ['k' => 'c'], true, true],
     'null beside nullable, not excluded' => [['f' => 'nullable|array|not_in:a,b'], null, true, true],
     // Laravel compares each element's string, so it excludes a number and its string alike, and `true` as "1".
     'an excluded number' => [['f' => 'array|not_in:1,2', 'f.*' => 'integer'], [1], false, false],
     'an excluded number as a string' => [['f' => 'array|not_in:1,2'], ['1', 2], false, false],
-    'true, excluded as 1' => [['f' => 'array|not_in:1,2'], [true], false, false],
-    'a number not excluded' => [['f' => 'array|not_in:1,2', 'f.*' => 'integer'], [1, 3], true, true],
-    'a list beside list, never excluded' => [['f' => 'list|not_in:a,b'], ['a'], true, true],
+    // Untyped items read the list as integers, as a bare `not_in` does, and leave out the server's other spelling.
+    'true, excluded as 1' => [['f' => 'array|not_in:1,2'], [true], false, notInRefusesAnyElement()],
+    'an excluded number beside one that is not' => [['f' => 'array|not_in:1,2', 'f.*' => 'integer'], [1, 3], ! notInRefusesAnyElement(), ! notInRefusesAnyElement()],
+    'a number not excluded' => [['f' => 'array|not_in:1,2', 'f.*' => 'integer'], [3], true, true],
+    'a listed element beside list' => [['f' => 'list|not_in:a,b'], ['a'], ! notInRefusesAnyElement(), ! notInRefusesAnyElement()],
+    'an element not listed beside list' => [['f' => 'list|not_in:a,b'], ['c'], true, true],
 ]);
 
 it('lists a whole enum cast to another type inline, with its names and its sentence', function (): void {

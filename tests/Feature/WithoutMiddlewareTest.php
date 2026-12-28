@@ -109,8 +109,8 @@ beforeEach(function (): void {
 });
 
 it('drops excluded middleware from the resolved route descriptor', function (): void {
-    // laravel/framework#62166, released in 13.39: a bare exclusion removes the middleware whatever its arguments.
-    $bareCoversArguments = version_compare(app()->version(), '13.39.0', '>=');
+    // laravel/framework#62166, released in 13.39 and undone in 13.46 (#62765): a bare exclusion removes the middleware whatever its arguments.
+    $bareCoversArguments = version_compare(app()->version(), '13.39.0', '>=') && version_compare(app()->version(), '13.46.0', '<');
     $document = app(DocumentConfigFactory::class)
         ->make('default', documentSettings(), 'skeleton');
 
@@ -209,12 +209,12 @@ it('publishes the 401 and the security requirement for exactly the routes that s
 
 /**
  * A bare exclusion of a middleware written with arguments, published as the installed framework runs
- * it: Laravel 13.39 removes the middleware (laravel/framework#62166), so the document publishes no 401,
- * security requirement or 429 it would not enforce; earlier releases keep it running, so the document
+ * it: Laravel 13.39 to 13.45 removes the middleware (laravel/framework#62166), so the document publishes no 401,
+ * security requirement or 429 it would not enforce; every other release keeps it running, so the document
  * keeps them.
  */
 it('publishes a bare exclusion of a middleware with arguments as the installed framework runs it', function (): void {
-    $bareCoversArguments = version_compare(app()->version(), '13.39.0', '>=');
+    $bareCoversArguments = version_compare(app()->version(), '13.39.0', '>=') && version_compare(app()->version(), '13.46.0', '<');
     $document = generateDocument(static function (array $raw): array {
         $raw['security'] = [
             'schemes' => ['bearer' => ['type' => 'http', 'scheme' => 'bearer']],

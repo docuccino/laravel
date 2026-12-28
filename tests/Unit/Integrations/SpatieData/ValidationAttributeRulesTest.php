@@ -50,6 +50,14 @@ it('reads every validation attribute laravel-data ships to the rule laravel-data
         'Exclude' => ['', 'new \Illuminate\Validation\Rules\ExcludeIf(true)'],
     ];
 
+    $scenario = 'Spatie\\LaravelData\\Attributes\\Validation\\RulesWhenScenario';
+    if (class_exists($scenario)) {
+        // From 4.24. Its rules hold only in the scenario a request is created with, so none is every request's.
+        $rows['RulesWhenScenario'] = 'Holds only in a named scenario.';
+        expect((new $scenario('update', 'min:3'))->appliesTo(null))->toBeFalse()
+            ->and((new DataClassReflector)->attributeRules(attributeCarrier($scenario, '"update", "min:3"'), 'value'))->toBe([[], []]);
+    }
+
     $compared = [];
     $apart = [];
     $wrong = [];

@@ -81,14 +81,14 @@ function spatieArrayChoicesBuild(): GenerationResult
 }
 
 it('emits choice attributes on Spatie Data array properties byte-identical to their committed golden', function (): void {
-    assertGolden('spatie-array-choices.uir.json', (new UirEmitter)->emit(spatieArrayChoicesBuild()->document));
+    assertGolden(notInRefusesAnyElement() ? 'spatie-array-choices.any-element.uir.json' : 'spatie-array-choices.uir.json', (new UirEmitter)->emit(spatieArrayChoicesBuild()->document));
 });
 
 /*
  * Each row says whether laravel-data takes the body, by the rules it hands Laravel, and the document answers the
  * same. laravel-data adds `array` to an array-typed property, and beside it Laravel compares an `in` or `not_in`
  * with each element of the value: `#[In('a', 'b')]` takes `["a"]` and `[]` and refuses `["c"]`, and
- * `#[NotIn('a', 'b')]` refuses exactly those. A map's values are its elements. A `rules()` override replaces
+ * `#[NotIn('a', 'b')]` refuses by its elements ({@see notInRefusesAnyElement()}). A map's values are its elements. A `rules()` override replaces
  * the `array` rule with the rest, unless the class merges its rules.
  */
 it('takes every array laravel-data takes through a choice attribute, and refuses the rest', function (string $class, array $body, bool $accepted): void {
@@ -109,13 +109,14 @@ it('takes every array laravel-data takes through a choice attribute, and refuses
     'one element of two not listed' => [ArrayChoicesData::class, ['tags' => ['a', 'c']], false],
     'a listed value that is no array' => [ArrayChoicesData::class, ['tags' => 'a'], false],
     'every element excluded' => [ArrayChoicesData::class, ['blocked' => ['a']], false],
-    'no elements, which are all excluded' => [ArrayChoicesData::class, ['blocked' => []], false],
+    'no elements, beside an exclusion' => [ArrayChoicesData::class, ['blocked' => []], notInRefusesAnyElement()],
     'an element not excluded' => [ArrayChoicesData::class, ['blocked' => ['c']], true],
-    'one element of two excluded' => [ArrayChoicesData::class, ['blocked' => ['a', 'c']], true],
+    'one element of two excluded' => [ArrayChoicesData::class, ['blocked' => ['a', 'c']], ! notInRefusesAnyElement()],
     'a map whose value is listed' => [ArrayChoicesData::class, ['labels' => ['k' => 'a']], true],
     'a map whose value is not listed' => [ArrayChoicesData::class, ['labels' => ['k' => 'a', 'j' => 'c']], false],
     'a map whose every value is excluded' => [ArrayChoicesData::class, ['banned' => ['k' => 'a']], false],
-    'a map with a value not excluded' => [ArrayChoicesData::class, ['banned' => ['k' => 'a', 'j' => 'c']], true],
+    'a map with a value not excluded' => [ArrayChoicesData::class, ['banned' => ['k' => 'a', 'j' => 'c']], ! notInRefusesAnyElement()],
+    'a map with no value excluded' => [ArrayChoicesData::class, ['banned' => ['k' => 'c']], true],
     'null beside nullable' => [ArrayChoicesData::class, ['maybe' => null], true],
     'a listed element beside nullable' => [ArrayChoicesData::class, ['maybe' => ['b']], true],
     'an element not listed beside nullable' => [ArrayChoicesData::class, ['maybe' => ['c']], false],

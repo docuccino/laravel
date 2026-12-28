@@ -621,17 +621,18 @@ it('names a rule as refusing a null exactly where the installed validator fails 
 
 /*
  * The same answers stated from the contract rather than asked for, so the check above cannot pass by the two
- * sides agreeing on a wrong spelling. Laravel 13 type-checks the value before `ascii` and the digit and
- * prefix rules, where 12 hands a null on and lets it through; `base64` is a rule 13 added.
+ * sides agreeing on a wrong spelling. Laravel 13, and 12 from 12.75, type-check the value before `ascii` and
+ * the digit and prefix rules, where an earlier 12 hands a null on and lets it through. Only 13 does before
+ * `digits_between`, and `base64` is a rule 13 added.
  */
-it('names a rule set as refusing a null exactly where the installed Laravel does', function (string $rules, bool $on12, bool $on13): void {
+it('names a rule set as refusing a null exactly where the installed Laravel does', function (string $rules, bool $before, bool $since, string $release = '12.75.0'): void {
     $parsed = array_map(static function (string $rule): ValidationRule {
         [$name, $parameters] = array_pad(explode(':', $rule, 2), 2, null);
 
         return ValidationRule::of($name, $parameters === null ? [] : explode(',', $parameters));
     }, explode('|', $rules));
 
-    expect(NullRejection::rejects($parsed))->toBe((int) explode('.', Application::VERSION)[0] >= 13 ? $on13 : $on12);
+    expect(NullRejection::rejects($parsed))->toBe(version_compare(Application::VERSION, $release, '>=') ? $since : $before);
 })->with([
     'nullable' => ['nullable|uuid', false, false],
     'a bound alone' => ['max:36', false, false],
@@ -641,11 +642,11 @@ it('names a rule set as refusing a null exactly where the installed Laravel does
     'a condition beside a form rule' => ['required_if:other,yes|string', true, true],
     'an empty string among the choices' => ['in:,web', false, false],
     'ascii' => ['ascii', false, true],
-    'no digits' => ['digits_between:0,4', false, true],
+    'no digits' => ['digits_between:0,4', false, true, '13.0.0'],
     'a digit bound' => ['max_digits:3', false, true],
     'a refused prefix' => ['doesnt_start_with:x', false, true],
     'a refused suffix' => ['doesnt_end_with:x', false, true],
-    'a rule only 13 has' => ['base64', false, true],
+    'a rule only 13 has' => ['base64', false, true, '13.0.0'],
     // Never asked: it needs a database, and a build may not query one.
     'a store' => ['exists:users,id', false, false],
 ]);

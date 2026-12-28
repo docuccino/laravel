@@ -50,7 +50,10 @@ final class RuleSetNormalizer
     /** The word it lacks for the container nothing decided — a value that may be either. */
     public const UNDECIDED_RULE = 'array_or_object';
 
-    /** `not_in` beside `array`, which refuses an array whose every element is listed ({@see elementChoices()}). */
+    /**
+     * `not_in` beside `array` on a Laravel that refuses only an array whose every element is listed
+     * ({@see elementChoices()}).
+     */
     public const ARRAY_NOT_IN_RULE = 'array_not_in';
 
     /**
@@ -104,6 +107,7 @@ final class RuleSetNormalizer
 
         $out = [];
         $arrays = [];
+        $lists = [];
         foreach ($fields as $field => $fieldRules) {
             $path = (string) $field;
             $out[$field] = match (true) {
@@ -112,33 +116,41 @@ final class RuleSetNormalizer
                 default => $fieldRules,
             };
 
-            if (in_array('array', array_map(static fn (ValidationRule $rule): string => $rule->name, $fieldRules), true)) {
+            $names = array_map(static fn (ValidationRule $rule): string => $rule->name, $fieldRules);
+            if (in_array('array', $names, true)) {
                 $arrays[] = $path;
+            } elseif (in_array('list', $names, true)) {
+                $lists[] = $path;
             }
         }
 
         // After the containers are decided, so an item key this writes decides none of them.
-        return self::elementChoices($out, $arrays);
+        return self::elementChoices($out, $arrays, $lists);
     }
 
     /**
      * Beside Laravel's `array` rule, `in` and `not_in` read an array value's elements rather than the value:
      * `array|in:a,b` takes `["a"]`, `["a", "b"]` and `[]`, refusing `["c"]` and an element that is itself an
-     * array, and `array|not_in:a,b` refuses exactly the arrays that takes. So `in` moves onto the items, as
-     * `field.*` (written if no rule names it), where an item rule types it; and `not_in` becomes
-     * {@see ARRAY_NOT_IN_RULE}. Without `array` (`list` included) both read the value, and stand.
+     * array. So `in` moves onto the items, as `field.*` (written if no rule names it), where an item rule
+     * types it. Without `array` (`list` included) it reads the value, and stands.
+     *
+     * `not_in` depends on the framework ({@see NotInElements}). Where any listed element refuses the array,
+     * `list` included, it moves onto the items as `in` does. Where only an array whose every element is
+     * listed is refused, it becomes {@see ARRAY_NOT_IN_RULE}, and stands beside `list`.
      *
      * @param  array<string, list<ValidationRule>>  $fields
      * @param  list<string>  $arrays  the fields stating `array`, as written
+     * @param  list<string>  $lists  the fields stating `list` and no `array`
      * @return array<string, list<ValidationRule>>
      */
-    private static function elementChoices(array $fields, array $arrays): array
+    private static function elementChoices(array $fields, array $arrays, array $lists): array
     {
         $rewritten = [];
         $moved = [];
 
         foreach ($fields as $field => $rules) {
-            if (! in_array((string) $field, $arrays, true)) {
+            $array = in_array((string) $field, $arrays, true);
+            if (! $array && ! in_array((string) $field, $lists, true)) {
                 $rewritten[$field] = $rules;
 
                 continue;
@@ -146,9 +158,10 @@ final class RuleSetNormalizer
 
             $kept = [];
             foreach ($rules as $rule) {
-                match ($rule->name) {
-                    'in' => $moved[$field.'.*'][] = $rule,
-                    'not_in' => $kept[] = ValidationRule::of(self::ARRAY_NOT_IN_RULE, $rule->parameters, $rule->note),
+                match (true) {
+                    $rule->name === 'in' && $array,
+                    $rule->name === 'not_in' && NotInElements::refusesAny() => $moved[$field.'.*'][] = $rule,
+                    $rule->name === 'not_in' && $array => $kept[] = ValidationRule::of(self::ARRAY_NOT_IN_RULE, $rule->parameters, $rule->note),
                     default => $kept[] = $rule,
                 };
             }

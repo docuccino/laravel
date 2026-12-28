@@ -155,8 +155,8 @@ final class RequestHeadersExtension implements OperationExtension
         $reflection = new ReflectionClass($action);
         foreach (LaravelActionHooks::HOOKS as $name) {
             $method = $name === self::AUTHORIZE || ! $reflection->hasMethod($name) ? null : $reflection->getMethod($name);
-            $file = $method?->getFileName();
-            if ($method === null || $file === false || $file === null) {
+            $file = $method === null ? false : $method->getFileName();
+            if ($method === null || $file === false) {
                 continue;
             }
 

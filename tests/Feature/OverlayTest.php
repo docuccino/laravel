@@ -36,6 +36,16 @@ it('degrades an unparseable overlay YAML file to a warning', function (): void {
         ->and($result->document->toArray())->toHaveKey('paths');
 });
 
+it('says what to write instead when an overlay\'s aliases repeat too much', function (): void {
+    file_put_contents($this->overlayDir.'/aliases.yaml', "overlay: 1.0.0\nx-a: &a [1]\nx-b:\n".str_repeat("  - *a\n", 5_000));
+    setBuild('documents.default.overlays', [$this->overlayDir.'/*.yaml']);
+
+    $warnings = diagnosticsCoded(app(DocumentBuilder::class)->build('default', WorkbenchEngine::make())->diagnostics, 'overlay.invalid');
+    expect($warnings)->toHaveCount(1)
+        ->and($warnings[0]->message)->toContain('write the values out instead')
+        ->and($warnings[0]->message)->not->toContain('constructor');
+});
+
 it('degrades an unsupported overlay version to a warning', function (): void {
     file_put_contents($this->overlayDir.'/future.yaml', "overlay: 2.0.0\nactions: []\n");
     setBuild('documents.default.overlays', [$this->overlayDir.'/*.yaml']);

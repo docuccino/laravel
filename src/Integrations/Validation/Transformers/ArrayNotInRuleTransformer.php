@@ -13,7 +13,7 @@ use Docuccino\Laravel\Integrations\Validation\RuleSetNormalizer;
 
 /**
  * `not_in` beside `array`, which the normalizer renames ({@see RuleSetNormalizer::ARRAY_NOT_IN_RULE}) and
- * nobody writes: Laravel refuses an array or object whose every element is listed, `[]` included, and
+ * nobody writes: a Laravel before 12.75 and 13.45 refuses an array or object whose every element is listed, `[]` included, and
  * takes any other. So `not` holds the container's type, keeping a null the field admits out of it, and the
  * elements' list, holding every scalar Laravel compares as an entry, since nothing here types them.
  */

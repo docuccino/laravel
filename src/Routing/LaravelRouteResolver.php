@@ -286,7 +286,7 @@ final class LaravelRouteResolver implements RouteResolver
 
     /**
      * Whether the installed framework's `withoutMiddleware('x')` removes an `x:argument`, as Laravel 13.39
-     * began to ({@see MiddlewareResolution::subtract()}). Asked of the router's own subtraction rather
+     * to 13.45 did ({@see MiddlewareResolution::subtract()}). Asked of the router's own subtraction rather
      * than of a version, so a backport or a fork answers for itself.
      */
     private function bareCoversArguments(): bool

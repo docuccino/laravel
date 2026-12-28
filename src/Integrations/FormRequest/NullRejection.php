@@ -14,8 +14,8 @@ use Throwable;
 /**
  * Whether Laravel's validator rejects a key that is PRESENT with a null value — what a copied input holds
  * when the header or query value it copies was not sent, so the answer is whether that part is required.
- * The installed framework is asked rather than a table, because the answer moves between versions (13
- * type-checks `ascii` and the digit rules, which 12 lets a null through); `composer.lock` keys the cache.
+ * The installed framework is asked rather than a table, because the answer moves between versions (13,
+ * and 12 from 12.75, type-check `ascii` and most digit rules, which an earlier 12 lets a null through); `composer.lock` keys the cache.
  * Only rules whose verdict reads nothing but the value and their own parameters are asked; any other rule
  * adds no claim, so an unknown publishes the part optional — the wider claim, never a false one.
  */
@@ -124,7 +124,7 @@ final class NullRejection
         // A copy is only ever read off a FormRequest, so `laravel/framework`, and its validator, is installed.
         self::$factory ??= new Factory(new Translator(new ArrayLoader, 'en'));
 
-        // Laravel 12 hands the null to string functions, which PHP reports as deprecated: the validator's
+        // An earlier Laravel hands the null to string functions, which PHP reports as deprecated: the validator's
         // business, and not a warning the build should raise.
         set_error_handler(static fn (): bool => true);
 
