@@ -9,6 +9,7 @@ use Docuccino\Core\Extensions\Context\RouteContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Facts\Fact;
 use Docuccino\Core\Facts\FactsBundle;
+use Docuccino\Core\Facts\TypedFact;
 use Docuccino\Laravel\Routing\OasPath;
 
 /**
@@ -43,6 +44,7 @@ abstract class BundledExtension implements OperationExtension
 
     protected function state(OperationDraft $operation, RouteContext $context, Fact $fact): void
     {
-        $operation->state($fact);
+        $schema = $fact instanceof TypedFact ? $fact->schema() : null;
+        $operation->state($schema === null ? $fact : $fact->withSchema(BundledTypes::marked($schema)));
     }
 }

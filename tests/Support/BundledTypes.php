@@ -18,6 +18,9 @@ use Docuccino\Laravel\Facts\TypeFacts;
  */
 final class BundledTypes
 {
+    /** No component's name can start so. */
+    private const string MARK = 'bundle:';
+
     private ?ComponentRegistry $components = null;
 
     public function __construct(private readonly ?FactsBundle $bundle = null) {}
@@ -26,6 +29,20 @@ final class BundledTypes
     public static function assembling(): ?Closure
     {
         return app()->bound(self::class) ? app(self::class)->handle(...) : null;
+    }
+
+    /**
+     * The schema of a fact, each type it names marked as the bundle's: only {@see handle()} knows the slot it has,
+     * and until then a component of the build may go by the same name.
+     *
+     * @param  array<string, mixed>  $schema
+     * @return array<string, mixed>
+     */
+    public static function marked(array $schema): array
+    {
+        preg_match_all('~"#/components/schemas/([^"]+)"~', json_encode($schema, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), $named);
+
+        return ComponentNames::rename($schema, array_combine($named[1], array_map(static fn (string $key): string => self::MARK.$key, $named[1])));
     }
 
     /**
@@ -61,13 +78,14 @@ final class BundledTypes
         $published = $components->schemaRenames();
         $components->restore([...$components->snapshot(), 'schemas' => [], 'schemaIds' => [], 'schemaBases' => [], 'reservedIds' => []]);
         $slots = $this->bundle->fileTypes($components);
+        $marked = array_combine(array_map(static fn (int|string $key): string => self::MARK.$key, array_keys($slots)), $slots);
 
         $pointed = static fn (array $node): array => ComponentNames::rename(ComponentNames::rename($node, $published), $slots);
         $filed = $components->snapshot();
         $components->restore([...$filed, 'responses' => array_map($pointed, $filed['responses'])]);
 
         return array_map(
-            static fn (OperationFragment $fragment): OperationFragment => $fragment->withRenamedComponents($published, [])->withRenamedComponents($slots, []),
+            static fn (OperationFragment $fragment): OperationFragment => $fragment->withRenamedComponents($published, [])->withRenamedComponents($slots + $marked, []),
             $fragments,
         );
     }

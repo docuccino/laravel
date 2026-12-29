@@ -13,7 +13,7 @@ use Docuccino\Laravel\Integrations\Support\JsonApiParameters;
 /**
  * Adds the JSON:API query parameters the package resolves — `include` for compound documents, `fields[TYPE]`
  * for sparse fieldsets — to any operation returning a timacdonald resource or collection, via the shared
- * {@see JsonApiParameters} applier.
+ * {@see JsonApiParameters}.
  */
 final class TimacdonaldJsonApiParametersExtension implements OperationExtension
 {
@@ -24,6 +24,8 @@ final class TimacdonaldJsonApiParametersExtension implements OperationExtension
 
     public function handle(OperationDraft $operation, RouteContext $context): void
     {
-        JsonApiParameters::applyIf($operation, $context, TimacdonaldResourceReflector::involvesJsonApi(...), 'timacdonald-json-api');
+        foreach (JsonApiParameters::factsIf($context, TimacdonaldResourceReflector::involvesJsonApi(...), 'timacdonald-json-api') as $fact) {
+            $operation->state($fact);
+        }
     }
 }

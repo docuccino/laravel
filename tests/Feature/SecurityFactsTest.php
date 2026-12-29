@@ -9,11 +9,11 @@ use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
 use Docuccino\Core\Facts\FactsBundle;
 use Docuccino\Core\Inference\TypeEngine;
-use Docuccino\Laravel\Extensions\RequestHeadersExtension;
 use Docuccino\Laravel\Facades\Docuccino;
 use Docuccino\Laravel\Integrations\FormRequest\CopiedInputParameters;
 use Docuccino\Laravel\Tests\Fixtures\OperationFacts\StatedAccessController;
 use Docuccino\Laravel\Tests\Support\BundledBuild;
+use Docuccino\Laravel\Tests\Support\BundledHeadersExtension;
 use Docuccino\Laravel\Tests\Support\BundledSecurityExtension;
 use Docuccino\Laravel\Tests\Support\FactsCollector;
 use Docuccino\Laravel\Tests\Support\FactsCollectorEnd;
@@ -326,7 +326,7 @@ it('still asks for a scheme the bundle does not define', function (Closure $chan
 
 it('leaves nothing to write security but the stand-ins', function (): void {
     [$direct, $after] = operationExtensionsBesideStandIns('found', OperationPhase::Security);
-    $others = [RequestHeadersExtension::class, CopiedInputParameters::class];
+    $others = [BundledHeadersExtension::class, CopiedInputParameters::class];
 
     expect($after)->toBe([...array_fill(0, count($direct) - count($others), BundledSecurityExtension::class), ...$others]);
 });

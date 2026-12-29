@@ -8,6 +8,7 @@ use Docuccino\Core\Draft\OperationDraft;
 use Docuccino\Core\Extensions\Context\RouteContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
+use Docuccino\Core\Facts\ParameterFact;
 use Docuccino\Core\Inference\DType\ClassT;
 use Docuccino\Core\Inference\DType\DType;
 use Docuccino\Core\Patch\Contribution;
@@ -56,11 +57,9 @@ final class DataPartialsExtension implements OperationExtension
 
         $contribution = Contribution::integration('spatie-data', $context->actionSource());
         foreach ($partials as $partial) {
-            $parameter = $operation->parameter('query', $partial);
-            $parameter->setDescription(self::DESCRIPTIONS[$partial], $contribution);
-            $parameter->declareDescriptionNote(self::SEPARATOR_NOTE, $contribution, inOwnDescription: true);
-            $parameter->setRequired(false, $contribution);
-            $parameter->schema()->set('type', 'string', $contribution);
+            // Two facts, as the trail lists what a parameter overrules in the order it was written.
+            $operation->state(new ParameterFact('query', $partial, null, null, $contribution, self::DESCRIPTIONS[$partial], paraphrased: [self::SEPARATOR_NOTE]));
+            $operation->state(new ParameterFact('query', $partial, ['type' => 'string'], false, $contribution));
         }
     }
 

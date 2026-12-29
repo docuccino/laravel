@@ -90,7 +90,9 @@ it('keeps one integration\'s facts beneath another integration\'s description of
         if ($queryBuilderFirst) {
             $queryBuilder($operation);
         }
-        JsonApiParameters::apply($operation, Contribution::integration('api-resources'));
+        foreach (JsonApiParameters::facts(Contribution::integration('api-resources')) as $fact) {
+            $operation->state($fact);
+        }
         if (! $queryBuilderFirst) {
             $queryBuilder($operation);
         }

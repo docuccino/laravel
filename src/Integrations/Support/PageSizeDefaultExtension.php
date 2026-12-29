@@ -9,6 +9,7 @@ use Docuccino\Core\Draft\SchemaDraft;
 use Docuccino\Core\Extensions\Context\OperationContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
+use Docuccino\Core\Facts\ParameterFact;
 use Docuccino\Core\Patch\Contribution;
 use Docuccino\Core\Patch\Remove;
 
@@ -20,8 +21,9 @@ use Docuccino\Core\Patch\Remove;
  * key is absent, so the value is never clamped: it leaves the schema and is stated beneath the
  * description instead.
  *
- * The producers record each fallback here ({@see record()}), since this pass runs at `Finalize`, once
- * every producer of a bound has written it.
+ * A producer says so in its fact ({@see ParameterFact::$defaultUnchecked}), or where it states none records the
+ * fallback here ({@see record()}), since this pass runs at `Finalize`, once every producer of a bound has
+ * written it.
  */
 final class PageSizeDefaultExtension implements OperationExtension
 {
@@ -44,7 +46,7 @@ final class PageSizeDefaultExtension implements OperationExtension
 
     public function handle(OperationDraft $operation, OperationContext $context): void
     {
-        foreach ($context->notes()->all()[self::CHANNEL] ?? [] as $key => $defaults) {
+        foreach (self::fallbacks($operation, $context) as $key => $defaults) {
             if (count($defaults) !== 1 || ! $operation->hasParameter('query', (string) $key)) {
                 continue;
             }
@@ -64,6 +66,23 @@ final class PageSizeDefaultExtension implements OperationExtension
                 $parameter->declareDescriptionNote(sprintf('Defaults to `%d`.', $default), $by);
             }
         }
+    }
+
+    /**
+     * Every fallback the producers gave, by parameter.
+     *
+     * @return array<array-key, list<string>>
+     */
+    private static function fallbacks(OperationDraft $operation, OperationContext $context): array
+    {
+        $fallbacks = $context->notes()->all()[self::CHANNEL] ?? [];
+        foreach ($operation->facts() as $fact) {
+            if ($fact instanceof ParameterFact && $fact->in === 'query' && $fact->defaultUnchecked && is_int($fact->default)) {
+                $fallbacks[$fact->name] = array_values(array_unique([...$fallbacks[$fact->name] ?? [], (string) $fact->default]));
+            }
+        }
+
+        return $fallbacks;
     }
 
     /** Whether the bounds and value list the schema finally carries admit the default. */

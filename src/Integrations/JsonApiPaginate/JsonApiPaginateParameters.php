@@ -33,13 +33,11 @@ final class JsonApiPaginateParameters
         $size = new ParameterFact(
             'query',
             $config->bracket($config->sizeParameter),
-            'int',
+            ['type' => 'integer', 'minimum' => 1, 'maximum' => $maxResults],
             required: false,
             by: $by,
             description: 'Number of results per page.',
             default: min($defaultSize, $maxResults),
-            minimum: 1,
-            maximum: $maxResults,
         );
 
         if ($config->mode === JsonApiPaginateConfig::MODE_CURSOR) {
@@ -47,7 +45,7 @@ final class JsonApiPaginateParameters
                 new ParameterFact(
                     'query',
                     $config->bracket($config->cursorParameter),
-                    'string',
+                    ['type' => 'string'],
                     required: false,
                     by: $by,
                     description: 'Opaque cursor for the next/previous page.',
@@ -60,12 +58,11 @@ final class JsonApiPaginateParameters
             new ParameterFact(
                 'query',
                 $config->bracket($config->numberParameter),
-                'int',
+                ['type' => 'integer', 'minimum' => 1],
                 required: false,
                 by: $by,
                 description: 'Page number.',
                 default: 1,
-                minimum: 1,
             ),
             $size,
         ];

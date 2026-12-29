@@ -9,7 +9,6 @@ use Docuccino\Attributes\PathParameter;
 use Docuccino\Core\Diagnostics\Diagnostic;
 use Docuccino\Core\Diagnostics\Severity;
 use Docuccino\Core\Draft\OperationDraft;
-use Docuccino\Core\Draft\ParameterDraft;
 use Docuccino\Core\Extensions\Context\RouteContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
@@ -20,6 +19,7 @@ use Docuccino\Core\Extensions\Ordering\Priorities;
 use Docuccino\Core\Extensions\Schema\DeclarationFiles;
 use Docuccino\Core\Extensions\Schema\EnumDecoration;
 use Docuccino\Core\Extensions\Schema\EnumReflection;
+use Docuccino\Core\Facts\ParameterFact;
 use Docuccino\Core\Inference\DType\EnumT;
 use Docuccino\Core\Patch\Contribution;
 use Docuccino\Core\Support\PortablePattern;
@@ -81,69 +81,87 @@ final class PathParametersExtension implements OperationExtension
     public function handle(OperationDraft $operation, RouteContext $context): void
     {
         foreach ($context->pathParameters as $name) {
-            $parameter = $operation->parameter('path', $name);
-
             $isBound = isset($context->routeBindings[$name]);
-            $contribution = $isBound
-                ? Contribution::inference($context->actionSource())
-                : Contribution::fallback();
-
-            // Every OpenAPI version requires a path parameter, since the path it sits in is only this
-            // path with the segment present. A shorter form of the route is an operation of its own.
-            $parameter->setRequired(true, $contribution);
-
             if ($isBound) {
                 // Switching a model to HasUuids changes the route-key schema, so a warm fragment has to
                 // invalidate (design §10).
                 $this->recordModelFile($context, $context->routeBindings[$name]);
             }
 
-            $field = $context->routeBindingFields[$name] ?? null;
-            $keySchema = $isBound ? $this->boundSchema($context, $name, $field) : null;
+            foreach ($this->facts($context, $name, $isBound) as $fact) {
+                $operation->state($fact);
+            }
+        }
+    }
 
-            if ($keySchema !== null) {
-                foreach ($keySchema as $keyword => $value) {
-                    $parameter->schema()->set((string) $keyword, $value, $contribution);
-                }
-            } else {
-                // The route's constraint answers what the binding could not, and the document then no
-                // longer says "a plain string", so a notice saying it does would be false.
-                $constraint = $this->constraint($context, $name);
-                foreach ($constraint ?? [] as $keyword => $value) {
-                    $parameter->schema()->set($keyword, $value, Contribution::inference());
-                }
+    /**
+     * What the route says of one segment, and apart from it what a constraint settles, which is found elsewhere.
+     *
+     * @return list<ParameterFact>
+     */
+    private function facts(RouteContext $context, string $name, bool $isBound): array
+    {
+        $by = $isBound ? Contribution::inference($context->actionSource()) : Contribution::fallback();
+        $field = $context->routeBindingFields[$name] ?? null;
+        $keySchema = $isBound ? $this->boundSchema($context, $name, $field) : null;
+        if ($keySchema !== null) {
+            return [self::fact($name, $by, $keySchema === [] ? null : $keySchema, true, ...self::resolution($context, $name))];
+        }
 
-                // A binding nothing could type is a fallback string, not an inferred one — and it is
-                // reported, because the route says more about this parameter than the document does.
-                $degraded = $isBound;
-                if ($constraint === null) {
-                    $parameter->schema()->set('type', 'string', $degraded ? Contribution::fallback() : $contribution);
-                }
+        // The route's constraint answers what the binding could not, and the document then no
+        // longer says "a plain string", so a notice saying it does would be false.
+        $constraint = $this->constraint($context, $name);
+        $declared = self::declaresType($context, $name);
+        // A binding nothing could type is a fallback string, not an inferred one — and it is
+        // reported, because the route says more about this parameter than the document does.
+        $typed = $constraint === null
+            ? self::fact($name, Contribution::fallback(), ['type' => 'string'])
+            : self::fact($name, Contribution::inference(), $constraint);
 
-                // The schema is the route's own only while nothing typed the segment, so a bound or
-                // declared one keeps its shape and says nothing about a default spelled as a segment.
-                $default = $isBound || self::declaresType($context, $name) ? null : ($context->pathParameterDefaults[$name] ?? null);
-                if ($default !== null) {
-                    $parameter->schema()->set('default', $default, Contribution::inference());
-                    // Which path this one then answers exactly as, which no schema keyword can say. True
-                    // under any description an author writes, so it goes beneath theirs.
-                    $parameter->declareDescriptionNote(sprintf('Leaving it off is the same as sending `%s`.', $default), $contribution);
-                }
-
-                if ($isBound && $constraint === null && ! self::declaresType($context, $name)) {
-                    if (self::isCustomBound($context, $name)) {
-                        $this->reportCustomBinding($context, $name);
-                    } elseif (($column = BoundColumn::of($context, $name)) !== null) {
-                        $this->reportUntypedColumn($context, $field === null ? '{'.$name.'}' : '{'.$name.':'.$field.'}', $context->routeBindings[$name], $column);
-                    } else {
-                        $this->reportUntypedBinding($context, $name, $context->routeBindings[$name], BoundColumn::resolvedInCode($context, $name));
-                    }
-                }
+        if ($isBound) {
+            if ($constraint === null && ! $declared) {
+                $this->reportUntyped($context, $name, $field);
             }
 
-            if ($isBound) {
-                $this->describeBinding($parameter, $context, $name, $contribution);
-            }
+            return [self::fact($name, $by, null, true, ...self::resolution($context, $name)), $typed];
+        }
+
+        // The schema is the route's own only while nothing typed the segment, so a declared one keeps its
+        // shape and says nothing about a default spelled as a segment.
+        $default = $declared ? null : ($context->pathParameterDefaults[$name] ?? null);
+        if ($default === null) {
+            return [self::fact($name, $by, required: true), $typed];
+        }
+
+        return [
+            // Which path this one then answers exactly as, which no schema keyword can say. True
+            // under any description an author writes, so it goes beneath theirs.
+            self::fact($name, $by, required: true, notes: [sprintf('Leaving it off is the same as sending `%s`.', $default)]),
+            $typed,
+            self::fact($name, Contribution::inference(), default: $default),
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>|null  $schema
+     * @param  true|null  $required  OpenAPI requires every path parameter, so one of a segment's facts has to say it
+     * @param  list<string>  $notes
+     * @param  array{key?: string, scopedTo?: string, withTrashed?: true}|null  $binding
+     */
+    private static function fact(string $name, Contribution $by, ?array $schema = null, ?bool $required = null, array $notes = [], ?array $binding = null, ?string $default = null): ParameterFact
+    {
+        return new ParameterFact('path', $name, $schema, $required, $by, notes: $notes, default: $default, binding: $binding);
+    }
+
+    /** Says why a binding was left a plain string. */
+    private function reportUntyped(RouteContext $context, string $name, ?string $field): void
+    {
+        if (self::isCustomBound($context, $name)) {
+            $this->reportCustomBinding($context, $name);
+        } elseif (($column = BoundColumn::of($context, $name)) !== null) {
+            $this->reportUntypedColumn($context, $field === null ? '{'.$name.'}' : '{'.$name.':'.$field.'}', $context->routeBindings[$name], $column);
+        } else {
+            $this->reportUntypedBinding($context, $name, $context->routeBindings[$name], BoundColumn::resolvedInCode($context, $name));
         }
     }
 
@@ -216,42 +234,37 @@ final class PathParametersExtension implements OperationExtension
     }
 
     /**
-     * The resolution facts, in a fixed order so the description and the fact map are both functions of
-     * the route rather than of the order anything was discovered in.
+     * How the record a bound segment names is found, in a fixed order so the description and the binding are
+     * both functions of the route rather than of the order anything was discovered in.
+     *
+     * @return array{notes: list<string>, binding: array{key?: string, scopedTo?: string, withTrashed?: true}|null}
      */
-    private function describeBinding(
-        ParameterDraft $parameter,
-        RouteContext $context,
-        string $name,
-        Contribution $contribution,
-    ): void {
+    private static function resolution(RouteContext $context, string $name): array
+    {
         $notes = [];
-        $facts = [];
+        $binding = [];
 
         $key = BoundColumn::of($context, $name);
         if ($key !== null) {
-            $facts['key'] = $key;
+            $binding['key'] = $key;
             $notes[] = sprintf('Matched on the resource\'s `%s`.', $key);
         }
 
         $parent = $context->scopedBindings[$name] ?? null;
         if ($parent !== null) {
-            $facts['scopedTo'] = $parent;
+            $binding['scopedTo'] = $parent;
             $notes[] = sprintf('Scoped to `{%s}`: only values belonging to it match.', $parent);
         }
 
         if ($context->allowsTrashedBindings) {
-            $facts['withTrashed'] = true;
+            $binding['withTrashed'] = true;
             $notes[] = self::TRASHED_NOTE;
         }
 
-        if ($notes !== []) {
-            $parameter->declareDescriptionNote(implode(' ', $notes), $contribution);
-        }
-
-        if ($facts !== []) {
-            $parameter->setDocuccinoFact('routeBinding', $facts);
-        }
+        return [
+            'notes' => $notes === [] ? [] : [implode(' ', $notes)],
+            'binding' => $binding === [] ? null : $binding,
+        ];
     }
 
     /**

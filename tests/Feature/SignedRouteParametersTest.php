@@ -5,7 +5,9 @@ declare(strict_types=1);
 use Docuccino\Core\Document\UirDocument;
 use Docuccino\Core\Emit\UirEmitter;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
+use Docuccino\Core\Facts\Fact;
 use Docuccino\Core\Facts\FactsBundle;
+use Docuccino\Core\Facts\ParameterFact;
 use Docuccino\Core\Inference\ActionAnalysis;
 use Docuccino\Core\Inference\DType\ArrayShapeField;
 use Docuccino\Core\Inference\DType\ArrayShapeT;
@@ -13,11 +15,12 @@ use Docuccino\Core\Inference\DType\ScalarT;
 use Docuccino\Core\Inference\ReturnSite;
 use Docuccino\Core\Inference\SourceLocation;
 use Docuccino\Core\Inference\TypeEngine;
-use Docuccino\Laravel\Extensions\SignedRouteParametersExtension;
-use Docuccino\Laravel\Integrations\JsonApiPaginate\JsonApiPaginateParametersExtension;
+use Docuccino\Laravel\Extensions\AttributeParametersExtension;
+use Docuccino\Laravel\Extensions\PathParametersExtension;
+use Docuccino\Laravel\Integrations\QueryBuilder\QueryBuilderParametersExtension;
 use Docuccino\Laravel\Tests\Support\BundledBuild;
-use Docuccino\Laravel\Tests\Support\BundledPaginationExtension;
 use Docuccino\Laravel\Tests\Support\BundledParametersExtension;
+use Docuccino\Laravel\Tests\Support\BundledPathExtension;
 use Docuccino\Laravel\Tests\Support\CountingTypeEngine;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
 use Illuminate\Http\Middleware\ValidatePostSize;
@@ -209,7 +212,7 @@ it('keeps the facts each operation publishes, and none it ignores', function ():
     $names = [];
     foreach (glob($directory.'/*.json') ?: [] as $file) {
         $fragment = json_decode((string) file_get_contents($file), true)['fragment'];
-        $names[$fragment['path']] = array_column($fragment['facts'], 'name');
+        $names[$fragment['path']] = array_column(array_filter($fragment['facts'], static fn (array $fact): bool => $fact['producer'] === 'integration:signed-url'), 'name');
     }
 
     expect($names['/api/signed-links/expiring/{token}'])->toBe(['signature', 'expires'])
@@ -236,33 +239,42 @@ it('publishes the golden document from a bundle', function (): void {
 it('builds another document from another bundle', function (Closure $change): void {
     [$json, $direct] = BundledBuild::collect('signed');
     $bundle = json_decode($json);
-    $signed = array_filter($bundle->operations, static fn (stdClass $operation): bool => $operation->facts[0]->fact === 'parameter');
-    array_walk($signed, static fn (stdClass $operation): mixed => $change($operation));
+    $signed = static fn (stdClass $fact): bool => $fact->producer === 'integration:signed-url';
+    foreach ($bundle->operations as $operation) {
+        $facts = array_values(array_filter($operation->facts, $signed));
+        if ($facts !== []) {
+            $change($facts);
+            $operation->facts = [...array_filter($operation->facts, static fn (stdClass $fact): bool => ! $signed($fact)), ...$facts];
+        }
+    }
 
     expect(BundledBuild::from((string) json_encode($bundle), 'signed')[0])->not->toBe($direct[0]);
 })->with([
-    'with no facts' => [fn (stdClass $operation) => $operation->facts = []],
-    'with one fact fewer' => [fn (stdClass $operation) => array_shift($operation->facts)],
-    'with another name' => [fn (stdClass $operation) => $operation->facts[0]->name = 'sig'],
-    'with another type' => [fn (stdClass $operation) => $operation->facts[1]->type->scalar = 'string'],
-    'with another presence' => [fn (stdClass $operation) => $operation->facts[1]->presence = 'required'],
-    'with another description' => [fn (stdClass $operation) => $operation->facts[1]->description = 'Later.'],
-    'with another note' => [fn (stdClass $operation) => $operation->facts[0]->constraints[0]->note = 'Send it.'],
-    'with another producer' => [fn (stdClass $operation) => $operation->facts[0]->producer = 'integration:other'],
-    'with another layer' => [fn (stdClass $operation) => $operation->facts[0]->layer = 'docblock'],
-    'with another source' => [fn (stdClass $operation) => $operation->facts[0]->source->line = 1],
+    'with no facts' => [function (array &$facts): void {
+        $facts = [];
+    }],
+    'with one fact fewer' => [fn (array &$facts) => array_shift($facts)],
+    'with another name' => [fn (array $facts) => $facts[0]->name = 'sig'],
+    'with another type' => [fn (array $facts) => $facts[1]->type->scalar = 'string'],
+    'with another presence' => [fn (array $facts) => $facts[1]->presence = 'required'],
+    'with another description' => [fn (array $facts) => $facts[1]->description = 'Later.'],
+    'with another note' => [fn (array $facts) => $facts[0]->constraints[0]->note = 'Send it.'],
+    'with another producer' => [fn (array $facts) => $facts[0]->producer = 'integration:other'],
+    'with another layer' => [fn (array $facts) => $facts[0]->layer = 'docblock'],
+    'with another source' => [fn (array $facts) => $facts[0]->source->line = 1],
 ]);
 
 /** Extensions at one layer are first come, first served, so a stand-in run elsewhere would prove less. */
-it('runs each stand-in where the extension it replaces runs', function (): void {
+it('runs each stand-in where the extensions it replaces start, and nothing that writes between them', function (): void {
     [$direct, $after] = operationExtensionsBesideStandIns('signed', OperationPhase::Parameters);
-    $standIns = [
-        SignedRouteParametersExtension::class => BundledParametersExtension::class,
-        JsonApiPaginateParametersExtension::class => BundledPaginationExtension::class,
-    ];
 
-    expect($direct)->toContain(...array_keys($standIns))
-        ->and($after)->toBe(array_map(static fn (string $class): string => $standIns[$class] ?? $class, $direct));
+    // Only the Query Builder's parameters are not facts yet, and it runs before all of the others but the path.
+    expect(array_slice($direct, 0, 3))->toBe([PathParametersExtension::class, QueryBuilderParametersExtension::class, AttributeParametersExtension::class])
+        ->and($after)->toBe([
+            BundledPathExtension::class,
+            QueryBuilderParametersExtension::class,
+            ...array_fill(0, count($direct) - 2, BundledParametersExtension::class),
+        ]);
 });
 
 it('gives each host and method of one path its own facts', function (): void {
@@ -280,7 +292,7 @@ it('gives each host and method of one path its own facts', function (): void {
 
     [$json, $direct] = BundledBuild::collect('shared');
     $bundle = FactsBundle::read($json);
-    $names = static fn (string $method, string $path, ?string $host = null): array => array_column($bundle->facts($method, $path, $host), 'name');
+    $names = static fn (string $method, string $path, ?string $host = null): array => array_column(array_filter($bundle->facts($method, $path, $host), static fn (Fact $fact): bool => $fact instanceof ParameterFact && $fact->in === 'query'), 'name');
 
     expect($names('GET', '/api/signed-hosts/{token}', 'signed.example.com'))->toBe(['signature', 'expires'])
         ->and($names('GET', '/api/signed-hosts/{token}', 'open.example.com'))->toBe([])

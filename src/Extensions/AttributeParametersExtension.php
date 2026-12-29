@@ -9,13 +9,11 @@ use Docuccino\Attributes\HeaderParameter;
 use Docuccino\Attributes\PathParameter;
 use Docuccino\Attributes\QueryParameter;
 use Docuccino\Core\Draft\OperationDraft;
-use Docuccino\Core\Draft\ParameterDraft;
-use Docuccino\Core\Draft\SchemaDraft;
 use Docuccino\Core\Extensions\Context\OperationContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
 use Docuccino\Core\Extensions\Validation\DeepObjectMembers;
-use Docuccino\Core\Inference\DType\DType;
+use Docuccino\Core\Facts\ParameterFact;
 use Docuccino\Core\Patch\Contribution;
 use Docuccino\Core\TypeGrammar\DeclaredTypeParser;
 use Docuccino\Laravel\Support\UnmatchedDeclaration;
@@ -51,8 +49,9 @@ final class AttributeParametersExtension implements OperationExtension
 
     public function handle(OperationDraft $operation, OperationContext $context): void
     {
-        $members = new DeepObjectMembers($operation);
+        $by = Contribution::attribute($context->actionSource());
         $unnamed = false;
+        $required = $this->requiredMembers($operation, $context);
         foreach ($context->attributes()->all(QueryParameter::class) as $attribute) {
             if ($attribute->name === null) {
                 $unnamed = true;
@@ -60,18 +59,21 @@ final class AttributeParametersExtension implements OperationExtension
                 continue;
             }
 
-            $property = $members->schemaFor($attribute->name);
-            if ($property === null) {
-                $parameter = $operation->parameter('query', $attribute->name);
-                $this->apply($parameter, $context, $this->declaredType($attribute, $context), $attribute->description, $attribute->format, $attribute->required, $attribute->default, $attribute->example);
+            // Each time it is said, since a declaration of the object itself may come between and replace its members.
+            $isRequired = $attribute->required === null ? null : ($required[$attribute->name] ?? $attribute->required);
 
-                continue;
-            }
-
-            $this->applyToProperty($property, $context, $this->declaredType($attribute, $context), $attribute->description, $attribute->format, $attribute->default, $attribute->example);
-            $members->stateRequired($attribute->name, $attribute->required);
+            $operation->state(new ParameterFact(
+                'query',
+                $attribute->name,
+                $this->schema($context, $attribute),
+                $isRequired,
+                $by,
+                $attribute->description,
+                default: $attribute->default,
+                format: $attribute->format,
+                example: $attribute->example,
+            ));
         }
-        $members->flush(Contribution::attribute($context->actionSource()));
 
         // Once per route: two nameless declarations are one mistake, and the report names no parameter.
         if ($unnamed) {
@@ -79,16 +81,31 @@ final class AttributeParametersExtension implements OperationExtension
         }
 
         foreach ($context->attributes()->all(HeaderParameter::class) as $attribute) {
-            $parameter = $operation->parameter('header', $attribute->name);
-            $this->apply($parameter, $context, $this->declaredType($attribute, $context), $attribute->description, $attribute->format, $attribute->required, null, $attribute->example);
+            $operation->state($this->fact($context, 'header', $attribute, $attribute->required, $by));
         }
 
         foreach ($context->attributes()->all(CookieParameter::class) as $attribute) {
-            $parameter = $operation->parameter('cookie', $attribute->name);
-            $this->apply($parameter, $context, $this->declaredType($attribute, $context), $attribute->description, $attribute->format, $attribute->required, null, $attribute->example);
+            $operation->state($this->fact($context, 'cookie', $attribute, $attribute->required, $by));
         }
 
-        $this->applyPathParameters($operation, $context);
+        $this->applyPathParameters($operation, $context, $by);
+    }
+
+    /**
+     * Whether each member of an object is required, which the last declaration to say so decides.
+     *
+     * @return array<array-key, bool>
+     */
+    private function requiredMembers(OperationDraft $operation, OperationContext $context): array
+    {
+        $required = [];
+        foreach ($context->attributes()->all(QueryParameter::class) as $attribute) {
+            if ($attribute->name !== null && $attribute->required !== null && $operation->hasMember($attribute->name)) {
+                $required[$attribute->name] = $attribute->required;
+            }
+        }
+
+        return $required;
     }
 
     /**
@@ -108,7 +125,7 @@ final class AttributeParametersExtension implements OperationExtension
      * `#[IgnoreParam]`'s unmatched report uses. Withholding covers the inherited case regardless, so
      * silence there costs the document nothing.
      */
-    private function applyPathParameters(OperationDraft $operation, OperationContext $context): void
+    private function applyPathParameters(OperationDraft $operation, OperationContext $context, Contribution $by): void
     {
         $direct = $context->attributes()->direct(PathParameter::class);
         $reported = [];
@@ -136,81 +153,45 @@ final class AttributeParametersExtension implements OperationExtension
                 continue;
             }
 
-            $parameter = $operation->parameter('path', $attribute->name);
-            $this->apply($parameter, $context, $this->declaredType($attribute, $context), $attribute->description, $attribute->format, true, null, $attribute->example);
+            $operation->state($this->fact($context, 'path', $attribute, true, $by));
         }
     }
 
-    /** The type a declaration states, its short names resolved in the file it is written in; null where it states none. */
-    private function declaredType(QueryParameter|HeaderParameter|CookieParameter|PathParameter $attribute, OperationContext $context): ?DType
+    /**
+     * A null `required` is the absent argument: a declaration written to document a type must not de-require a
+     * parameter an integration proved. A written `false` is the author's own statement and outranks that recovery.
+     *
+     * @param  'path'|'header'|'cookie'  $in
+     */
+    private function fact(OperationContext $context, string $in, HeaderParameter|CookieParameter|PathParameter $attribute, ?bool $required, Contribution $by): ParameterFact
     {
-        return $attribute->type === null
-            ? null
-            : $this->types->forFile($context->attributes()->fileOf($attribute))->parseDeclared($attribute->type);
+        return new ParameterFact(
+            $in,
+            $attribute->name,
+            $this->schema($context, $attribute),
+            $required,
+            $by,
+            $attribute->description,
+            format: $attribute->format,
+            example: $attribute->example,
+        );
     }
 
-    private function apply(
-        ParameterDraft $parameter,
-        OperationContext $context,
-        ?DType $type,
-        ?string $description,
-        ?string $format,
-        ?bool $required,
-        mixed $default,
-        mixed $example,
-    ): void {
-        $contribution = Contribution::attribute($context->actionSource());
-
-        // A null `required` is the absent argument, and the guard reads null as "not specified": a
-        // declaration written to document a type must not de-require a parameter an integration
-        // proved. A written `false` is the author's own statement and outranks that recovery.
-        $parameter->setRequired($required, $contribution);
-        $parameter->setDescription($description, $contribution);
-
-        if ($type !== null) {
-            $parameter->schema()->declareShape($context->requestConverter()->toSchema($type)->schema, $contribution);
+    /**
+     * What a declared type publishes, its short names resolved in the file it is written in. Null where it says nothing.
+     *
+     * @return array<string, mixed>|null
+     */
+    private function schema(OperationContext $context, QueryParameter|HeaderParameter|CookieParameter|PathParameter $attribute): ?array
+    {
+        if ($attribute->type === null) {
+            return null;
         }
 
-        // After the type keywords, so an explicit format wins over one the type string implied.
-        if ($format !== null) {
-            $parameter->schema()->set('format', $format, $contribution);
-        }
+        $type = $this->types->forFile($context->attributes()->fileOf($attribute))->parseDeclared($attribute->type);
+        $schema = $context->requestConverter()->toSchema($type)->schema;
 
-        if ($default !== null) {
-            $parameter->schema()->set('default', $default, $contribution);
-        }
-
-        if ($example !== null) {
-            $parameter->set('example', $example, $contribution);
-        }
-    }
-
-    /** Type/description/format/default/example onto a deepObject property's schema. */
-    private function applyToProperty(
-        SchemaDraft $property,
-        OperationContext $context,
-        ?DType $type,
-        ?string $description,
-        ?string $format,
-        mixed $default,
-        mixed $example,
-    ): void {
-        $contribution = Contribution::attribute($context->actionSource());
-
-        if ($type !== null) {
-            $property->declareShape($context->requestConverter()->toSchema($type)->schema, $contribution);
-        }
-        if ($format !== null) {
-            $property->set('format', $format, $contribution);
-        }
-        if ($description !== null) {
-            $property->set('description', $description, $contribution);
-        }
-        if ($default !== null) {
-            $property->set('default', $default, $contribution);
-        }
-        if ($example !== null) {
-            $property->set('example', $example, $contribution);
-        }
+        // `mixed` is no answer to what somebody else found.
+        return $schema === [] ? null : $schema;
     }
 }

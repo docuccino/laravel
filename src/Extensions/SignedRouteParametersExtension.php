@@ -52,8 +52,8 @@ final class SignedRouteParametersExtension implements OperationExtension
         $by = Contribution::integration('signed-url', $context->actionSource());
 
         return [
-            new ParameterFact('query', 'signature', 'string', required: true, by: $by, description: self::SIGNATURE, notes: [self::SIGNATURE_NOTE]),
-            new ParameterFact('query', 'expires', 'int', required: false, by: $by, description: self::EXPIRES),
+            new ParameterFact('query', 'signature', ['type' => 'string'], required: true, by: $by, description: self::SIGNATURE, notes: [self::SIGNATURE_NOTE]),
+            new ParameterFact('query', 'expires', ['type' => 'integer'], required: false, by: $by, description: self::EXPIRES),
         ];
     }
 

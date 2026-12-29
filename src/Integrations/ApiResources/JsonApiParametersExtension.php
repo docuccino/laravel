@@ -14,7 +14,7 @@ use Docuccino\Laravel\Integrations\Support\JsonApiParameters;
  * Adds the JSON:API query parameters Laravel's `JsonApiRequest` resolves — `include` (compound
  * documents) and `fields[TYPE]` (sparse fieldsets) — to any operation whose action returns a
  * first-party JSON:API resource or collection ({@see ResourceReflector::involvesJsonApi()}), via the
- * shared {@see JsonApiParameters} applier. Guarded (with {@see JsonApiResourceSchema}) behind
+ * shared {@see JsonApiParameters}. Guarded (with {@see JsonApiResourceSchema}) behind
  * `class_exists`, so it never registers on older Laravel.
  */
 final class JsonApiParametersExtension implements OperationExtension
@@ -26,6 +26,8 @@ final class JsonApiParametersExtension implements OperationExtension
 
     public function handle(OperationDraft $operation, RouteContext $context): void
     {
-        JsonApiParameters::applyIf($operation, $context, ResourceReflector::involvesJsonApi(...), 'api-resources');
+        foreach (JsonApiParameters::factsIf($context, ResourceReflector::involvesJsonApi(...), 'api-resources') as $fact) {
+            $operation->state($fact);
+        }
     }
 }

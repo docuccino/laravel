@@ -9,15 +9,14 @@ use Docuccino\Core\Extensions\Ordering\ExtensionOrder;
 use Docuccino\Core\Facts\Fact;
 use Docuccino\Core\Facts\ParameterFact;
 use Docuccino\Laravel\Extensions\AttributeParametersExtension;
-use Docuccino\Laravel\Extensions\SignedRouteParametersExtension;
 
 /**
- * Stands where {@see SignedRouteParametersExtension} does and writes only what a bundle says, bar the facts
- * {@see BundledPaginationExtension} writes from its own place. Equal priorities run in order of class name,
- * which this one's would lose, so its place is stated.
+ * Stands where {@see AttributeParametersExtension} does and writes everything a bundle says of a parameter, bar
+ * the facts {@see BundledPathExtension} and {@see BundledHeadersExtension} write from their own places: whatever
+ * ran between the producers of the rest states facts too. Equal priorities run in order of class name, which this one's would lose, so it has a higher one.
  */
-#[ExtensionOrder(priority: 1, after: [AttributeParametersExtension::class])]
-class BundledParametersExtension extends BundledExtension
+#[ExtensionOrder(priority: 1)]
+final class BundledParametersExtension extends BundledExtension
 {
     public function phase(): OperationPhase
     {
@@ -26,6 +25,6 @@ class BundledParametersExtension extends BundledExtension
 
     protected function writes(Fact $fact): bool
     {
-        return $fact instanceof ParameterFact && $fact->by->producer !== BundledPaginationExtension::PRODUCER;
+        return $fact instanceof ParameterFact && ! BundledPathExtension::isFound($fact) && ! BundledHeadersExtension::isRead($fact);
     }
 }

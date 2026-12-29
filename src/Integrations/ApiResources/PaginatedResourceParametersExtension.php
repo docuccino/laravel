@@ -10,8 +10,8 @@ use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
 use Docuccino\Core\Extensions\Ordering\ExtensionOrder;
 use Docuccino\Core\Extensions\Ordering\Priorities;
+use Docuccino\Core\Facts\ParameterFact;
 use Docuccino\Core\Patch\Contribution;
-use Docuccino\Laravel\Integrations\Support\PageSizeDefaultExtension;
 use Docuccino\Laravel\Integrations\Support\PaginatedResponseBody;
 use Docuccino\Laravel\Integrations\Support\PaginationTerminalVisitor;
 use Docuccino\Laravel\Integrations\Support\PaginatorPageKey;
@@ -55,18 +55,15 @@ final class PaginatedResourceParametersExtension implements OperationExtension
         $key = PaginatorPageKey::of($visitor->terminal, $visitor->kind, $visitor->outermostArgs);
         $spec = $key === null ? null : PaginatorPageParameter::for($visitor->kind, $key);
         if ($spec !== null && ! $this->alreadyStated($operation, $spec, $visitor->kind)) {
-            $spec->applyTo($operation->parameter('query', $spec->name), $contribution);
+            $operation->state(self::fact($spec, $contribution));
         }
 
         // The size key rides the same trace, and only where it was proven — a chain sized at its call site
         // states nothing here, exactly as the Query-Builder producer states nothing.
         $size = $visitor->pageSize();
         if ($size !== null && ! $operation->hasParameter('query', $size->key)) {
-            PaginatorPageParameter::size($size)->applyTo(
-                $operation->parameter('query', $size->key),
-                $contribution,
-            );
-            PageSizeDefaultExtension::record($context, $size);
+            // The server falls back to its default whatever the request's rules say of a value that is sent.
+            $operation->state(self::fact(PaginatorPageParameter::size($size), $contribution, defaultUnchecked: $size->default !== null));
         }
 
         // Last, because a size key's own file is only known once the recovery has run — the reader resolves
@@ -83,5 +80,19 @@ final class PaginatedResourceParametersExtension implements OperationExtension
     {
         return $operation->hasParameter('query', $spec->name)
             || $operation->hasParameter('query', PaginatorPageParameter::for($kind)->name);
+    }
+
+    private static function fact(QueryParameterSpec $spec, Contribution $by, bool $defaultUnchecked = false): ParameterFact
+    {
+        return new ParameterFact(
+            'query',
+            $spec->name,
+            array_diff_key($spec->schema, ['default' => true]),
+            required: false,
+            by: $by,
+            description: $spec->description,
+            default: $spec->schema['default'] ?? null,
+            defaultUnchecked: $defaultUnchecked,
+        );
     }
 }

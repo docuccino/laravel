@@ -11,16 +11,17 @@ use Docuccino\Core\Extensions\Contracts\OperationPhase;
 use Docuccino\Core\Extensions\Ordering\ExtensionOrder;
 use Docuccino\Core\Extensions\Ordering\Priorities;
 use Docuccino\Core\Facts\ParameterFact;
+use Docuccino\Laravel\Extensions\RequestHeadersExtension;
 use Docuccino\Laravel\Facts\FactsWriter;
 use Docuccino\Laravel\Facts\TypeFacts;
 
 /**
- * Keeps what each operation recorded: its parameters as they stood at the end of the parameters phase, because
+ * Keeps what each operation recorded: its parameters as they stood once the last of them was read, because
  * an `#[IgnoreParam]` takes its share away later, from the stand-ins' build too; and, through
  * {@see FactsCollectorEnd}, everything else as it stood at the end. It sees only the routes this process builds,
  * so the build has to be a cold one.
  */
-#[ExtensionOrder(priority: Priorities::LAST)]
+#[ExtensionOrder(priority: Priorities::LAST, after: [RequestHeadersExtension::class])]
 final class FactsCollector implements OperationExtension
 {
     /** @var list<array{RouteContext, OperationDraft, list<array<string, mixed>>}> */
@@ -28,20 +29,25 @@ final class FactsCollector implements OperationExtension
 
     public function phase(): OperationPhase
     {
-        return OperationPhase::Parameters;
+        return OperationPhase::Security;
     }
 
     public function handle(OperationDraft $operation, RouteContext $context): void
     {
-        $this->operations[] = [$context, $operation, $operation->factData()];
+        $this->operations[] = [$context, $operation, self::ofParameters($operation, true)];
     }
 
     /** The operation last handled, as it stands at its end. */
     public function end(OperationDraft $operation): void
     {
         $last = array_key_last($this->operations);
-        $others = array_values(array_filter($operation->factData(), static fn (array $fact): bool => $fact['fact'] !== ParameterFact::KIND));
-        $this->operations[$last][2] = [...$this->operations[$last][2], ...$others];
+        $this->operations[$last][2] = [...$this->operations[$last][2], ...self::ofParameters($operation, false)];
+    }
+
+    /** @return list<array<string, mixed>> */
+    private static function ofParameters(OperationDraft $operation, bool $are): array
+    {
+        return array_values(array_filter($operation->factData(), static fn (array $fact): bool => ($fact['fact'] === ParameterFact::KIND) === $are));
     }
 
     /** @param  array<string, array<string, mixed>>  $types  as {@see TypeFacts::of()} states them */

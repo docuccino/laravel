@@ -12,6 +12,7 @@ use Docuccino\Core\Extensions\Contracts\OperationPhase;
 use Docuccino\Core\Extensions\Ordering\ExtensionOrder;
 use Docuccino\Core\Extensions\Ordering\Priorities;
 use Docuccino\Core\Extensions\Schema\DeclarationFiles;
+use Docuccino\Core\Facts\ParameterFact;
 use Docuccino\Core\Inference\ActionRef;
 use Docuccino\Core\Inference\SourceLocation;
 use Docuccino\Core\Patch\Contribution;
@@ -92,11 +93,8 @@ final class RequestHeadersExtension implements OperationExtension
                 continue;
             }
 
-            $contribution = Contribution::integration('request', $this->firstRead($context, $header['locations']));
-
-            $parameter = $operation->parameter('header', $header['name']);
-            $parameter->setRequired(false, $contribution);
-            $parameter->schema()->set('type', 'string', $contribution);
+            $by = Contribution::integration('request', $this->firstRead($context, $header['locations']));
+            $operation->state(new ParameterFact('header', $header['name'], ['type' => 'string'], false, $by));
         }
     }
 
