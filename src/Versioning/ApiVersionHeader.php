@@ -197,7 +197,7 @@ final readonly class ApiVersionHeader
         $base = self::headerBase($header);
 
         [$names, $contested] = ComponentNames::mint(
-            [self::CLAIM => ['base' => $base, 'identity' => null, 'content' => $header]],
+            [self::CLAIM => ['base' => $base, 'identity' => null, 'namespace' => [], 'content' => $header]],
             $taken,
         );
 

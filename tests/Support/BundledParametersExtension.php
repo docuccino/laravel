@@ -10,17 +10,18 @@ use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
 use Docuccino\Core\Extensions\Ordering\ExtensionOrder;
 use Docuccino\Core\Facts\FactsBundle;
-use Docuccino\Core\Facts\ParameterFactApplier;
+use Docuccino\Core\Facts\ParameterFact;
 use Docuccino\Laravel\Extensions\AttributeParametersExtension;
 use Docuccino\Laravel\Extensions\SignedRouteParametersExtension;
 use Docuccino\Laravel\Routing\OasPath;
 
 /**
- * Stands where {@see SignedRouteParametersExtension} does and writes only what a bundle says. Equal
- * priorities run in order of class name, which this one's would lose, so its place is stated.
+ * Stands where {@see SignedRouteParametersExtension} does and writes only what a bundle says, bar the facts
+ * {@see BundledPaginationExtension} writes from its own place. Equal priorities run in order of class name,
+ * which this one's would lose, so its place is stated.
  */
 #[ExtensionOrder(priority: 1, after: [AttributeParametersExtension::class])]
-final class BundledParametersExtension implements OperationExtension
+class BundledParametersExtension implements OperationExtension
 {
     public function __construct(private readonly FactsBundle $bundle) {}
 
@@ -31,9 +32,16 @@ final class BundledParametersExtension implements OperationExtension
 
     public function handle(OperationDraft $operation, RouteContext $context): void
     {
-        $facts = $this->bundle->parameters(strtoupper($context->httpMethod()), OasPath::of($context->route->uri), $context->route->domain);
+        $facts = $this->bundle->facts(strtoupper($context->httpMethod()), OasPath::of($context->route->uri), $context->route->domain);
         foreach ($facts as $fact) {
-            ParameterFactApplier::apply($fact, $operation);
+            if ($fact instanceof ParameterFact && $this->writes($fact)) {
+                $operation->state($fact);
+            }
         }
+    }
+
+    protected function writes(ParameterFact $fact): bool
+    {
+        return $fact->by->producer !== BundledPaginationExtension::PRODUCER;
     }
 }

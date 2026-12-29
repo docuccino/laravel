@@ -14,6 +14,7 @@ use Docuccino\Core\Patch\Contribution;
 use Docuccino\Laravel\Integrations\Support\PageSizeDefaultExtension;
 use Docuccino\Laravel\Integrations\Support\PaginatedResponseBody;
 use Docuccino\Laravel\Integrations\Support\PaginationTerminalVisitor;
+use Docuccino\Laravel\Integrations\Support\PaginatorPageKey;
 use Docuccino\Laravel\Integrations\Support\PaginatorPageParameter;
 use Docuccino\Laravel\Integrations\Support\QueryParameterSpec;
 
@@ -51,7 +52,8 @@ final class PaginatedResourceParametersExtension implements OperationExtension
 
         $contribution = Contribution::integration('api-resources', $context->actionSource());
 
-        $spec = PaginatorPageParameter::forTerminal($visitor->terminal, $visitor->kind, $visitor->outermostArgs);
+        $key = PaginatorPageKey::of($visitor->terminal, $visitor->kind, $visitor->outermostArgs);
+        $spec = $key === null ? null : PaginatorPageParameter::for($visitor->kind, $key);
         if ($spec !== null && ! $this->alreadyStated($operation, $spec, $visitor->kind)) {
             $spec->applyTo($operation->parameter('query', $spec->name), $contribution);
         }

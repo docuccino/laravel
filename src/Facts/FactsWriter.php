@@ -5,22 +5,21 @@ declare(strict_types=1);
 namespace Docuccino\Laravel\Facts;
 
 use Docuccino\Core\Extensions\Context\RouteContext;
-use Docuccino\Core\Facts\ParameterFact;
+use Docuccino\Core\Facts\Fact;
 use Docuccino\Laravel\DocuccinoServiceProvider;
 use Docuccino\Laravel\Routing\OasPath;
 use stdClass;
 
 /**
- * Writes the facts found on each route as a bundle, the JSON of docs/design/multi-language.md §4. No build
- * writes one yet: it exists so tests can prove a document survives the trip. `packages` is therefore left
- * empty rather than filled for a reader that does not exist.
+ * Writes the facts found on each route as a bundle, the JSON of docs/design/multi-language.md §4.
+ * Only tests call it, to prove a document survives the trip. `packages` is left empty: nothing reads it.
  *
  * @internal
  */
 final class FactsWriter
 {
     /**
-     * @param  list<array{RouteContext, list<ParameterFact>}>  $operations
+     * @param  list<array{RouteContext, list<Fact>}>  $operations
      */
     public static function write(array $operations): string
     {
@@ -39,7 +38,7 @@ final class FactsWriter
     }
 
     /**
-     * @param  list<ParameterFact>  $facts
+     * @param  list<Fact>  $facts
      * @return array<string, mixed>
      */
     private static function operation(RouteContext $context, array $facts): array
@@ -51,7 +50,7 @@ final class FactsWriter
             'path' => OasPath::of($context->route->uri),
             ...($host === null ? [] : ['host' => $host]),
             'handler' => $context->actionLabel(),
-            'facts' => array_map(static fn (ParameterFact $fact): array => $fact->toArray(), $facts),
+            'facts' => array_map(static fn (Fact $fact): array => $fact->toArray(), $facts),
         ];
     }
 }

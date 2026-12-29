@@ -9,7 +9,6 @@ use Docuccino\Core\Extensions\Context\RouteContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
 use Docuccino\Core\Facts\ParameterFact;
-use Docuccino\Core\Facts\ParameterFactApplier;
 use Docuccino\Core\Patch\Contribution;
 use Docuccino\Laravel\Support\MiddlewareClasses;
 use Illuminate\Routing\Middleware\ValidateSignature;
@@ -39,16 +38,12 @@ final class SignedRouteParametersExtension implements OperationExtension
     public function handle(OperationDraft $operation, RouteContext $context): void
     {
         foreach ($this->facts($context) as $fact) {
-            ParameterFactApplier::apply($fact, $operation);
+            $operation->state($fact);
         }
     }
 
-    /**
-     * @internal
-     *
-     * @return list<ParameterFact>
-     */
-    public function facts(RouteContext $context): array
+    /** @return list<ParameterFact> */
+    private function facts(RouteContext $context): array
     {
         if (! $this->isSigned($context)) {
             return [];

@@ -1,0 +1,905 @@
+{
+  "openapi": "3.2.0",
+  "jsonSchemaDialect": "https://spec.openapis.org/oas/3.2/dialect/base",
+  "info": {
+    "title": "API Documentation",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/zz-adminUser": {
+      "get": {
+        "x-docuccino": {
+          "id": "op:v1:s357qlv724ob2wuf",
+          "provenance": [
+            {
+              "producer": "attribute",
+              "layer": "attribute",
+              "fields": [
+                "tags"
+              ],
+              "source": {
+                "file": "tests/Fixtures/ComponentNames/ClaimController.php",
+                "line": 33,
+                "symbol": "Docuccino\\Laravel\\Tests\\Fixtures\\ComponentNames\\ClaimController::adminUser"
+              }
+            },
+            {
+              "producer": "fallback",
+              "layer": "fallback",
+              "fields": [
+                "operationId"
+              ]
+            }
+          ]
+        },
+        "operationId": "get.api.zz-adminUser",
+        "tags": [
+          "Claim"
+        ],
+        "responses": {
+          "200": {
+            "x-docuccino": {
+              "id": "res:v1:63isjq4fv5zcfz4z",
+              "provenance": [
+                {
+                  "producer": "fallback",
+                  "layer": "fallback",
+                  "fields": [
+                    "description"
+                  ]
+                }
+              ]
+            },
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "x-docuccino": {
+                    "provenance": [
+                      {
+                        "producer": "inference",
+                        "layer": "inference",
+                        "fields": [
+                          "$ref"
+                        ],
+                        "confidence": 0.9
+                      }
+                    ]
+                  },
+                  "$ref": "#/components/schemas/UserData_mv4e4zuj"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/zz-apiUser": {
+      "get": {
+        "x-docuccino": {
+          "id": "op:v1:sxy42amdycsck4yh",
+          "provenance": [
+            {
+              "producer": "attribute",
+              "layer": "attribute",
+              "fields": [
+                "tags"
+              ],
+              "source": {
+                "file": "tests/Fixtures/ComponentNames/ClaimController.php",
+                "line": 28,
+                "symbol": "Docuccino\\Laravel\\Tests\\Fixtures\\ComponentNames\\ClaimController::apiUser"
+              }
+            },
+            {
+              "producer": "fallback",
+              "layer": "fallback",
+              "fields": [
+                "operationId"
+              ]
+            }
+          ]
+        },
+        "operationId": "get.api.zz-apiUser",
+        "tags": [
+          "Claim"
+        ],
+        "responses": {
+          "200": {
+            "x-docuccino": {
+              "id": "res:v1:r6lvn2n34apzqytf",
+              "provenance": [
+                {
+                  "producer": "fallback",
+                  "layer": "fallback",
+                  "fields": [
+                    "description"
+                  ]
+                }
+              ]
+            },
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "x-docuccino": {
+                    "provenance": [
+                      {
+                        "producer": "inference",
+                        "layer": "inference",
+                        "fields": [
+                          "$ref"
+                        ],
+                        "confidence": 0.9
+                      }
+                    ]
+                  },
+                  "$ref": "#/components/schemas/UserData_tt47cx3e"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/zz-billingReceipt": {
+      "get": {
+        "x-docuccino": {
+          "id": "op:v1:f2vk7fonqan7oc7j",
+          "provenance": [
+            {
+              "producer": "attribute",
+              "layer": "attribute",
+              "fields": [
+                "tags"
+              ],
+              "source": {
+                "file": "tests/Fixtures/ComponentNames/ClaimController.php",
+                "line": 43,
+                "symbol": "Docuccino\\Laravel\\Tests\\Fixtures\\ComponentNames\\ClaimController::billingReceipt"
+              }
+            },
+            {
+              "producer": "fallback",
+              "layer": "fallback",
+              "fields": [
+                "operationId"
+              ]
+            }
+          ]
+        },
+        "operationId": "get.api.zz-billingReceipt",
+        "tags": [
+          "Claim"
+        ],
+        "responses": {
+          "200": {
+            "x-docuccino": {
+              "id": "res:v1:4jpmcizprqvqvtfh",
+              "provenance": [
+                {
+                  "producer": "fallback",
+                  "layer": "fallback",
+                  "fields": [
+                    "description"
+                  ]
+                }
+              ]
+            },
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "x-docuccino": {
+                    "provenance": [
+                      {
+                        "producer": "inference",
+                        "layer": "inference",
+                        "fields": [
+                          "$ref"
+                        ],
+                        "confidence": 0.9
+                      }
+                    ]
+                  },
+                  "$ref": "#/components/schemas/BillingReceiptData"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/zz-brokenGizmo": {
+      "get": {
+        "x-docuccino": {
+          "id": "op:v1:cz6nzatz3dyapc3j",
+          "provenance": [
+            {
+              "producer": "attribute",
+              "layer": "attribute",
+              "fields": [
+                "tags"
+              ],
+              "source": {
+                "file": "tests/Fixtures/ComponentNames/ClaimController.php",
+                "line": 38,
+                "symbol": "Docuccino\\Laravel\\Tests\\Fixtures\\ComponentNames\\ClaimController::brokenGizmo"
+              }
+            },
+            {
+              "producer": "fallback",
+              "layer": "fallback",
+              "fields": [
+                "operationId"
+              ]
+            }
+          ]
+        },
+        "operationId": "get.api.zz-brokenGizmo",
+        "tags": [
+          "Claim"
+        ],
+        "responses": {
+          "200": {
+            "x-docuccino": {
+              "id": "res:v1:7g7rmgg73kklmurc",
+              "provenance": [
+                {
+                  "producer": "fallback",
+                  "layer": "fallback",
+                  "fields": [
+                    "description"
+                  ]
+                }
+              ]
+            },
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "x-docuccino": {
+                    "provenance": [
+                      {
+                        "producer": "inference",
+                        "layer": "inference",
+                        "fields": [
+                          "type"
+                        ],
+                        "confidence": 0.4
+                      }
+                    ]
+                  },
+                  "type": "object"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/zz-portal": {
+      "get": {
+        "x-docuccino": {
+          "id": "op:v1:i3jdve5rtzqj7u3s",
+          "provenance": [
+            {
+              "producer": "attribute",
+              "layer": "attribute",
+              "fields": [
+                "tags"
+              ],
+              "source": {
+                "file": "tests/Fixtures/ComponentNames/ClaimController.php",
+                "line": 23,
+                "symbol": "Docuccino\\Laravel\\Tests\\Fixtures\\ComponentNames\\ClaimController::show"
+              }
+            },
+            {
+              "producer": "docblock",
+              "layer": "docblock",
+              "fields": [
+                "summary"
+              ]
+            },
+            {
+              "producer": "fallback",
+              "layer": "fallback",
+              "fields": [
+                "operationId"
+              ]
+            }
+          ]
+        },
+        "operationId": "get.api.zz-portal",
+        "summary": "The same class as a response — its properties, a different shape.",
+        "tags": [
+          "Claim"
+        ],
+        "responses": {
+          "200": {
+            "x-docuccino": {
+              "id": "res:v1:wpxccb4ccdlipxjy",
+              "provenance": [
+                {
+                  "producer": "fallback",
+                  "layer": "fallback",
+                  "fields": [
+                    "description"
+                  ]
+                }
+              ]
+            },
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "x-docuccino": {
+                    "provenance": [
+                      {
+                        "producer": "inference",
+                        "layer": "inference",
+                        "fields": [
+                          "$ref"
+                        ],
+                        "confidence": 0.9
+                      }
+                    ]
+                  },
+                  "$ref": "#/components/schemas/Portal"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "x-docuccino": {
+          "id": "op:v1:vb5kk6nbpwqwak4d",
+          "provenance": [
+            {
+              "producer": "attribute",
+              "layer": "attribute",
+              "fields": [
+                "tags"
+              ],
+              "source": {
+                "file": "tests/Fixtures/ComponentNames/ClaimController.php",
+                "line": 17,
+                "symbol": "Docuccino\\Laravel\\Tests\\Fixtures\\ComponentNames\\ClaimController::store"
+              }
+            },
+            {
+              "producer": "docblock",
+              "layer": "docblock",
+              "fields": [
+                "summary"
+              ]
+            },
+            {
+              "producer": "fallback",
+              "layer": "fallback",
+              "fields": [
+                "operationId"
+              ]
+            },
+            {
+              "producer": "integration:spatie-data",
+              "layer": "integration",
+              "fields": [
+                "requestBody"
+              ],
+              "source": {
+                "file": "tests/Fixtures/ComponentNames/ClaimController.php",
+                "line": 17,
+                "symbol": "Docuccino\\Laravel\\Tests\\Fixtures\\ComponentNames\\ClaimController::store"
+              }
+            }
+          ]
+        },
+        "operationId": "post.api.zz-portal",
+        "summary": "The Data class as a request body — spatie's rules, not its properties.",
+        "tags": [
+          "Claim"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortalRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "422": {
+            "x-docuccino": {
+              "id": "res:v1:xqv2mojpmvatulq7",
+              "provenance": [
+                {
+                  "producer": "integration:implicit-response",
+                  "layer": "integration",
+                  "fields": [
+                    "component",
+                    "description"
+                  ],
+                  "source": {
+                    "file": "tests/Fixtures/ComponentNames/ClaimController.php",
+                    "line": 17,
+                    "symbol": "implicit:validated-request"
+                  }
+                }
+              ],
+              "facts": {
+                "component": "UnprocessableEntity"
+              }
+            },
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "x-docuccino": {
+                    "provenance": [
+                      {
+                        "producer": "integration:implicit-response",
+                        "layer": "integration",
+                        "fields": [
+                          "properties",
+                          "required",
+                          "type"
+                        ],
+                        "source": {
+                          "file": "tests/Fixtures/ComponentNames/ClaimController.php",
+                          "line": 17,
+                          "symbol": "implicit:validated-request"
+                        }
+                      }
+                    ]
+                  },
+                  "type": "object",
+                  "properties": {
+                    "errors": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    "message": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "message",
+                    "errors"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/zz-sso-a": {
+      "post": {
+        "x-docuccino": {
+          "id": "op:v1:7brvh6xnko67rgmi",
+          "provenance": [
+            {
+              "producer": "attribute",
+              "layer": "attribute",
+              "fields": [
+                "requestBody",
+                "tags"
+              ],
+              "source": {
+                "file": "tests/Fixtures/ComponentNames/SsoController.php",
+                "line": 16,
+                "symbol": "Docuccino\\Laravel\\Tests\\Fixtures\\ComponentNames\\SsoController::store"
+              }
+            },
+            {
+              "producer": "fallback",
+              "layer": "fallback",
+              "fields": [
+                "operationId"
+              ]
+            }
+          ]
+        },
+        "operationId": "post.api.zz-sso-a",
+        "tags": [
+          "Sso"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "connection": {
+                    "$ref": "#/components/schemas/AuthenticationSSOConnectionData"
+                  }
+                },
+                "required": [
+                  "connection"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/zz-sso-b": {
+      "get": {
+        "x-docuccino": {
+          "id": "op:v1:swispg355uugnxsi",
+          "provenance": [
+            {
+              "producer": "attribute",
+              "layer": "attribute",
+              "fields": [
+                "tags"
+              ],
+              "source": {
+                "file": "tests/Fixtures/ComponentNames/SsoController.php",
+                "line": 21,
+                "symbol": "Docuccino\\Laravel\\Tests\\Fixtures\\ComponentNames\\SsoController::show"
+              }
+            },
+            {
+              "producer": "fallback",
+              "layer": "fallback",
+              "fields": [
+                "operationId"
+              ]
+            }
+          ]
+        },
+        "operationId": "get.api.zz-sso-b",
+        "tags": [
+          "Sso"
+        ],
+        "responses": {
+          "200": {
+            "x-docuccino": {
+              "id": "res:v1:stgp34voniehij5t",
+              "provenance": [
+                {
+                  "producer": "fallback",
+                  "layer": "fallback",
+                  "fields": [
+                    "description"
+                  ]
+                }
+              ]
+            },
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "x-docuccino": {
+                    "provenance": [
+                      {
+                        "producer": "inference",
+                        "layer": "inference",
+                        "fields": [
+                          "$ref"
+                        ],
+                        "confidence": 0.9
+                      }
+                    ]
+                  },
+                  "$ref": "#/components/schemas/SSOSSOConnectionData"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/zz-supportReceipt": {
+      "get": {
+        "x-docuccino": {
+          "id": "op:v1:jdufjhueixyglkbd",
+          "provenance": [
+            {
+              "producer": "attribute",
+              "layer": "attribute",
+              "fields": [
+                "tags"
+              ],
+              "source": {
+                "file": "tests/Fixtures/ComponentNames/ClaimController.php",
+                "line": 48,
+                "symbol": "Docuccino\\Laravel\\Tests\\Fixtures\\ComponentNames\\ClaimController::supportReceipt"
+              }
+            },
+            {
+              "producer": "fallback",
+              "layer": "fallback",
+              "fields": [
+                "operationId"
+              ]
+            }
+          ]
+        },
+        "operationId": "get.api.zz-supportReceipt",
+        "tags": [
+          "Claim"
+        ],
+        "responses": {
+          "200": {
+            "x-docuccino": {
+              "id": "res:v1:rmtuioh3rarn3mrt",
+              "provenance": [
+                {
+                  "producer": "fallback",
+                  "layer": "fallback",
+                  "fields": [
+                    "description"
+                  ]
+                }
+              ]
+            },
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "x-docuccino": {
+                    "provenance": [
+                      {
+                        "producer": "inference",
+                        "layer": "inference",
+                        "fields": [
+                          "$ref"
+                        ],
+                        "confidence": 0.9
+                      }
+                    ]
+                  },
+                  "$ref": "#/components/schemas/SupportReceiptData"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/zz-workingGizmo": {
+      "get": {
+        "x-docuccino": {
+          "id": "op:v1:az76sx54tt73g5kr",
+          "provenance": [
+            {
+              "producer": "attribute",
+              "layer": "attribute",
+              "fields": [
+                "tags"
+              ],
+              "source": {
+                "file": "tests/Fixtures/ComponentNames/ClaimController.php",
+                "line": 53,
+                "symbol": "Docuccino\\Laravel\\Tests\\Fixtures\\ComponentNames\\ClaimController::workingGizmo"
+              }
+            },
+            {
+              "producer": "fallback",
+              "layer": "fallback",
+              "fields": [
+                "operationId"
+              ]
+            }
+          ]
+        },
+        "operationId": "get.api.zz-workingGizmo",
+        "tags": [
+          "Claim"
+        ],
+        "responses": {
+          "200": {
+            "x-docuccino": {
+              "id": "res:v1:g5cs3wfgdd5fedx4",
+              "provenance": [
+                {
+                  "producer": "fallback",
+                  "layer": "fallback",
+                  "fields": [
+                    "description"
+                  ]
+                }
+              ]
+            },
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "x-docuccino": {
+                    "provenance": [
+                      {
+                        "producer": "inference",
+                        "layer": "inference",
+                        "fields": [
+                          "$ref"
+                        ],
+                        "confidence": 0.9
+                      }
+                    ]
+                  },
+                  "$ref": "#/components/schemas/Gizmo"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "AuthenticationSSOConnectionData": {
+        "x-docuccino": {
+          "id": "sch:v1:e46nu22lrkd5iyrs"
+        },
+        "type": "object",
+        "properties": {
+          "clientSecret": {
+            "type": "string"
+          },
+          "issuerUrl": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "issuerUrl",
+          "clientSecret"
+        ]
+      },
+      "BillingReceiptData": {
+        "x-docuccino": {
+          "id": "sch:v1:snktjqo7u6h22otp"
+        },
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "Gizmo": {
+        "x-docuccino": {
+          "id": "sch:v1:5asmhojtfpqdcb7n"
+        },
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "Portal": {
+        "x-docuccino": {
+          "id": "sch:v1:uu37d24gz5l4hnoq"
+        },
+        "type": "object",
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "displayName"
+        ]
+      },
+      "PortalRequest": {
+        "x-docuccino": {
+          "id": "sch:v1:ubxoxlsz55eol3qz"
+        },
+        "type": "object",
+        "properties": {
+          "handle": {
+            "type": "string"
+          },
+          "id": {
+            "type": "integer"
+          },
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "handle",
+          "token"
+        ]
+      },
+      "SSOSSOConnectionData": {
+        "x-docuccino": {
+          "id": "sch:v1:2kxw3dppflydb3qp"
+        },
+        "type": "object",
+        "properties": {
+          "issuerUrl": {
+            "type": "string"
+          },
+          "verified": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "issuerUrl",
+          "verified"
+        ]
+      },
+      "SupportReceiptData": {
+        "x-docuccino": {
+          "id": "sch:v1:tqweaixrxnqi57kz"
+        },
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id"
+        ]
+      },
+      "UserData_mv4e4zuj": {
+        "x-docuccino": {
+          "id": "sch:v1:2z6rerpotuyq3sto"
+        },
+        "type": "object",
+        "properties": {
+          "email": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "email"
+        ]
+      },
+      "UserData_tt47cx3e": {
+        "x-docuccino": {
+          "id": "sch:v1:yy7mmxyugiyh7moy"
+        },
+        "type": "object",
+        "properties": {
+          "handle": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "handle"
+        ]
+      }
+    }
+  },
+  "x-docuccino": {
+    "document": {
+      "id": "doc:default",
+      "configHash": "dada0f543501a51b93b7f0f6b12ac9d3781268c2e4f97bf4c53149ee60ad6802",
+      "contentHash": "dd4df3bb02fee81d90a5fbcf1e46cc1cb95f63871323184c2f03a153ad99f9dc"
+    },
+    "generator": {
+      "name": "docuccino/laravel",
+      "version": "0.25.1",
+      "specVersion": "2.1.0",
+      "schema": "https://spec.docuccino.app/uir/2.1/schema.json"
+    }
+  }
+}

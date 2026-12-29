@@ -859,7 +859,7 @@ final class QueryBuilderParameters
 
         // The page selector is minted once for the whole adapter, so this and the resource-collection
         // producer cannot drift apart — including on a key the call site renamed.
-        $page = PaginatorPageParameter::forTerminal($facts->paginationTerminal, $facts->paginationKind, $facts->paginationArgs);
+        $page = $facts->pageKey === null ? null : PaginatorPageParameter::for($facts->paginationKind, $facts->pageKey);
 
         // A size key only where the trace proved the endpoint reads one; a chain sized at the call site
         // contributes nothing beside its page key.

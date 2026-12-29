@@ -19,6 +19,7 @@ use Docuccino\Laravel\Integrations\Support\DependencyFileSet;
 use Docuccino\Laravel\Integrations\Support\EnumCaseValue;
 use Docuccino\Laravel\Integrations\Support\FoldedArguments;
 use Docuccino\Laravel\Integrations\Support\PaginationTerminalVisitor;
+use Docuccino\Laravel\Integrations\Support\PaginatorPageKey;
 use Docuccino\Laravel\Integrations\Support\RequestPageSizeReader;
 use PhpParser\Comment;
 use PhpParser\Node;
@@ -973,8 +974,7 @@ final class QueryBuilderTraceVisitor implements FollowsReturnType, TraceVisitor
         $this->facts->paginates = true;
         $this->facts->paginationKind = $this->terminals[$name];
         $this->facts->paginationTerminal = $name;
-
-        $this->facts->paginationArgs = FoldedArguments::of($node, $scope);
+        $this->facts->pageKey = PaginatorPageKey::of($name, $this->terminals[$name], FoldedArguments::of($node, $scope));
     }
 
     private function receiverIsBuilder(Node\Expr $receiver, TypeScope $scope): bool

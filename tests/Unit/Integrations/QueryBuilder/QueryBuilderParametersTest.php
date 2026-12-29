@@ -691,51 +691,43 @@ it('groups sparse fields into a single deepObject fields param whose properties 
         ->and($bare['description'])->toBe('Fields to return: title.');
 });
 
-it('adds the selector the terminal reads, under the name that terminal was given', function (string $kind, string $terminal, ?array $args, array $expectedNames): void {
-    $facts = factsWith(function (QueryBuilderFacts $f) use ($kind, $terminal, $args): void {
+it('adds the selector the terminal reads, under the name that terminal was given', function (string $kind, string $terminal, ?string $pageKey, array $expectedNames): void {
+    $facts = factsWith(function (QueryBuilderFacts $f) use ($kind, $terminal, $pageKey): void {
         $f->paginates = true;
         $f->paginationKind = $kind;
         $f->paginationTerminal = $terminal;
-        $f->paginationArgs = $args;
+        $f->pageKey = $pageKey;
     });
 
     expect(array_keys(specsByName((new QueryBuilderParameters)->build($facts, bracketedPolicy()))))->toBe($expectedNames);
 })->with([
-    'length' => ['length', 'paginate', [0 => 25], ['page']],
-    'simple' => ['simple', 'simplePaginate', [], ['page']],
-    'cursor' => ['cursor', 'cursorPaginate', [0 => 50], ['cursor']],
-    'a custom terminal, which forwards to paginate($perPage)' => ['length', 'paginateList', [0 => 15], ['page']],
-    // The page key the call site renamed — the same rule the resource-collection producer follows, so
-    // the two cannot name different keys for one chain.
-    'a renamed page' => ['length', 'paginate', [0 => 25, 1 => null, 2 => 'p'], ['p']],
-    'a renamed cursor' => ['cursor', 'cursorPaginate', ['cursorName' => 'after'], ['after']],
-    // Renamed to something that would not fold: no key at all beats a guessed one.
-    'a name that would not fold' => ['length', 'paginate', [0 => 25, 1 => null, 2 => null], []],
-    // A spread could have renamed the key, so the same rule applies: no key beats a guessed one.
-    'a spread nothing can be indexed off' => ['length', 'paginate', null, []],
+    'length' => ['length', 'paginate', 'page', ['page']],
+    'simple' => ['simple', 'simplePaginate', 'page', ['page']],
+    'cursor' => ['cursor', 'cursorPaginate', 'cursor', ['cursor']],
+    'a custom terminal, which forwards to paginate($perPage)' => ['length', 'paginateList', 'page', ['page']],
+    'a renamed page' => ['length', 'paginate', 'p', ['p']],
+    'a renamed cursor' => ['cursor', 'cursorPaginate', 'after', ['after']],
+    // No key at all beats a guessed one.
+    'a name that could not be read' => ['length', 'paginate', null, []],
 ]);
 
-it('never claims a page-size key, which the terminal takes from the call site and not from the request', function (array $args): void {
-    $facts = factsWith(function (QueryBuilderFacts $f) use ($args): void {
+it('never claims a page-size key, which the terminal takes from the call site and not from the request', function (): void {
+    $facts = factsWith(function (QueryBuilderFacts $f): void {
         $f->paginates = true;
         $f->paginationKind = 'length';
         $f->paginationTerminal = 'paginate';
-        $f->paginationArgs = $args;
+        $f->pageKey = 'page';
     });
 
     expect(specsByName((new QueryBuilderParameters)->build($facts, bracketedPolicy())))->not->toHaveKey('per_page');
-})->with([
-    'a bare call' => [[]],
-    'a literal size' => [[0 => 25]],
-    'a size that would not fold' => [[0 => null]],
-]);
+});
 
 it('adds the page-size key the trace proved the endpoint reads, beside the page key', function (?int $default, array $expectedSchema): void {
     $facts = factsWith(function (QueryBuilderFacts $f) use ($default): void {
         $f->paginates = true;
         $f->paginationKind = 'length';
         $f->paginationTerminal = 'paginate';
-        $f->paginationArgs = [0 => null];
+        $f->pageKey = 'page';
         $f->pageSize = new RequestPageSizeKey('per_page', $default);
     });
 
@@ -757,6 +749,7 @@ it('names the app\'s own page-size key, never the one Laravel happens to spell',
         $f->paginates = true;
         $f->paginationKind = 'length';
         $f->paginationTerminal = 'paginate';
+        $f->pageKey = 'page';
         $f->pageSize = new RequestPageSizeKey('limit');
     });
 

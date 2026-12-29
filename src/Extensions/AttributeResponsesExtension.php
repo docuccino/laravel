@@ -19,7 +19,7 @@ use Docuccino\Core\Extensions\Schema\ComponentNames;
 use Docuccino\Core\Patch\Contribution;
 use Docuccino\Core\Support\ReasonPhrase;
 use Docuccino\Core\TypeGrammar\DeclaredTypeParser;
-use Docuccino\Laravel\Support\IgnoredResponses;
+use Docuccino\Laravel\Support\IgnoredStatuses;
 
 /**
  * Applies the response attributes as the attribute layer: `#[Response]` (per status, with a
@@ -27,11 +27,11 @@ use Docuccino\Laravel\Support\IgnoredResponses;
  * status). Examples are the core attribute-examples extension's, which runs once every response exists.
  *
  * The removal is a BACKSTOP and not the mechanism: every built-in producer consults
- * {@see IgnoredResponses} before it converts anything, because a response removed after its body was
+ * {@see IgnoredStatuses} before it converts anything, because a response removed after its body was
  * converted leaves the components that body hoisted behind. What the sweep still catches is a producer
  * this package does not own — a third-party extension in an earlier phase — where an orphan is the
  * lesser of the two defects. It removes only what is standing there, so the declaration is credited for
- * what it really took away ({@see IgnoredResponses::sweep()}). This extension's own writes below consult
+ * what it really took away ({@see IgnoredStatuses::sweep()}). This extension's own writes below consult
  * like every other producer.
  *
  * It runs LATE for the reason {@see AttributeRequestBodyExtension} does: `headers` is one guarded field
@@ -53,7 +53,7 @@ final class AttributeResponsesExtension implements OperationExtension
 
     public function handle(OperationDraft $operation, OperationContext $context): void
     {
-        IgnoredResponses::sweep($operation, $context);
+        IgnoredStatuses::sweep($operation, $context);
 
         $this->reportIllegalComponents($context);
         $this->reportIllegalSchemaNames($context);
@@ -65,7 +65,7 @@ final class AttributeResponsesExtension implements OperationExtension
             // Same action, same layer: the ignore is the retraction, so it wins over the declaration —
             // and it wins BEFORE the declared type is parsed and converted, which is where a named class
             // would hoist a component nothing would then reference.
-            if (IgnoredResponses::drops($context, $status)) {
+            if (IgnoredStatuses::drops($context, $status)) {
                 continue;
             }
 
@@ -159,7 +159,7 @@ final class AttributeResponsesExtension implements OperationExtension
             }
 
             $status = (string) $attribute->status;
-            if (IgnoredResponses::drops($context, $status)) {
+            if (IgnoredStatuses::drops($context, $status)) {
                 continue;
             }
 
@@ -194,7 +194,7 @@ final class AttributeResponsesExtension implements OperationExtension
         $unnamed = [];
         foreach ($context->attributes()->all(Response::class) as $attribute) {
             $status = (string) $attribute->status;
-            if ($attribute->schemaDescription === null || $attribute->schemaName !== null || IgnoredResponses::drops($context, $status)) {
+            if ($attribute->schemaDescription === null || $attribute->schemaName !== null || IgnoredStatuses::drops($context, $status)) {
                 continue;
             }
 
@@ -232,7 +232,7 @@ final class AttributeResponsesExtension implements OperationExtension
             }
 
             $status = (string) $attribute->status;
-            if (IgnoredResponses::drops($context, $status)) {
+            if (IgnoredStatuses::drops($context, $status)) {
                 continue;
             }
 
@@ -293,7 +293,7 @@ final class AttributeResponsesExtension implements OperationExtension
         $byStatus = [];
         foreach ($context->attributes()->all(ResponseHeader::class) as $header) {
             $status = (string) $header->status;
-            if (IgnoredResponses::drops($context, $status)) {
+            if (IgnoredStatuses::drops($context, $status)) {
                 continue;
             }
 

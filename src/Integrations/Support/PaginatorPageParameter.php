@@ -18,22 +18,7 @@ namespace Docuccino\Laravel\Integrations\Support;
 final class PaginatorPageParameter
 {
     /**
-     * Where each of Laravel's own terminals takes the key's name —
-     * `paginate($perPage, $columns, $pageName)`, `cursorPaginate($perPage, $columns, $cursorName)`.
-     *
-     * @var array<string, string>
-     */
-    private const NAME_ARGUMENT = [
-        'paginate' => 'pageName',
-        'simplePaginate' => 'pageName',
-        'cursorPaginate' => 'cursorName',
-    ];
-
-    /** The name argument's position in all three signatures. */
-    private const NAME_POSITION = 2;
-
-    /**
-     * The page selector for a paginator kind, under `$name` where the call site renamed the key. An
+     * The page selector for a paginator kind, under the key {@see PaginatorPageKey} read off its call. An
      * unrecognised kind is treated as length-aware, as {@see PaginationEnvelope} treats it.
      */
     public static function for(?string $kind, ?string $name = null): QueryParameterSpec
@@ -70,42 +55,5 @@ final class PaginatorPageParameter
         }
 
         return new QueryParameterSpec($recovered->key, $schema, 'Number of items per page.');
-    }
-
-    /**
-     * The selector for the terminal a trace actually reached, read off that call's folded arguments
-     * ({@see FoldedArguments}). Null when the call site renamed the key to something unfoldable, and null
-     * again when the call carries a spread and the name argument may be in there: a guessed `page` names a
-     * key the endpoint does not read. Only Laravel's own terminals take the argument; a custom one
-     * forwards to `paginate($perPage)` and keeps the default.
-     *
-     * @param  array<array-key, string|int|float|bool|null>|null  $args
-     */
-    public static function forTerminal(?string $terminal, ?string $kind, ?array $args): ?QueryParameterSpec
-    {
-        $argument = self::NAME_ARGUMENT[$terminal ?? ''] ?? null;
-        if ($argument === null) {
-            return self::for($kind);
-        }
-
-        if ($args === null) {
-            return null;
-        }
-
-        if (! array_key_exists($argument, $args) && ! array_key_exists(self::NAME_POSITION, $args)) {
-            return self::for($kind);
-        }
-
-        $name = self::nameArg($args, $argument) ?? self::nameArg($args, self::NAME_POSITION);
-
-        return $name === null ? null : self::for($kind, $name);
-    }
-
-    /** @param  array<array-key, string|int|float|bool|null>  $args */
-    private static function nameArg(array $args, string|int $key): ?string
-    {
-        $value = $args[$key] ?? null;
-
-        return is_string($value) && $value !== '' ? $value : null;
     }
 }

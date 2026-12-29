@@ -20,6 +20,7 @@ use Docuccino\Core\Inference\DType\ScalarT;
 use Docuccino\Core\Inference\DType\UnionT;
 use Docuccino\Core\Inference\NullTypeEngine;
 use Docuccino\Core\Inference\PropertyMetadata;
+use Docuccino\Core\Patch\Contribution;
 use Docuccino\Core\Tests\Support\StubTypeEngine;
 use Docuccino\Inference\PhpStan\Tests\Support\FixtureRunner;
 use Docuccino\Laravel\Integrations\ApiResources\JsonResourceSchema;
@@ -467,17 +468,17 @@ it('recovers spatie jsonPaginate() through the real engine and maps it to page[n
     $facts->maxResultsOverride = is_int($trace['maxResults']) ? $trace['maxResults'] : null;
     $facts->defaultSizeOverride = is_int($trace['defaultSize']) ? $trace['defaultSize'] : null;
 
-    $specs = (new JsonApiPaginateParameters)->build(new JsonApiPaginateConfig, $facts);
+    $parameters = (new JsonApiPaginateParameters)->build(new JsonApiPaginateConfig, $facts, Contribution::integration('json-api-paginate'));
     $byName = [];
-    foreach ($specs as $spec) {
-        $byName[$spec->name] = $spec;
+    foreach ($parameters as $parameter) {
+        $byName[$parameter->name] = $parameter;
     }
 
     // Terminal + overrides become the bracketed page params, the folded literals driving the size
     // default and ceiling.
     expect(array_keys($byName))->toBe(['page[number]', 'page[size]'])
-        ->and($byName['page[size]']->schema['default'])->toBe(25)
-        ->and($byName['page[size]']->schema['maximum'])->toBe(100);
+        ->and($byName['page[size]']->default)->toBe(25)
+        ->and($byName['page[size]']->maximum)->toBe(100);
 })->group('fixture');
 
 it('recovers a Validator::make() rule array inside a Queries class reached by descent from the action', function (): void {

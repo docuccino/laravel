@@ -15,12 +15,13 @@ use Docuccino\Core\Inference\SourceLocation;
 use Docuccino\Core\Inference\TypeEngine;
 use Docuccino\Laravel\Config\DocumentConfigFactory;
 use Docuccino\Laravel\Extensions\SignedRouteParametersExtension;
-use Docuccino\Laravel\Facades\Docuccino;
+use Docuccino\Laravel\Integrations\JsonApiPaginate\JsonApiPaginateParametersExtension;
 use Docuccino\Laravel\Registry\DefaultExtensions;
 use Docuccino\Laravel\Registry\ExtensionRegistry;
+use Docuccino\Laravel\Tests\Support\BundledBuild;
+use Docuccino\Laravel\Tests\Support\BundledPaginationExtension;
 use Docuccino\Laravel\Tests\Support\BundledParametersExtension;
 use Docuccino\Laravel\Tests\Support\CountingTypeEngine;
-use Docuccino\Laravel\Tests\Support\FactsCollector;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
 use Illuminate\Http\Middleware\ValidatePostSize;
 use Illuminate\Routing\Middleware\ValidateSignature;
@@ -203,51 +204,45 @@ it('serves a warm build equal to the cold one and re-reads the route whose alias
         ->and(array_keys(paramsByName($operation)))->toBe(['token']);
 });
 
-/**
- * Builds a document, and writes the facts of that same build as a bundle. A build is compared as its bytes and
- * its diagnostics together, because a fact that survived and lost its report has not survived.
- *
- * @return array{string, array{string, list<array<string, mixed>>}}
- */
-$collect = static function (string $key): array {
-    $collector = new FactsCollector(app(SignedRouteParametersExtension::class));
-    Docuccino::extend($collector);
-    $result = generateDocument(key: $key);
+/** What an action takes away is gone from its facts too, or a document built from them would have it back. */
+it('keeps the facts each operation publishes, and none it ignores', function (): void {
+    $directory = fragmentCacheDir('signed-fragments');
+    generateDocument(key: 'signed');
 
-    return [$collector->bundle(), [(new UirEmitter)->emit($result->document), diagnosticRecords($result->diagnostics)]];
-};
+    $names = [];
+    foreach (glob($directory.'/*.json') ?: [] as $file) {
+        $fragment = json_decode((string) file_get_contents($file), true)['fragment'];
+        $names[$fragment['path']] = array_column($fragment['facts'], 'name');
+    }
 
-/** The same build, its signed-URL parameters coming from the bundle's text and nowhere else. */
-$fromBundle = static function (string $key, string $json): array {
-    $bundle = FactsBundle::read($json);
-    expect($bundle->problems())->toBe([]);
-    app()->instance(SignedRouteParametersExtension::class, new BundledParametersExtension($bundle));
-    $result = generateDocument(key: $key);
+    expect($names['/api/signed-links/expiring/{token}'])->toBe(['signature', 'expires'])
+        ->and($names['/api/signed-links/without-expiry/{token}'])->toBe(['signature'])
+        ->and($names['/api/signed-links/unsigned/{token}'])->toBe([]);
+});
 
-    return [(new UirEmitter)->emit($result->document), diagnosticRecords($result->diagnostics)];
-};
-
-it('builds the same document from its facts written down and read back', function (string $key) use ($collect, $fromBundle): void {
-    [$json, $direct] = $collect($key);
+it('builds the same document from its facts written down and read back', function (string $key): void {
+    // As the package ships it: where it cannot be read the finder says so, and a bundle does not carry that yet.
+    config()->set('json-api-paginate', require dirname(__DIR__, 4).'/vendor/spatie/laravel-json-api-paginate/config/json-api-paginate.php');
+    [$json, $direct] = BundledBuild::collect($key);
 
     expect(substr_count($json, '"fact":"parameter"'))->toBeGreaterThanOrEqual(2)
-        ->and($fromBundle($key, $json))->toBe($direct);
+        ->and(BundledBuild::from($json, $key))->toBe($direct);
 })->with(['the signed links' => ['signed'], 'the workbench' => ['default']]);
 
-it('publishes the golden document from a bundle', function () use ($collect, $fromBundle): void {
-    [$json] = $collect('signed');
+it('publishes the golden document from a bundle', function (): void {
+    [$json] = BundledBuild::collect('signed');
 
-    assertGolden('workbench-signed-links.uir.json', $fromBundle('signed', $json)[0]);
+    assertGolden('workbench-signed-links.uir.json', BundledBuild::from($json, 'signed')[0]);
 });
 
 /** Without this the two tests above would pass on a stand-in that ignored what it was given. */
-it('builds another document from another bundle', function (Closure $change) use ($collect, $fromBundle): void {
-    [$json, $direct] = $collect('signed');
+it('builds another document from another bundle', function (Closure $change): void {
+    [$json, $direct] = BundledBuild::collect('signed');
     $bundle = json_decode($json);
     $signed = array_filter($bundle->operations, static fn (stdClass $operation): bool => $operation->facts !== []);
     array_walk($signed, static fn (stdClass $operation): mixed => $change($operation));
 
-    expect($fromBundle('signed', (string) json_encode($bundle))[0])->not->toBe($direct[0]);
+    expect(BundledBuild::from((string) json_encode($bundle), 'signed')[0])->not->toBe($direct[0]);
 })->with([
     'with no facts' => [fn (stdClass $operation) => $operation->facts = []],
     'with one fact fewer' => [fn (stdClass $operation) => array_pop($operation->facts)],
@@ -262,23 +257,24 @@ it('builds another document from another bundle', function (Closure $change) use
 ]);
 
 /** Extensions at one layer are first come, first served, so a stand-in run elsewhere would prove less. */
-it('runs the stand-in where the extension it replaces runs', function (): void {
+it('runs each stand-in where the extension it replaces runs', function (): void {
     $document = app(DocumentConfigFactory::class)->make('signed', documentSettings('signed'), 'skeleton');
     $order = static fn (): array => array_map(
         static fn (object $extension): string => $extension::class,
         app(ExtensionRegistry::class)->resolve(app(), DefaultExtensions::all($document), [])->operationExtensionsFor(OperationPhase::Parameters),
     );
     $direct = $order();
-    app()->instance(SignedRouteParametersExtension::class, new BundledParametersExtension(FactsBundle::read('{}')));
+    BundledBuild::standIn(FactsBundle::read('{}'));
+    $standIns = [
+        SignedRouteParametersExtension::class => BundledParametersExtension::class,
+        JsonApiPaginateParametersExtension::class => BundledPaginationExtension::class,
+    ];
 
-    expect($direct)->toContain(SignedRouteParametersExtension::class)
-        ->and($order())->toBe(array_map(
-            static fn (string $class): string => $class === SignedRouteParametersExtension::class ? BundledParametersExtension::class : $class,
-            $direct,
-        ));
+    expect($direct)->toContain(...array_keys($standIns))
+        ->and($order())->toBe(array_map(static fn (string $class): string => $standIns[$class] ?? $class, $direct));
 });
 
-it('gives each host and method of one path its own facts', function () use ($collect, $fromBundle): void {
+it('gives each host and method of one path its own facts', function (): void {
     /** @var Router $router */
     $router = app('router');
     $action = [SignedLinkController::class, 'confirm'];
@@ -291,19 +287,19 @@ it('gives each host and method of one path its own facts', function () use ($col
         'routes' => ['include' => ['api/signed-hosts/*', 'api/signed-methods/*']],
     ]]);
 
-    [$json, $direct] = $collect('shared');
+    [$json, $direct] = BundledBuild::collect('shared');
     $bundle = FactsBundle::read($json);
-    $names = static fn (string $method, string $path, ?string $host = null): array => array_column($bundle->parameters($method, $path, $host), 'name');
+    $names = static fn (string $method, string $path, ?string $host = null): array => array_column($bundle->facts($method, $path, $host), 'name');
 
     expect($names('GET', '/api/signed-hosts/{token}', 'signed.example.com'))->toBe(['signature', 'expires'])
         ->and($names('GET', '/api/signed-hosts/{token}', 'open.example.com'))->toBe([])
         ->and($names('GET', '/api/signed-methods/{token}'))->toBe(['signature', 'expires'])
         ->and($names('POST', '/api/signed-methods/{token}'))->toBe([])
-        ->and($fromBundle('shared', $json))->toBe($direct);
+        ->and(BundledBuild::from($json, 'shared'))->toBe($direct);
 });
 
 /** One host only: where two share a path the document publishes one of them, which need not be the signed one. */
-it('publishes a host-bound route\'s parameters from the facts of that host', function () use ($collect, $fromBundle): void {
+it('publishes a host-bound route\'s parameters from the facts of that host', function (): void {
     /** @var Router $router */
     $router = app('router');
     $router->domain('signed.example.com')->get('api/signed-bound/{token}', [SignedLinkController::class, 'confirm'])->middleware('signed');
@@ -312,17 +308,17 @@ it('publishes a host-bound route\'s parameters from the facts of that host', fun
         'routes' => ['include' => ['api/signed-bound/*']],
     ]]);
 
-    [$json, $direct] = $collect('bound');
+    [$json, $direct] = BundledBuild::collect('bound');
     $hostless = str_replace('"host":"signed.example.com",', '', $json);
 
     expect($direct[0])->toContain('"signature"')
-        ->and($fromBundle('bound', $json))->toBe($direct)
+        ->and(BundledBuild::from($json, 'bound'))->toBe($direct)
         ->and($hostless)->not->toBe($json)
-        ->and($fromBundle('bound', $hostless)[0])->not->toBe($direct[0]);
+        ->and(BundledBuild::from($hostless, 'bound')[0])->not->toBe($direct[0]);
 });
 
-it('writes a bundle the draft schema accepts', function (string $key) use ($collect): void {
-    [$json] = $collect($key);
+it('writes a bundle the draft schema accepts', function (string $key): void {
+    [$json] = BundledBuild::collect($key);
     $schema = json_decode((string) file_get_contents(dirname(__DIR__, 4).'/docs/design/multi-language/facts.schema.json'));
 
     expect((new Validator)->validate(json_decode($json), $schema)->isValid())->toBeTrue()

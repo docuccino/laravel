@@ -34,7 +34,7 @@ use Docuccino\Core\Pipeline\GenerationResult;
 use Docuccino\Core\TypeGrammar\TypeStringParser;
 use Docuccino\Laravel\Extensions\AttributeResponsesExtension;
 use Docuccino\Laravel\Facades\Docuccino;
-use Docuccino\Laravel\Support\IgnoredResponses;
+use Docuccino\Laravel\Support\IgnoredStatuses;
 use Docuccino\Laravel\Tests\Fixtures\LaravelActions\IgnoredAuthorizeAction;
 use Docuccino\Laravel\Tests\Fixtures\LaravelActions\IgnoredHtmlAction;
 use Docuccino\Laravel\Tests\Support\TraceScript;
@@ -509,6 +509,6 @@ it('credits the ignore that drops a status a #[ResponseHeader] alone would have 
     // Anti-vacuity first: the header attribute really does publish the status on its own.
     expect($published->responseStatuses())->toBe(['500'])
         ->and($dropped->responseStatuses())->toBe([])
-        ->and($context->notes()->all()[IgnoredResponses::MATCHED_CHANNEL][IgnoredResponses::MATCHED_KEY] ?? [])
+        ->and($context->notes()->all()[IgnoredStatuses::MATCHED_CHANNEL][IgnoredStatuses::MATCHED_KEY] ?? [])
         ->toBe(['500']);
 });

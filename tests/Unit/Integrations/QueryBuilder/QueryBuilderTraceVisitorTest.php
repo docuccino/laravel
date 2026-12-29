@@ -115,31 +115,31 @@ it('recovers allowedFields as type.field paths', function (): void {
         ->toBe(['articles.title', 'articles.body', 'author.name']);
 });
 
-it('detects the paginating terminal kind and folds the outermost call\'s arguments', function (string $chain, string $kind, string $terminal, ?array $args): void {
+it('detects the paginating terminal kind and the key the outermost call reads its page from', function (string $chain, string $kind, string $terminal, ?string $key): void {
     $facts = traceQbSnippet($chain)->facts;
 
     expect($facts->paginates)->toBeTrue()
         ->and($facts->paginationKind)->toBe($kind)
         ->and($facts->paginationTerminal)->toBe($terminal)
-        ->and($facts->paginationArgs)->toBe($args);
+        ->and($facts->pageKey)->toBe($key);
 })->with([
-    'length-aware with per-page' => ['QueryBuilder::for(User::class)->paginate(25)', 'length', 'paginate', [0 => 25]],
-    'simple' => ['QueryBuilder::for(User::class)->simplePaginate()', 'simple', 'simplePaginate', []],
-    'cursor' => ['QueryBuilder::for(User::class)->cursorPaginate(50)', 'cursor', 'cursorPaginate', [0 => 50]],
-    'custom terminal (length)' => ['QueryBuilder::for(User::class)->paginateList(15)', 'length', 'paginateList', [0 => 15]],
+    'length-aware with per-page' => ['QueryBuilder::for(User::class)->paginate(25)', 'length', 'paginate', 'page'],
+    'simple' => ['QueryBuilder::for(User::class)->simplePaginate()', 'simple', 'simplePaginate', 'page'],
+    'cursor' => ['QueryBuilder::for(User::class)->cursorPaginate(50)', 'cursor', 'cursorPaginate', 'cursor'],
+    'custom terminal (length)' => ['QueryBuilder::for(User::class)->paginateList(15)', 'length', 'paginateList', 'page'],
     // The page-name argument, which decides the key the endpoint really reads.
     'a renamed page key, positionally' => [
-        "QueryBuilder::for(User::class)->paginate(25, ['*'], 'p')", 'length', 'paginate', [0 => 25, 1 => null, 2 => 'p'],
+        "QueryBuilder::for(User::class)->paginate(25, ['*'], 'p')", 'length', 'paginate', 'p',
     ],
     'a renamed cursor key, by name' => [
-        "QueryBuilder::for(User::class)->cursorPaginate(cursorName: 'after')", 'cursor', 'cursorPaginate', ['cursorName' => 'after'],
+        "QueryBuilder::for(User::class)->cursorPaginate(cursorName: 'after')", 'cursor', 'cursorPaginate', 'after',
     ],
-    // Written but unfoldable: recorded as null, so the parameter builder can tell it from absent.
+    // Written but unfoldable: no key, where an absent name is the default one.
     'an unfoldable page name' => [
-        'QueryBuilder::for(User::class)->paginate(25, [\'*\'], $pageName)', 'length', 'paginate', [0 => 25, 1 => null, 2 => null],
+        'QueryBuilder::for(User::class)->paginate(25, [\'*\'], $pageName)', 'length', 'paginate', null,
     ],
     // A spread has no position of its own — it fills its index and every later one, so no argument is
-    // where it looks, and the whole list is unindexable rather than partly absent.
+    // where it looks, and the name may be in there: no key.
     'a spread' => ['QueryBuilder::for(User::class)->paginate(...$args)', 'length', 'paginate', null],
     // A name past an unreadable spread is unknowable too: unpacking a keyed array binds parameters BY
     // name, so the sequence may already have filled the one written here.
@@ -149,7 +149,7 @@ it('detects the paginating terminal kind and folds the outermost call\'s argumen
     // Except where the call site wrote the sequence out: those items ARE the arguments, at the positions
     // they take, so the page key in there is read rather than widened away.
     'a spread the call site wrote out' => [
-        "QueryBuilder::for(User::class)->paginate(25, ...[['*'], 'p'])", 'length', 'paginate', [0 => 25, 1 => null, 2 => 'p'],
+        "QueryBuilder::for(User::class)->paginate(25, ...[['*'], 'p'])", 'length', 'paginate', 'p',
     ],
 ]);
 

@@ -1,0 +1,20 @@
+[
+    {
+        "severity": "warning",
+        "code": "components.name-collision",
+        "message": "Component name \"ReceiptData\" is claimed by distinct entries of components.schemas; each was published under its own name (Docuccino\\Laravel\\Tests\\Fixtures\\ComponentNames\\Billing\\ReceiptData as \"BillingReceiptData\", Docuccino\\Laravel\\Tests\\Fixtures\\ComponentNames\\Support\\ReceiptData as \"SupportReceiptData\").",
+        "help": "Those names are stable but automatic \u2014 name the shapes yourself with #[SchemaName] on the source classes."
+    },
+    {
+        "severity": "warning",
+        "code": "components.name-collision",
+        "message": "Component name \"SSOConnectionData\" is claimed by distinct entries of components.schemas; each was published under its own name (Docuccino\\Laravel\\Tests\\Fixtures\\ComponentNames\\Schema\\Authentication\\SSOConnectionData as \"AuthenticationSSOConnectionData\", Docuccino\\Laravel\\Tests\\Fixtures\\ComponentNames\\Data\\SSO\\SSOConnectionData as \"SSOSSOConnectionData\").",
+        "help": "Those names are stable but automatic \u2014 name the shapes yourself with #[SchemaName] on the source classes."
+    },
+    {
+        "severity": "warning",
+        "code": "components.name-collision",
+        "message": "Component name \"UserData\" is claimed by distinct entries of components.schemas; each was published under its own name (user.admin.v1 as \"UserData_mv4e4zuj\", user.public.v1 as \"UserData_tt47cx3e\").",
+        "help": "Those names are stable but automatic \u2014 name the shapes yourself with #[SchemaName] on the source classes."
+    }
+]

@@ -10,6 +10,7 @@ use Docuccino\Core\Draft\OperationDraft;
 use Docuccino\Core\Extensions\Context\RouteContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
+use Docuccino\Core\Facts\ParameterFact;
 use Docuccino\Core\Patch\Contribution;
 use Docuccino\Laravel\Integrations\Support\PaginationTerminalVisitor;
 
@@ -35,13 +36,26 @@ final class JsonApiPaginateParametersExtension implements OperationExtension
 
     public function handle(OperationDraft $operation, RouteContext $context): void
     {
+        $facts = $this->facts($context);
+        foreach ($facts as $fact) {
+            $operation->state($fact);
+        }
+
+        if ($facts !== [] && ! $this->config->recovered) {
+            $this->reportDefaultConfig($context);
+        }
+    }
+
+    /** @return list<ParameterFact> */
+    private function facts(RouteContext $context): array
+    {
         // The visitor also folds the outermost call's int args — jsonPaginate(?maxResults, ?defaultSize)
         // per-call-site overrides.
         $visitor = new PaginationTerminalVisitor([$this->config->methodName => $this->config->mode]);
         $context->trace($visitor);
 
         if (! $visitor->paginates) {
-            return;
+            return [];
         }
 
         $facts = new JsonApiPaginateFacts;
@@ -49,15 +63,7 @@ final class JsonApiPaginateParametersExtension implements OperationExtension
         $facts->maxResultsOverride = $visitor->intArg(0) ?? $visitor->intArg('maxResults');
         $facts->defaultSizeOverride = $visitor->intArg(1) ?? $visitor->intArg('defaultSize');
 
-        $contribution = Contribution::integration('json-api-paginate', $context->actionSource());
-
-        foreach ($this->builder->build($this->config, $facts) as $spec) {
-            $spec->applyTo($operation->parameter('query', $spec->name), $contribution);
-        }
-
-        if (! $this->config->recovered) {
-            $this->reportDefaultConfig($context);
-        }
+        return $this->builder->build($this->config, $facts, Contribution::integration('json-api-paginate', $context->actionSource()));
     }
 
     private function reportDefaultConfig(RouteContext $context): void

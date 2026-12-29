@@ -11,14 +11,14 @@ use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
 use Docuccino\Core\Extensions\Ordering\ExtensionOrder;
 use Docuccino\Core\Extensions\Ordering\Priorities;
-use Docuccino\Laravel\Support\IgnoredResponses;
+use Docuccino\Laravel\Support\IgnoredStatuses;
 use Docuccino\Laravel\Support\UnmatchedDeclaration;
 
 /**
  * Reports an `#[IgnoreResponse]` that dropped nothing.
  *
  * `#[IgnoreResponse]` is consulted per producer, as each response is about to be written
- * ({@see IgnoredResponses}), so a status no producer would ever write is never asked about and no
+ * ({@see IgnoredStatuses}), so a status no producer would ever write is never asked about and no
  * consultation can tell that a declaration went unused. This is the first point that can: `Finalize` at
  * `LAST`, once every producer that could have asked has run, reading the route-local record of what the
  * consultations actually dropped. A pass of its own rather than a branch inside the reader, because the
@@ -43,7 +43,7 @@ final class UnmatchedIgnoredResponsesExtension implements OperationExtension
             return;
         }
 
-        $matched = $context->notes()->all()[IgnoredResponses::MATCHED_CHANNEL][IgnoredResponses::MATCHED_KEY] ?? [];
+        $matched = $context->notes()->all()[IgnoredStatuses::MATCHED_CHANNEL][IgnoredStatuses::MATCHED_KEY] ?? [];
         $published = $operation->responseStatuses();
 
         // Deduped: two identical declarations on one action are one mistake, and saying it twice would

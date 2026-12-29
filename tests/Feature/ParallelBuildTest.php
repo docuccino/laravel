@@ -128,6 +128,24 @@ it('builds with three workers the document one process builds, into the configur
         ->and($warm)->toBe($serial);
 });
 
+it('keeps the facts of every operation, whichever process built it', function (): void {
+    $kept = [];
+    foreach ([1, 3] as $workers) {
+        setBuild('cache.enabled', true);
+        setBuild('cache.path', $this->scratch.'/facts-'.$workers);
+        buildWith($workers, WorkbenchEngine::make());
+
+        foreach (glob($this->scratch.'/facts-'.$workers.'/*.json') ?: [] as $file) {
+            $fragment = json_decode((string) file_get_contents($file), true)['fragment'];
+            $kept[$workers][$fragment['routeSignature']] = $fragment['facts'];
+        }
+        ksort($kept[$workers]);
+    }
+
+    expect($kept[3])->toBe($kept[1])
+        ->and(array_filter($kept[1]))->not->toBeEmpty();
+});
+
 it('builds the same document when a worker dies with work half done', function (): void {
     $serial = buildOutcome(buildWith(1, WorkbenchEngine::make()));
 

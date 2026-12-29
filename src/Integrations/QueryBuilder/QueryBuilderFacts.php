@@ -11,7 +11,7 @@ use Docuccino\Laravel\Integrations\Support\RequestPageSizeReader;
  * The semantic facts a {@see QueryBuilderTraceVisitor} recovers from an action's Query-Builder
  * chain (design §Representation policies — facts stay stable in the UIR regardless of how a policy
  * later expresses them): the allow-lists (filters/sorts/includes/fields), the documented default
- * sort, whether the chain reaches a paginating terminal (and which one, with what arguments), and any
+ * sort, whether the chain reaches a paginating terminal (which one, and the key it reads its page from), and any
  * expressions that could not be constant-folded (surfaced as diagnostics, never silently dropped).
  *
  * A mutable accumulator: the visitor writes into it as it walks and the parameters extension reads
@@ -49,13 +49,8 @@ final class QueryBuilderFacts
     /** The outermost terminal's method name — a Laravel terminal or a configured custom one. */
     public ?string $paginationTerminal = null;
 
-    /**
-     * The outermost terminal call's folded arguments, in the shape `PaginatorPageParameter::forTerminal()`
-     * reads — `FoldedArguments` states the whole rule, including the spread that makes a list unindexable.
-     *
-     * @var array<array-key, string|int|float|bool|null>|null
-     */
-    public ?array $paginationArgs = [];
+    /** The query key the outermost terminal reads its page from, or null where the call could not be read for it. */
+    public ?string $pageKey = null;
 
     /**
      * The page-size key the trace followed the paginator's size argument back to a request read for, or

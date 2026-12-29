@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use Docuccino\Core\Facts\ParameterFact;
+
 /**
  * The dogfooding rule as a LIST: built-in integrations under `Docuccino\Laravel\Integrations\*` may
  * consume only the public extension surface — core extension contracts, the type/rule/validation value
@@ -202,9 +204,44 @@ function publicExtensionSurface(): array
     ];
 }
 
-arch('built-in integrations consume only the public extension surface')
+/**
+ * The `@internal` core classes a built-in integration may use all the same, each with its reason. They are
+ * NOT public: a third-party integration has no promise about them. Kept apart from the surface above so
+ * the guard on that list still holds, and added to only with the maintainer's sign-off.
+ *
+ * @return array<class-string, string>
+ */
+function internalsIntegrationsMayUse(): array
+{
+    return [
+        ParameterFact::class => 'An integration states what it found as a fact, and the shape of one is still a draft, so it cannot be promised to anyone yet.',
+    ];
+}
+
+/** Whether core marks a class `@internal`, the one reading both lists are held to. */
+function isMarkedInternal(string $class): bool
+{
+    $doc = (new ReflectionClass($class))->getDocComment();
+
+    return is_string($doc) && preg_match('/^\s*\*\s*@internal\b/m', $doc) === 1;
+}
+
+arch('built-in integrations consume only the public extension surface, and the internals named above')
     ->expect('Docuccino\Laravel\Integrations')
-    ->toOnlyUse(publicExtensionSurface());
+    ->toOnlyUse([...publicExtensionSurface(), ...array_keys(internalsIntegrationsMayUse())]);
+
+/** An exception outlives its reason unasked: once a class is public, or nothing uses it, its row goes. */
+it('excepts only classes that are still @internal and still used by an integration', function (): void {
+    $used = [];
+    foreach (phpSourcesIn(dirname(__DIR__, 2).'/src/Integrations') as $path) {
+        $used = [...$used, ...namesInSource((string) file_get_contents($path))];
+    }
+    $excepted = array_keys(internalsIntegrationsMayUse());
+
+    expect(array_values(array_filter($excepted, static fn (string $class): bool => ! isMarkedInternal($class))))->toBe([], 'no longer @internal')
+        ->and(array_values(array_diff($excepted, $used)))->toBe([], 'no longer used')
+        ->and(array_values(array_intersect($excepted, publicExtensionSurface())))->toBe([], 'on both lists');
+});
 
 /**
  * The half the allow-list states in prose and nothing was asking: an entry naming a CLASS widens the
@@ -224,8 +261,7 @@ it('allow-lists no class core marks @internal', function (): void {
 
         $checked[] = $entry;
 
-        $doc = (new ReflectionClass($entry))->getDocComment();
-        if (is_string($doc) && preg_match('/^\s*\*\s*@internal\b/m', $doc) === 1) {
+        if (isMarkedInternal($entry)) {
             $internal[] = $entry;
         }
     }

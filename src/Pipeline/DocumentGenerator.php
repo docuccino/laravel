@@ -687,7 +687,7 @@ final class DocumentGenerator
             $diagnostics = [...$diagnostics, ...$components->takeDiagnosticsSince($snapshot)];
 
             // …and so does what it found for the whole document to report, for the same reason.
-            $fragment = new OperationFragment($path, $method, $frozen, $signature, $diagnostics, $referencedSchemas, $referencedSchemaIds, $referencedResponses, $context->actionRef->class, $referencedSchemaBases, $referencedSecuritySchemes, $referencedResponseBases, $referencedSchemeBases, $context->notes()->all());
+            $fragment = new OperationFragment($path, $method, $frozen, $signature, $diagnostics, $referencedSchemas, $referencedSchemaIds, $referencedResponses, $context->actionRef->class, $referencedSchemaBases, $referencedSecuritySchemes, $referencedResponseBases, $referencedSchemeBases, $context->notes()->all(), facts: $operation->facts());
             // Trace-derived dependency files widen the key, so a deep chain invalidates when any file
             // it walked changes (design §10 seam). A reader that found an output-shaping input no file
             // hash can express refuses the store outright, and this route rebuilds every build
@@ -779,6 +779,7 @@ final class DocumentGenerator
                 componentResponseBases: $referencedResponseBases,
                 componentSecuritySchemeBases: $referencedSchemeBases,
                 webhook: true,
+                facts: $operation->facts(),
             );
 
             if (! self::degraded($engine) && ! $dependencies->cachingRefused()) {

@@ -20,6 +20,7 @@ use Docuccino\Core\Inference\ThrownException;
 use Docuccino\Core\Patch\Contribution;
 use Docuccino\Core\Tests\Support\StubTypeEngine;
 use Docuccino\Laravel\Support\IgnoredResponses;
+use Docuccino\Laravel\Support\IgnoredStatuses;
 
 /**
  * Exactly what a discarded mapping leaves behind, at the seam that discards it.
@@ -105,7 +106,7 @@ it('leaves nothing of the discarded mapping behind, bar the record that it was d
         // only the drop record, which is what stops this — the path where the ignore does the most work —
         // reading afterwards as an ignore that did none.
         ->and($context->notes()->all())->toBe([
-            IgnoredResponses::MATCHED_CHANNEL => [IgnoredResponses::MATCHED_KEY => ['409']],
+            IgnoredStatuses::MATCHED_CHANNEL => [IgnoredStatuses::MATCHED_KEY => ['409']],
         ]);
 });
 
@@ -155,7 +156,7 @@ it('reads the ignore off the mapped status and not off the throw', function (): 
     expect(IgnoredResponses::mapThrow($context, rollbackThrow()))->toBeNull()
         // Recorded at the MAPPED status too, for the same reason it is read there.
         ->and($context->notes()->all())->toBe([
-            IgnoredResponses::MATCHED_CHANNEL => [IgnoredResponses::MATCHED_KEY => ['404']],
+            IgnoredStatuses::MATCHED_CHANNEL => [IgnoredStatuses::MATCHED_KEY => ['404']],
         ]);
 });
 

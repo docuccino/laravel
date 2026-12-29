@@ -7,6 +7,7 @@ use Docuccino\Inference\PhpStan\Tests\Support\FixtureRunner;
 use Docuccino\Laravel\Integrations\QueryBuilder\QbEntry;
 use Docuccino\Laravel\Integrations\QueryBuilder\QueryBuilderFacts;
 use Docuccino\Laravel\Integrations\QueryBuilder\QueryBuilderParameters;
+use Docuccino\Laravel\Integrations\Support\PaginatorPageKey;
 use Docuccino\Laravel\Integrations\Support\QueryParameterSpec;
 use Docuccino\Laravel\Integrations\Support\RequestPageSizeKey;
 
@@ -55,7 +56,7 @@ function factsFromRealHarvest(): QueryBuilderFacts
     $facts->paginates = (bool) $harvest['paginates'];
     $facts->paginationKind = 'length';
     $facts->paginationTerminal = $harvest['outermost'];
-    $facts->paginationArgs = [$harvest['perPage']];
+    $facts->pageKey = PaginatorPageKey::of($harvest['outermost'], 'length', [$harvest['perPage']]);
 
     return $facts;
 }
@@ -114,6 +115,7 @@ it('emits the recovered page-size key beside the page key', function (): void {
     $facts->paginates = true;
     $facts->paginationKind = 'length';
     $facts->paginationTerminal = $harvest['paginationTerminal'];
+    $facts->pageKey = PaginatorPageKey::of($harvest['paginationTerminal'], 'length', []);
     $facts->pageSize = is_string($harvest['pageSizeKey'])
         ? new RequestPageSizeKey($harvest['pageSizeKey'], $harvest['pageSizeDefault'])
         : null;
