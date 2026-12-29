@@ -38,7 +38,6 @@ use Docuccino\Laravel\Integrations\SpatieData\DataValidationRules;
 use Docuccino\Laravel\Integrations\Support\RuleDialect;
 use Docuccino\Laravel\Integrations\Validation\LiveRuleValue;
 use Docuccino\Laravel\Integrations\Validation\RuleOrdering;
-use Docuccino\Laravel\Integrations\Validation\RuleSetNormalizer;
 use Docuccino\Laravel\Integrations\Validation\ValidationIntegration;
 use Docuccino\Laravel\Tests\Fixtures\SpatieData\AddressData;
 use Docuccino\Laravel\Tests\Fixtures\SpatieData\AttributeKeywordData;
@@ -220,7 +219,7 @@ it('reads an attribute that builds a rule object as the rules Laravel validates 
 
     $rules = new DataValidationRules;
     $ruleSet = $rules->build($carrier, new ClassMetadata($carrier, [new PropertyMetadata('value', $type)]), new NullTypeEngine, null, $context);
-    $converted = (new DefaultValidationRulesToSchema(ValidationIntegration::transformers()))->convert((new RuleOrdering)->order((new RuleSetNormalizer)->normalize($ruleSet)), $context);
+    $converted = (new DefaultValidationRulesToSchema(ValidationIntegration::transformers()))->convert((new RuleOrdering)->order(ruleSetNormalizer()->normalize($ruleSet)), $context);
 
     expect(array_diff_key(SchemaNotes::rendered($converted->schema)['properties']['value'], ['example' => true]))->toBe($schema)
         ->and(array_map(static fn (array $note): string => $note['rule'], $rules->unreadRuleObjects()))->toBe($unread)
@@ -269,7 +268,7 @@ it('drops a #[Prohibited] property, and a prohibited NESTED Data object with its
     expect(array_keys($rules->fields))->toBe(['name']);
 
     $schema = (new DefaultValidationRulesToSchema(ValidationIntegration::transformers()))
-        ->convert((new RuleOrdering)->order((new RuleSetNormalizer)->normalize($rules)), $converter)->schema;
+        ->convert((new RuleOrdering)->order(ruleSetNormalizer()->normalize($rules)), $converter)->schema;
 
     expect($schema['properties'])->toBe(['name' => ['type' => 'string']])
         ->and($schema['required'])->toBe(['name']);
@@ -288,7 +287,7 @@ it('still lets a rules() override prohibit a field property inference documented
     $converter = new SchemaConverter(DefaultTypeMappers::all(), $engine, new ComponentRegistry, new RepresentationPolicy);
     $override = new RuleSet(['registered_address' => [ValidationRule::of('prohibited')]]);
 
-    $rules = (new RuleSetNormalizer)->normalize(
+    $rules = ruleSetNormalizer()->normalize(
         (new DataValidationRules)->build(ImmutableNodeData::class, $metadata, $engine, $override, $converter),
     );
 
@@ -397,7 +396,7 @@ function buildValidatedSchema(array $properties): ValidationSchema
     $context = new SchemaConverter(DefaultTypeMappers::all(), new NullTypeEngine, new ComponentRegistry, new RepresentationPolicy);
 
     $ruleSet = (new DataValidationRules)->build(ValidatedData::class, $metadata, new NullTypeEngine, null, $context);
-    $ordered = (new RuleOrdering)->order((new RuleSetNormalizer)->normalize($ruleSet));
+    $ordered = (new RuleOrdering)->order(ruleSetNormalizer()->normalize($ruleSet));
 
     return (new DefaultValidationRulesToSchema(ValidationIntegration::transformers()))->convert($ordered, $context);
 }

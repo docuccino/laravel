@@ -7,6 +7,7 @@ use Docuccino\Core\Extensions\Context\DocumentConfig;
 use Docuccino\Core\Extensions\Context\DocumentContext;
 use Docuccino\Core\Extensions\Document\UirDocumentDraft;
 use Docuccino\Core\Identity\IdentityGenerator;
+use Docuccino\Laravel\Versioning\ApiVersionHeader;
 use Docuccino\Laravel\Versioning\ApiVersionTransformer;
 use Docuccino\Laravel\Versioning\VersionChangeCollector;
 use Workbench\App\Data\FormData;
@@ -126,7 +127,7 @@ function transformedVersion(array $document, string $dir): array
     $draft = new UirDocumentDraft($document);
     $context = new DocumentContext($config, 'doc:v');
 
-    (new ApiVersionTransformer(new VersionChangeCollector(dirname(__DIR__, 2))))->transform($draft, $context);
+    (new ApiVersionTransformer(new VersionChangeCollector(dirname(__DIR__, 2)), app(ApiVersionHeader::class)))->transform($draft, $context);
 
     return [$draft->toArray(), $context->diagnostics->all()];
 }

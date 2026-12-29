@@ -19,6 +19,7 @@ use Docuccino\Core\Inference\DType\DType;
 use Docuccino\Core\Inference\ReturnSite;
 use Docuccino\Core\Inference\SourceLocation;
 use Docuccino\Core\Tests\Support\StubTypeEngine;
+use Docuccino\Core\TypeGrammar\TypeStringParser;
 use Docuccino\Laravel\Extensions\AttributeParametersExtension;
 use Docuccino\Laravel\Integrations\ApiResources\PaginatedResourceParametersExtension;
 use Docuccino\Laravel\Integrations\QueryBuilder\QueryBuilderParametersExtension;
@@ -239,7 +240,7 @@ it('stays quiet where the author pinned the framework default and the chain rena
     $params = runPaginatedResourceParameters(
         "\$q->paginate(15, ['*'], 'p')",
         attributes: [new QueryParameter('page', type: 'int', description: 'Page number.')],
-        before: [new AttributeParametersExtension],
+        before: [new AttributeParametersExtension(new TypeStringParser)],
     );
 
     expect(array_keys($params))->toBe(['page']);
@@ -249,7 +250,7 @@ it('leaves a page key the author pinned exactly as they wrote it', function (): 
     $params = runPaginatedResourceParameters(
         '$q->paginate(15)',
         attributes: [new QueryParameter('page', type: 'string', description: 'An opaque page token.')],
-        before: [new AttributeParametersExtension],
+        before: [new AttributeParametersExtension(new TypeStringParser)],
     );
 
     expect(array_keys($params))->toBe(['page'])

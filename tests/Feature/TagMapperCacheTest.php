@@ -123,6 +123,57 @@ it('keys a webhook fragment on the mapper that shaped its tags', function (): vo
         ->and(fragmentEntries($dir)['post form.submitted']['dependencies'])->toContain($mapperFile);
 });
 
+it('rebuilds a webhook whose tags went through an edited mapper, rather than serving the old tags', function (): void {
+    app()->setBasePath(dirname(__DIR__, 2));
+    setBuild('documents.default.webhooks.dir', 'workbench/app/Webhooks');
+    fragmentCacheDir('tagmapper');
+    EditableTagMapper::write('V1');
+    bindStubEngine();
+
+    $cold = generateDocumentWithTagMapper(EditableTagMapper::MAPPER);
+    expect($cold->document->toArray()['webhooks']['form.submitted']['post']['tags'])->toBe(['V1-Forms']);
+
+    EditableTagMapper::write('V2');
+    $warm = generateDocumentWithTagMapper(EditableTagMapper::MAPPER);
+
+    fragmentCacheDir('tagmapper');
+    $truth = generateDocumentWithTagMapper(EditableTagMapper::MAPPER);
+
+    expect($warm->document->toArray()['webhooks']['form.submitted']['post']['tags'])->toBe(['V2-Forms'])
+        ->and([(new UirEmitter)->emit($warm->document), diagnosticRecords($warm->diagnostics)])
+        ->toBe([(new UirEmitter)->emit($truth->document), diagnosticRecords($truth->diagnostics)]);
+});
+
+it('leaves a webhook that names no group out of what the mapper keys', function (): void {
+    // Nothing on it reached the mapper, so an edit there must not retire it, nor a mapper with no file refuse it.
+    app()->setBasePath(dirname(__DIR__, 2));
+    setBuild('documents.default.webhooks.dir', 'tests/Fixtures/Webhooks/Locality/Anchor');
+    bindStubEngine();
+
+    $dir = fragmentCacheDir('tagmapper');
+    $mapperFile = EditableTagMapper::write('V1');
+    generateDocumentWithTagMapper(EditableTagMapper::MAPPER);
+
+    expect(fragmentEntries($dir)['post locality.anchor']['dependencies'])->not->toContain($mapperFile);
+
+    $dir = fragmentCacheDir('tagmapper');
+    generateDocumentWithTagMapper(EvaldTagMapper::ensure());
+
+    expect(fragmentEntries($dir))->toHaveKey('post locality.anchor');
+});
+
+it('refuses to cache a webhook a mapper with no file tagged', function (): void {
+    app()->setBasePath(dirname(__DIR__, 2));
+    setBuild('documents.default.webhooks.dir', 'workbench/app/Webhooks');
+    $dir = fragmentCacheDir('tagmapper');
+    bindStubEngine();
+
+    $document = generateDocumentWithTagMapper(EvaldTagMapper::ensure())->document->toArray();
+
+    expect($document['webhooks']['form.submitted']['post']['tags'])->toBe(['Evald: Forms'])
+        ->and(fragmentEntries($dir))->not->toHaveKey('post form.submitted');
+});
+
 it('serves every fragment warm when the mapper is left alone', function (): void {
     fragmentCacheDir('tagmapper');
     EditableTagMapper::write('V1');

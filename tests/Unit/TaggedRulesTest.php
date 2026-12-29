@@ -6,7 +6,6 @@ use Docuccino\Core\Extensions\Validation\RuleSet;
 use Docuccino\Core\Extensions\Validation\ValidationRule;
 use Docuccino\Laravel\Integrations\Support\RuleParsing;
 use Docuccino\Laravel\Integrations\Validation\RuleOrdering;
-use Docuccino\Laravel\Integrations\Validation\RuleSetNormalizer;
 use Docuccino\Laravel\Integrations\Validation\TaggedRules;
 use Docuccino\Laravel\Tests\Fixtures\TaggedRules\DeliveryMethod;
 use Illuminate\Support\Facades\Validator;
@@ -104,7 +103,7 @@ it('names each branch by the enum case it stands for, and moves the presence rul
         'delivery.method' => [ValidationRule::of('required_with', ['delivery']), ValidationRule::of('enum', ['courier', 'locker', 'pickup', 'digital'], DeliveryMethod::class)],
         'delivery.address' => [ValidationRule::of('exclude_unless', ['delivery.method', 'courier']), ValidationRule::of('required'), ValidationRule::of('string')],
         'delivery.reference' => [ValidationRule::of('required_with', ['delivery']), ValidationRule::of('string')],
-    ]));
+    ]), schemaConverter());
 
     expect(array_column($split->variants[0]->branches, 'name'))->toBe(['DeliveryCourier', 'DeliveryLocker', 'DeliveryPickup', 'DeliveryDigital'])
         ->and(array_map(
@@ -197,7 +196,7 @@ it('lets the tag carry a rule that cannot refuse a value of its set', function (
 
 it('leaves an object alone where the rules prove no partition', function (array $fields): void {
     $input = new RuleSet(array_map(RuleParsing::tokens(...), $fields));
-    $split = TaggedRules::split($input);
+    $split = TaggedRules::split($input, schemaConverter());
 
     expect($split->variants)->toBe([])
         ->and($split->fields)->toEqual($input->fields);
@@ -245,8 +244,8 @@ it('proves nothing unless asked, so a caller that cannot publish the branches ke
         'x' => 'exclude_unless:t,a|required',
     ]));
 
-    expect((new RuleSetNormalizer)->normalize($set)->variants)->toBe([])
-        ->and((new RuleSetNormalizer)->normalize($set, true)->variants)->toHaveCount(1);
+    expect(ruleSetNormalizer()->normalize($set)->variants)->toBe([])
+        ->and(ruleSetNormalizer()->normalize(TaggedRules::split($set, schemaConverter()))->variants)->toHaveCount(1);
 });
 
 it('reads exactly as a set that never proved a partition once a key it is read off is gone', function (string $key, int $kept): void {
@@ -256,10 +255,10 @@ it('reads exactly as a set that never proved a partition once a key it is read o
         'phone' => 'exclude_unless:channel,sms|required|string',
         'body' => 'required|string',
     ]));
-    $normalizer = new RuleSetNormalizer;
+    $normalizer = ruleSetNormalizer();
     $ordering = new RuleOrdering;
 
-    $split = $ordering->order($normalizer->normalize($set, true));
+    $split = $ordering->order($normalizer->normalize(TaggedRules::split($set, schemaConverter())));
     $plain = $ordering->order($normalizer->normalize($set));
 
     // Given up, the partition leaves the rules the normalizer writes where no partition is proved — the

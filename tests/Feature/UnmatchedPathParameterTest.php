@@ -14,6 +14,7 @@ use Docuccino\Core\Extensions\Context\RouteDescriptor;
 use Docuccino\Core\Extensions\ResolvedExtensions;
 use Docuccino\Core\Inference\ActionRef;
 use Docuccino\Core\Inference\NullTypeEngine;
+use Docuccino\Core\TypeGrammar\TypeStringParser;
 use Docuccino\Laravel\Extensions\AttributeParametersExtension;
 
 /*
@@ -52,7 +53,7 @@ function pathAttributeRun(array $written, array $template, array $inherited = []
     );
 
     $operation = new OperationDraft;
-    (new AttributeParametersExtension)->handle($operation, $context);
+    (new AttributeParametersExtension(new TypeStringParser))->handle($operation, $context);
 
     $names = [];
     foreach ($operation->freeze()->parameters as $parameter) {

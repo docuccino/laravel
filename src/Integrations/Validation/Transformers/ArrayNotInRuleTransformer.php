@@ -32,7 +32,7 @@ final class ArrayNotInRuleTransformer implements RuleTransformer
     public function apply(ValidationRule $rule, ValidationField $field, SchemaContext $context): void
     {
         $containers = array_values(array_intersect(['array', 'object'], $field->types()));
-        $values = ChoiceValues::anyType($rule);
+        $values = ChoiceValues::anyType($rule, $context);
         if ($containers === [] || $values === []) {
             return;
         }

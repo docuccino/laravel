@@ -5,8 +5,7 @@ declare(strict_types=1);
 namespace Docuccino\Laravel\Integrations\Support;
 
 use Docuccino\Core\Extensions\Contracts\SchemaContext;
-use Docuccino\Core\Extensions\Schema\SchemaIdentity;
-use Docuccino\Core\Support\Fqcn;
+use Docuccino\Core\Extensions\Schema\EnumComponent;
 
 /**
  * Hoists a page-of-X envelope to ONE reusable component per item type and paginator kind, so every
@@ -97,10 +96,12 @@ final class PageComponent
             return null;
         }
 
+        $types = EnumComponent::types($context);
+
         return $context->reference(
-            SchemaIdentity::name($itemFqcn) ?? Fqcn::short($itemFqcn),
+            $types->componentName($itemFqcn),
             $envelope,
-            SchemaIdentity::publishedId($itemFqcn, $facet),
+            $types->publishedId($itemFqcn, $facet),
         );
     }
 

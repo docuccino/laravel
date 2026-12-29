@@ -14,6 +14,7 @@ use Docuccino\Core\Extensions\Context\RouteDescriptor;
 use Docuccino\Core\Extensions\ResolvedExtensions;
 use Docuccino\Core\Inference\ActionRef;
 use Docuccino\Core\Tests\Support\StubTypeEngine;
+use Docuccino\Core\TypeGrammar\TypeStringParser;
 use Docuccino\Laravel\Extensions\AttributeParametersExtension;
 use Docuccino\Laravel\Integrations\QueryBuilder\QueryBuilderParametersExtension;
 use Docuccino\Laravel\Tests\Support\TraceScript;
@@ -44,7 +45,7 @@ function runUnresolvedEntry(array $attributes = []): array
 
     $operation = new OperationDraft;
     (new QueryBuilderParametersExtension)->handle($operation, $context);
-    (new AttributeParametersExtension)->handle($operation, $context);
+    (new AttributeParametersExtension(new TypeStringParser))->handle($operation, $context);
 
     $byName = [];
     foreach ($operation->freeze()->parameters as $parameter) {

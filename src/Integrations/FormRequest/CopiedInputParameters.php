@@ -7,7 +7,7 @@ namespace Docuccino\Laravel\Integrations\FormRequest;
 use Docuccino\Core\Draft\OperationDraft;
 use Docuccino\Core\Draft\ParameterDraft;
 use Docuccino\Core\Draft\SchemaNotes;
-use Docuccino\Core\Extensions\Context\RouteContext;
+use Docuccino\Core\Extensions\Context\OperationContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
 use Docuccino\Core\Extensions\Ordering\ExtensionOrder;
@@ -20,8 +20,8 @@ use Docuccino\Laravel\Support\HeaderNames;
 
 /**
  * Publishes a FormRequest's rules for a key it copies from a header or a query value
- * ({@see CopiedInputs}) on that header or query parameter, the part of the request they actually validate.
- * Requiredness is {@see NullRejection}'s: the copied key is always present, null when the part was not sent.
+ * ({@see MovedInputs}) on that header or query parameter, the part of the request they actually validate.
+ * It is required where they refuse a null: the copied key is always present, null when the part was not sent.
  *
  * A header is only ever enriched, never minted: it runs after the request-header reads have published
  * every header the code may publish, so one they withheld — a transport header, an apiKey scheme's, the
@@ -32,7 +32,7 @@ use Docuccino\Laravel\Support\HeaderNames;
 #[ExtensionOrder(priority: Priorities::LAST - 1)]
 final class CopiedInputParameters implements OperationExtension
 {
-    /** Presence is settled by {@see NullRejection}, so these say nothing about the parameter's schema. */
+    /** Presence is settled by whether the rules refuse a null, so these say nothing about the parameter's schema. */
     private const PRESENCE = ['filled', 'nullable', 'present', 'required', 'sometimes'];
 
     public function __construct(
@@ -44,19 +44,19 @@ final class CopiedInputParameters implements OperationExtension
         return OperationPhase::Security;
     }
 
-    public function handle(OperationDraft $operation, RouteContext $context): void
+    public function handle(OperationDraft $operation, OperationContext $context): void
     {
         // Exactly what the body gave up: a rule reaches a parameter here only by having left the body.
-        foreach (CopiedInputs::movedFrom($operation) as $key => $moved) {
+        foreach (MovedInputs::of($operation) as $key => $moved) {
             $parameter = match ($moved['in']) {
-                CopiedInputs::HEADER => self::publishedHeader($operation, $moved['name']),
-                CopiedInputs::QUERY => $operation->parameter('query', $moved['name']),
+                MovedInputs::HEADER => self::publishedHeader($operation, $moved['name']),
+                MovedInputs::QUERY => $operation->parameter('query', $moved['name']),
                 // The route already states its own parameter; the copy only had to leave the body.
                 default => null,
             };
 
             if ($parameter !== null) {
-                $this->publish($parameter, $context, $key, $moved['rules']);
+                $this->publish($parameter, $context, $key, $moved['rules'], $moved['rejectsNull']);
             }
         }
     }
@@ -64,18 +64,18 @@ final class CopiedInputParameters implements OperationExtension
     /**
      * @param  list<ValidationRule>  $rules
      */
-    private function publish(ParameterDraft $parameter, RouteContext $context, string $key, array $rules): void
+    private function publish(ParameterDraft $parameter, OperationContext $context, string $key, array $rules, bool $required): void
     {
         $contribution = Contribution::integration('form-request', $context->actionSource(), specificity: 1);
 
-        $parameter->setRequired(NullRejection::rejects($rules), $contribution);
+        $parameter->setRequired($required, $contribution);
 
         $shape = array_values(array_filter($rules, static fn (ValidationRule $rule): bool => ! in_array($rule->name, self::PRESENCE, true)));
         $schema = [];
         if ($shape !== []) {
             $result = $context->validation()->convert($this->ordering->order(new RuleSet([$key => $shape])), $context->converter());
             foreach ($result->diagnostics as $diagnostic) {
-                $context->components->addDiagnostic($diagnostic);
+                $context->components()->addDiagnostic($diagnostic);
             }
 
             $properties = $result->schema['properties'] ?? null;

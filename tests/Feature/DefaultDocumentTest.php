@@ -79,11 +79,11 @@ function emptyDocumentBagStates(): array
 it('resolves one default document out of a configuration that names none', function (Closure $arrange): void {
     $arrange();
 
-    expect((new ConfiguredDocuments)->keys())->toBe(['default'])
-        ->and((new ConfiguredDocuments)->has('default'))->toBeTrue()
+    expect(app(ConfiguredDocuments::class)->keys())->toBe(['default'])
+        ->and(app(ConfiguredDocuments::class)->has('default'))->toBeTrue()
         // The shipped file's own `default` bag, because that is the document this fallback claims to
         // be — see the invariant below, which is where the claim is held to.
-        ->and((new ConfiguredDocuments)->raw('default'))->toBe(BuildSettings::shippedDocument())
+        ->and(app(ConfiguredDocuments::class)->raw('default'))->toBe(BuildSettings::shippedDocument())
         ->and(app(DocumentBuilder::class)->documentKeys())->toBe(['default']);
 })->with(emptyDocumentBagStates());
 
@@ -181,6 +181,17 @@ it('names the unmigrated framework config from the command, on the population th
     }
 });
 
+it('asks for the documents when it is read, not when it is built', function (): void {
+    // Its readers outlive one configuration: a watch session or a second build may bind another file.
+    $documents = app(ConfiguredDocuments::class);
+    BuildSettings::replace(['documents' => ['public' => []]]);
+    $first = $documents->keys();
+    BuildSettings::replace(['documents' => ['admin' => []]]);
+
+    expect($first)->toBe(['public'])
+        ->and($documents->keys())->toBe(['admin']);
+});
+
 it('leaves an application that declares its own documents alone', function (): void {
     // The fallback is for an EMPTY bag and nothing else: a multi-document application must not find a
     // `default` document it never declared sitting beside the two it did.
@@ -189,6 +200,6 @@ it('leaves an application that declares its own documents alone', function (): v
         'admin' => ['info' => ['title' => 'Admin', 'version' => '1.0.0']],
     ]);
 
-    expect((new ConfiguredDocuments)->keys())->toBe(['public', 'admin'])
-        ->and((new ConfiguredDocuments)->has('default'))->toBeFalse();
+    expect(app(ConfiguredDocuments::class)->keys())->toBe(['public', 'admin'])
+        ->and(app(ConfiguredDocuments::class)->has('default'))->toBeFalse();
 });

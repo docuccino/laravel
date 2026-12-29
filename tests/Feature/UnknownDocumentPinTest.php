@@ -38,7 +38,7 @@ beforeEach(function (): void {
  */
 function recordedPins(InDocs $declaration, array $sites): array
 {
-    $pins = new UnknownDocumentPins;
+    $pins = app(UnknownDocumentPins::class);
 
     foreach ($sites as $site) {
         $pins->record($declaration, $site);
@@ -98,7 +98,7 @@ it('says a key once however many sites carry it, naming them in an order it chos
 it('names the keys in an order it chose, not the order the walk met them', function (): void {
     // Two typos on one route: which is reported first would otherwise be the order the author happened
     // to write the arguments in, and a diagnostic list that reorders between runs reads as churn.
-    $pins = new UnknownDocumentPins;
+    $pins = app(UnknownDocumentPins::class);
     $pins->record(new InDocs('zeta', 'alpha'), 'GET api/things');
 
     $keys = array_map(
@@ -110,7 +110,7 @@ it('names the keys in an order it chose, not the order the walk met them', funct
 });
 
 it('empties itself as it is read, so a second document does not inherit the first one\'s findings', function (): void {
-    $pins = new UnknownDocumentPins;
+    $pins = app(UnknownDocumentPins::class);
     $pins->record(new InDocs('admn'), 'GET api/things');
 
     expect($pins->take())->toHaveCount(1)

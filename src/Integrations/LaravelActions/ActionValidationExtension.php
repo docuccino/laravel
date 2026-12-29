@@ -8,10 +8,13 @@ use Docuccino\Core\Draft\OperationDraft;
 use Docuccino\Core\Extensions\Context\RouteContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
+use Docuccino\Core\Extensions\Validation\DeclaredFields;
 use Docuccino\Core\Extensions\Validation\RecoveredRequest;
 use Docuccino\Laravel\Integrations\FormRequest\CopiedInputs;
+use Docuccino\Laravel\Integrations\Validation\NotInElements;
 use Docuccino\Laravel\Integrations\Validation\RuleOrdering;
 use Docuccino\Laravel\Integrations\Validation\RuleSetNormalizer;
+use Docuccino\Laravel\Integrations\Validation\TaggedRules;
 
 /**
  * Documents an action's request from its own `rules()` — the action-class analogue of the Form Request
@@ -26,7 +29,7 @@ final class ActionValidationExtension implements OperationExtension
     public function __construct(
         private readonly ActionRules $rules = new ActionRules,
         private readonly RuleOrdering $ordering = new RuleOrdering,
-        private readonly RuleSetNormalizer $normalizer = new RuleSetNormalizer,
+        private readonly RuleSetNormalizer $normalizer = new RuleSetNormalizer([NotInElements::class, 'refusesAny']),
         private readonly RecoveredRequest $request = new RecoveredRequest,
         private readonly CopiedInputs $copied = new CopiedInputs,
     ) {}
@@ -43,8 +46,12 @@ final class ActionValidationExtension implements OperationExtension
             return;
         }
 
-        $normalized = $this->normalizer->normalize($rules, RecoveredRequest::publishesVariants($context, $context->actionRef->class));
-        RuleSetNormalizer::report($normalized, $context, $context->actionRef->class);
+        if (RecoveredRequest::publishesVariants($context, $context->actionRef->class)) {
+            $rules = TaggedRules::split($rules, $context->converter());
+        }
+
+        $normalized = $this->normalizer->normalize($rules);
+        RuleSetNormalizer::report($normalized, $context, static fn (): DeclaredFields => RecoveredRequest::declaredFields($context, $context->actionRef->class), RecoveredRequest::documentsBody($context));
 
         $normalized = $this->copied->move($operation, $this->copied->ofAction($context, $context->actionRef->class), $normalized);
 

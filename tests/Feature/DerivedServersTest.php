@@ -6,7 +6,6 @@ use Docuccino\Core\Emit\UirEmitter;
 use Docuccino\Laravel\Config\BuildConfig;
 use Docuccino\Laravel\Config\DerivedServers;
 use Docuccino\Laravel\Support\MachineDependentValue;
-use Illuminate\Contracts\Config\Repository as ConfigRepository;
 use Illuminate\Routing\Router;
 use Illuminate\Support\Facades\URL;
 use Workbench\App\Http\Controllers\FormController;
@@ -56,7 +55,7 @@ it('pins the application URL a build reads, whatever the environment exports', f
     expect(getenv('APP_URL'))->toBe('http://localhost')
         ->and(env('APP_URL'))->toBe('http://localhost')
         ->and(config('app.url'))->toBe('http://localhost')
-        ->and(DerivedServers::for(app(ConfigRepository::class)))->toBe([])
+        ->and(DerivedServers::for(config('app.url')))->toBe([])
         // The other consumer, and the one a config-level pin missed.
         ->and(URL::to('/docs/api'))->toBe('http://localhost/docs/api');
 });

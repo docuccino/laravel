@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Docuccino\Core\Config\ConfigFile;
 use Docuccino\Core\Diagnostics\Severity;
-use Docuccino\Laravel\Config\BuildConfig;
 use Docuccino\Laravel\Config\ConfigSplit;
 use Docuccino\Laravel\Config\DeclaredSettings;
 use Docuccino\Laravel\Config\UnknownSettings;
@@ -27,7 +26,7 @@ use Symfony\Component\Yaml\Yaml;
 /** The report over one file's bytes, read the way a project's file is read. */
 function unknownSettings(string $yaml): array
 {
-    return UnknownSettings::report(new BuildConfig(ConfigFile::parse($yaml)));
+    return UnknownSettings::report(ConfigFile::parse($yaml), ConfigSplit::FRAMEWORK_KEYS);
 }
 
 /** @return list<string> */

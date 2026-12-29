@@ -31,6 +31,7 @@ use Docuccino\Core\Inference\ThrownException;
 use Docuccino\Core\Inference\TypeEngine;
 use Docuccino\Core\Patch\Contribution;
 use Docuccino\Core\Pipeline\GenerationResult;
+use Docuccino\Core\TypeGrammar\TypeStringParser;
 use Docuccino\Laravel\Extensions\AttributeResponsesExtension;
 use Docuccino\Laravel\Facades\Docuccino;
 use Docuccino\Laravel\Support\IgnoredResponses;
@@ -499,11 +500,11 @@ it('credits the ignore that drops a status a #[ResponseHeader] alone would have 
     $header = new ResponseHeader(name: 'X-Trace', status: 500);
 
     $published = new OperationDraft;
-    (new AttributeResponsesExtension)->handle($published, $attributes([$header]));
+    (new AttributeResponsesExtension(new TypeStringParser))->handle($published, $attributes([$header]));
 
     $dropped = new OperationDraft;
     $context = $attributes([$header, new IgnoreResponse(status: 500)]);
-    (new AttributeResponsesExtension)->handle($dropped, $context);
+    (new AttributeResponsesExtension(new TypeStringParser))->handle($dropped, $context);
 
     // Anti-vacuity first: the header attribute really does publish the status on its own.
     expect($published->responseStatuses())->toBe(['500'])

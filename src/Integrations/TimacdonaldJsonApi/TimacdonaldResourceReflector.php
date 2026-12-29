@@ -10,12 +10,14 @@ use Docuccino\Core\Inference\DType\ClassT;
 use Docuccino\Core\Inference\DType\DType;
 use Docuccino\Laravel\Integrations\ApiResources\ResourceReflector;
 use Docuccino\Laravel\Integrations\Support\JsonApiTopLevel;
+use Docuccino\Laravel\Integrations\Support\PageLinks;
 use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * {@see ResourceReflector} for the `timacdonald/json-api` family: its `JsonApiResource` (a subclass of
  * Laravel's `JsonResource`) and `JsonApiResourceCollection`, plus the check the parameters extension uses
- * to tell whether a return type ends up producing one. Classes are named by FQCN string, never by symbol —
+ * to tell whether a return type ends up producing one. It also answers which page links any paginated collection
+ * sends, since only this package changes them. Classes are named by FQCN string, never by symbol —
  * the package is optional.
  */
 final class TimacdonaldResourceReflector
@@ -43,6 +45,14 @@ final class TimacdonaldResourceReflector
         $declaring = JsonApiTopLevel::declaring($fqcn, 'resolveResourceData');
 
         return $declaring === null || $declaring === self::JSON_API_RESOURCE ? null : $declaring;
+    }
+
+    /** The page links `$collection` sends, read from the class its `paginationInformation()` is declared by. */
+    public static function pageLinks(ClassT $collection): PageLinks
+    {
+        return JsonApiTopLevel::declaring($collection->fqcn, 'paginationInformation') === self::JSON_API_COLLECTION
+            ? PageLinks::Available
+            : PageLinks::Laravel;
     }
 
     /** Why `$fqcn` is not sent as its resource object: Laravel's base answers for it, or `$sender`'s override. */

@@ -1,0 +1,786 @@
+{
+  "openapi": "3.2.0",
+  "jsonSchemaDialect": "https://spec.openapis.org/oas/3.2/dialect/base",
+  "info": {
+    "title": "Forms API",
+    "version": "2026-03-01"
+  },
+  "paths": {
+    "/api/versioned-forms": {
+      "get": {
+        "x-docuccino": {
+          "id": "op:v1:3apzi6juagkzfg3z",
+          "provenance": [
+            {
+              "producer": "attribute",
+              "layer": "attribute",
+              "fields": [
+                "tags"
+              ],
+              "source": {
+                "file": "workbench/app/Http/Controllers/VersionedFormController.php",
+                "line": 38,
+                "symbol": "Workbench\\App\\Http\\Controllers\\VersionedFormController::index"
+              }
+            },
+            {
+              "producer": "docblock",
+              "layer": "docblock",
+              "fields": [
+                "description",
+                "summary"
+              ]
+            },
+            {
+              "producer": "fallback",
+              "layer": "fallback",
+              "fields": [
+                "operationId"
+              ]
+            }
+          ],
+          "uses": {
+            "parameters": {
+              "header": {
+                "X-Api-Version": {
+                  "id": "par:v1:rnkmpebxy2hrsolq"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "get.api.versioned-forms",
+        "summary": "List published forms.",
+        "description": "Returns the published forms with their identifiers, titles and publication timestamps.",
+        "tags": [
+          "Forms"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XApiVersion"
+          }
+        ],
+        "responses": {
+          "200": {
+            "x-docuccino": {
+              "id": "res:v1:q7i7rue44ab2pr5b",
+              "provenance": [
+                {
+                  "producer": "attribute",
+                  "layer": "attribute",
+                  "fields": [
+                    "description"
+                  ],
+                  "source": {
+                    "file": "workbench/app/Http/Controllers/VersionedFormController.php",
+                    "line": 38,
+                    "symbol": "Workbench\\App\\Http\\Controllers\\VersionedFormController::index"
+                  },
+                  "overrode": [
+                    {
+                      "field": "description",
+                      "value": "OK",
+                      "producer": "fallback"
+                    }
+                  ]
+                }
+              ]
+            },
+            "description": "The published forms.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "x-docuccino": {
+                    "provenance": [
+                      {
+                        "producer": "attribute",
+                        "layer": "attribute",
+                        "fields": [
+                          "items",
+                          "type"
+                        ],
+                        "source": {
+                          "file": "workbench/app/Http/Controllers/VersionedFormController.php",
+                          "line": 38,
+                          "symbol": "Workbench\\App\\Http\\Controllers\\VersionedFormController::index"
+                        }
+                      }
+                    ]
+                  },
+                  "type": "array",
+                  "items": {
+                    "x-docuccino": {
+                      "id": "sch:v1:wizd5alnv3pqcath"
+                    },
+                    "type": "object",
+                    "properties": {
+                      "heading": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "integer"
+                      },
+                      "publishedAt": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "subtotal": {
+                        "type": "integer"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "heading",
+                      "publishedAt"
+                    ]
+                  }
+                },
+                "example": [
+                  {
+                    "id": 1,
+                    "heading": "Onboarding",
+                    "publishedAt": "2026-08-01T09:00:00Z"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "x-docuccino": {
+          "id": "op:v1:dj2xba6xw2yd2cxp",
+          "provenance": [
+            {
+              "producer": "attribute",
+              "layer": "attribute",
+              "fields": [
+                "operationId",
+                "tags"
+              ],
+              "source": {
+                "file": "workbench/app/Http/Controllers/VersionedFormController.php",
+                "line": 99,
+                "symbol": "Workbench\\App\\Http\\Controllers\\VersionedFormController::store"
+              },
+              "overrode": [
+                {
+                  "field": "operationId",
+                  "value": "post.api.versioned-forms",
+                  "producer": "fallback"
+                }
+              ]
+            },
+            {
+              "producer": "docblock",
+              "layer": "docblock",
+              "fields": [
+                "description",
+                "summary"
+              ]
+            },
+            {
+              "producer": "integration:form-request",
+              "layer": "integration",
+              "fields": [
+                "requestBody"
+              ],
+              "source": {
+                "file": "workbench/app/Http/Controllers/VersionedFormController.php",
+                "line": 99,
+                "symbol": "Workbench\\App\\Http\\Controllers\\VersionedFormController::store"
+              }
+            }
+          ],
+          "uses": {
+            "parameters": {
+              "header": {
+                "X-Api-Version": {
+                  "id": "par:v1:luj5ajfbev5ybd4p"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "createVersionedForm",
+        "summary": "Create a form.",
+        "description": "Records a form under the title given and returns it, unpublished.",
+        "tags": [
+          "Forms"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XApiVersion"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoreVersionedFormRequest"
+              },
+              "example": {
+                "name": "Onboarding"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "x-docuccino": {
+              "id": "res:v1:6d4nftyd3lrqbixq",
+              "provenance": [
+                {
+                  "producer": "attribute",
+                  "layer": "attribute",
+                  "fields": [
+                    "description"
+                  ],
+                  "source": {
+                    "file": "workbench/app/Http/Controllers/VersionedFormController.php",
+                    "line": 99,
+                    "symbol": "Workbench\\App\\Http\\Controllers\\VersionedFormController::store"
+                  },
+                  "overrode": [
+                    {
+                      "field": "description",
+                      "value": "Created",
+                      "producer": "fallback"
+                    }
+                  ]
+                }
+              ]
+            },
+            "description": "The form that was created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "x-docuccino": {
+                    "provenance": [
+                      {
+                        "producer": "attribute",
+                        "layer": "attribute",
+                        "fields": [
+                          "$ref"
+                        ],
+                        "source": {
+                          "file": "workbench/app/Http/Controllers/VersionedFormController.php",
+                          "line": 99,
+                          "symbol": "Workbench\\App\\Http\\Controllers\\VersionedFormController::store"
+                        }
+                      }
+                    ]
+                  },
+                  "$ref": "#/components/schemas/FormData"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/versioned-forms/visible": {
+      "get": {
+        "x-docuccino": {
+          "id": "op:v1:2u6v4uvupxapcj76",
+          "provenance": [
+            {
+              "producer": "attribute",
+              "layer": "attribute",
+              "fields": [
+                "operationId",
+                "tags"
+              ],
+              "source": {
+                "file": "workbench/app/Http/Controllers/VersionedFormController.php",
+                "line": 167,
+                "symbol": "Workbench\\App\\Http\\Controllers\\VersionedFormController::visible"
+              },
+              "overrode": [
+                {
+                  "field": "operationId",
+                  "value": "get.api.versioned-forms.visible",
+                  "producer": "fallback"
+                }
+              ]
+            },
+            {
+              "producer": "docblock",
+              "layer": "docblock",
+              "fields": [
+                "description",
+                "summary"
+              ]
+            }
+          ],
+          "uses": {
+            "parameters": {
+              "header": {
+                "X-Api-Version": {
+                  "id": "par:v1:bj4577oucop3ho4a"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "listVisibleForms",
+        "summary": "List forms with who can see them.",
+        "description": "The operation a value-set change has anything to say about: the body carries two published enums,\none described value by value and one only partly, which are the two decoration shapes a derived\nversion has to keep in step with the values beside them.",
+        "tags": [
+          "Forms"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/XApiVersion"
+          }
+        ],
+        "responses": {
+          "200": {
+            "x-docuccino": {
+              "id": "res:v1:mryiv47pnpqu3c6e",
+              "provenance": [
+                {
+                  "producer": "attribute",
+                  "layer": "attribute",
+                  "fields": [
+                    "description"
+                  ],
+                  "source": {
+                    "file": "workbench/app/Http/Controllers/VersionedFormController.php",
+                    "line": 167,
+                    "symbol": "Workbench\\App\\Http\\Controllers\\VersionedFormController::visible"
+                  },
+                  "overrode": [
+                    {
+                      "field": "description",
+                      "value": "OK",
+                      "producer": "fallback"
+                    }
+                  ]
+                }
+              ]
+            },
+            "description": "The forms and who can see them.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "x-docuccino": {
+                    "provenance": [
+                      {
+                        "producer": "attribute",
+                        "layer": "attribute",
+                        "fields": [
+                          "items",
+                          "type"
+                        ],
+                        "source": {
+                          "file": "workbench/app/Http/Controllers/VersionedFormController.php",
+                          "line": 167,
+                          "symbol": "Workbench\\App\\Http\\Controllers\\VersionedFormController::visible"
+                        }
+                      }
+                    ]
+                  },
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/VisibleFormData"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/versioned-search": {
+      "get": {
+        "x-docuccino": {
+          "id": "op:v1:dw64abvouijfp4ym",
+          "provenance": [
+            {
+              "producer": "attribute",
+              "layer": "attribute",
+              "fields": [
+                "operationId",
+                "tags"
+              ],
+              "source": {
+                "file": "workbench/app/Http/Controllers/VersionedFormController.php",
+                "line": 116,
+                "symbol": "Workbench\\App\\Http\\Controllers\\VersionedFormController::search"
+              },
+              "overrode": [
+                {
+                  "field": "operationId",
+                  "value": "get.api.versioned-search",
+                  "producer": "fallback"
+                }
+              ]
+            },
+            {
+              "producer": "docblock",
+              "layer": "docblock",
+              "fields": [
+                "description",
+                "summary"
+              ]
+            }
+          ],
+          "uses": {
+            "parameters": {
+              "header": {
+                "X-Api-Version": {
+                  "id": "par:v1:mnoyhpjq4m7yleoh"
+                }
+              }
+            }
+          }
+        },
+        "operationId": "searchVersionedForms",
+        "summary": "Search published forms.",
+        "description": "The read verb of the same resource, so its validation rules land as QUERY parameters rather than\nas a body — which is the only shape a parameter rename has anything to say about.",
+        "tags": [
+          "Forms"
+        ],
+        "parameters": [
+          {
+            "x-docuccino": {
+              "id": "par:v1:e7stevwksjtkhulo",
+              "provenance": [
+                {
+                  "producer": "integration:form-request",
+                  "layer": "integration",
+                  "fields": [
+                    "required"
+                  ],
+                  "source": {
+                    "file": "workbench/app/Http/Controllers/VersionedFormController.php",
+                    "line": 116,
+                    "symbol": "Workbench\\App\\Http\\Controllers\\VersionedFormController::search"
+                  }
+                }
+              ]
+            },
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "x-docuccino": {
+                "provenance": [
+                  {
+                    "producer": "integration:form-request",
+                    "layer": "integration",
+                    "fields": [
+                      "example",
+                      "maxLength",
+                      "type"
+                    ],
+                    "source": {
+                      "file": "workbench/app/Http/Controllers/VersionedFormController.php",
+                      "line": 116,
+                      "symbol": "Workbench\\App\\Http\\Controllers\\VersionedFormController::search"
+                    }
+                  }
+                ],
+                "facts": {
+                  "blankAsNull": "^[\\x00\\t-\\r  ­͏؜ᅟᅠ ឴឵᠎           ​‌‍‎‏\u2028\u2029  ⁠⁡⁢⁣⁤⁥⁪⁫⁬⁭⁮⁯⠀　ㅤ﻿ﾠ𝅙𝅳𝅴𝅵𝅶𝅷𝅸𝅹𝅺󠀠]*$"
+                }
+              },
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 100,
+              "example": "example"
+            }
+          },
+          {
+            "x-docuccino": {
+              "id": "par:v1:bn5kxxjrrfpn2qqb",
+              "provenance": [
+                {
+                  "producer": "integration:form-request",
+                  "layer": "integration",
+                  "fields": [
+                    "required"
+                  ],
+                  "source": {
+                    "file": "workbench/app/Http/Controllers/VersionedFormController.php",
+                    "line": 116,
+                    "symbol": "Workbench\\App\\Http\\Controllers\\VersionedFormController::search"
+                  }
+                }
+              ]
+            },
+            "name": "trace_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "x-docuccino": {
+                "provenance": [
+                  {
+                    "producer": "integration:form-request",
+                    "layer": "integration",
+                    "fields": [
+                      "type"
+                    ],
+                    "source": {
+                      "file": "workbench/app/Http/Controllers/VersionedFormController.php",
+                      "line": 116,
+                      "symbol": "Workbench\\App\\Http\\Controllers\\VersionedFormController::search"
+                    }
+                  }
+                ],
+                "facts": {
+                  "blankAsNull": "^[\\x00\\t-\\r  ­͏؜ᅟᅠ ឴឵᠎           ​‌‍‎‏\u2028\u2029  ⁠⁡⁢⁣⁤⁥⁪⁫⁬⁭⁮⁯⠀　ㅤ﻿ﾠ𝅙𝅳𝅴𝅵𝅶𝅷𝅸𝅹𝅺󠀠]*$"
+                }
+              },
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "$ref": "#/components/parameters/XApiVersion"
+          }
+        ],
+        "responses": {
+          "200": {
+            "x-docuccino": {
+              "id": "res:v1:d6i7u2cwsu2zkxno",
+              "provenance": [
+                {
+                  "producer": "attribute",
+                  "layer": "attribute",
+                  "fields": [
+                    "description"
+                  ],
+                  "source": {
+                    "file": "workbench/app/Http/Controllers/VersionedFormController.php",
+                    "line": 116,
+                    "symbol": "Workbench\\App\\Http\\Controllers\\VersionedFormController::search"
+                  },
+                  "overrode": [
+                    {
+                      "field": "description",
+                      "value": "OK",
+                      "producer": "fallback"
+                    }
+                  ]
+                }
+              ]
+            },
+            "description": "The matching forms.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "x-docuccino": {
+                    "provenance": [
+                      {
+                        "producer": "attribute",
+                        "layer": "attribute",
+                        "fields": [
+                          "items",
+                          "type"
+                        ],
+                        "source": {
+                          "file": "workbench/app/Http/Controllers/VersionedFormController.php",
+                          "line": 116,
+                          "symbol": "Workbench\\App\\Http\\Controllers\\VersionedFormController::search"
+                        }
+                      }
+                    ]
+                  },
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/FormData"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "FormData": {
+        "x-docuccino": {
+          "id": "sch:v1:6iocn62c7ru5zutw"
+        },
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": "string"
+          },
+          "publishedAt": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "subtotal": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "publishedAt"
+        ]
+      },
+      "FormVisibility": {
+        "x-docuccino": {
+          "id": "sch:v1:vgzgtwtarnz7ugid"
+        },
+        "description": "Who can see a form.",
+        "type": "string",
+        "enum": [
+          "public",
+          "internal",
+          "unlisted"
+        ],
+        "x-enum-descriptions": [
+          "Anyone with the link.",
+          "Only signed-in members of the workspace.",
+          "Reachable by link, and left out of every index."
+        ],
+        "x-enum-varnames": [
+          "Public",
+          "Internal",
+          "Unlisted"
+        ],
+        "x-enumDescriptions": {
+          "public": "Anyone with the link.",
+          "internal": "Only signed-in members of the workspace.",
+          "unlisted": "Reachable by link, and left out of every index."
+        },
+        "x-enumNames": [
+          "Public",
+          "Internal",
+          "Unlisted"
+        ]
+      },
+      "StoreVersionedFormRequest": {
+        "x-docuccino": {
+          "id": "sch:v1:qjyo4zsrv35qwwfr"
+        },
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "example": "example"
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "VisibleFormData": {
+        "x-docuccino": {
+          "id": "sch:v1:2iqr6govcxmirp6z"
+        },
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/WidgetPriority"
+          },
+          "visibility": {
+            "$ref": "#/components/schemas/FormVisibility"
+          }
+        },
+        "required": [
+          "id",
+          "visibility",
+          "priority"
+        ]
+      },
+      "WidgetPriority": {
+        "x-docuccino": {
+          "id": "sch:v1:glla22yq7z5c5qmw"
+        },
+        "type": "integer",
+        "enum": [
+          1,
+          5,
+          10
+        ],
+        "x-enum-descriptions": [
+          "Handled when idle.",
+          "",
+          "Jumps the queue."
+        ],
+        "x-enum-varnames": [
+          "Low",
+          "Normal",
+          "High"
+        ],
+        "x-enumNames": [
+          "Low",
+          "Normal",
+          "High"
+        ]
+      }
+    },
+    "parameters": {
+      "XApiVersion": {
+        "x-docuccino": {
+          "id": "par:v1:pklchulpr3ci5ord"
+        },
+        "name": "X-Api-Version",
+        "in": "header",
+        "description": "The API version this request is answered as. Omit it and the request is answered as the version this document describes.",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "enum": [
+            "2026-03-01",
+            "2026-06-01",
+            "2026-09-01"
+          ],
+          "default": "2026-03-01",
+          "x-enum-descriptions": [
+            "",
+            "Archived forms can be listed. The forms list publishes `name` where it published `heading`. Forms can be shared with invitees rather than unlisted, and are created with `title`.",
+            "A form publishes `title` where it published `label`, and the search takes `search` where it took `q`. A form publishes `label` where it published `name`, and no longer publishes `subtotal`."
+          ],
+          "x-enum-varnames": [
+            "V2026_03_01",
+            "V2026_06_01",
+            "V2026_09_01"
+          ],
+          "x-enumNames": [
+            "V2026_03_01",
+            "V2026_06_01",
+            "V2026_09_01"
+          ]
+        }
+      }
+    }
+  },
+  "x-docuccino": {
+    "document": {
+      "id": "doc:v2026-03-01",
+      "configHash": "4f62c32772a0132ad8da154daeec62851b66b40b360167fb32c109a8e41aaa00",
+      "contentHash": "131e3e41a78170c132a5e3de18acc4c8c34896072c91201777aacfd7d9a29f70"
+    },
+    "generator": {
+      "name": "docuccino/laravel",
+      "version": "0.25.1",
+      "specVersion": "2.1.0",
+      "schema": "https://spec.docuccino.app/uir/2.1/schema.json"
+    }
+  }
+}

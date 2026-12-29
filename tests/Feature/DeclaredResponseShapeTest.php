@@ -13,6 +13,7 @@ use Docuccino\Core\Extensions\ResolvedExtensions;
 use Docuccino\Core\Inference\ActionRef;
 use Docuccino\Core\Inference\NullTypeEngine;
 use Docuccino\Core\Patch\Contribution;
+use Docuccino\Core\TypeGrammar\TypeStringParser;
 use Docuccino\Laravel\Extensions\AttributeResponsesExtension;
 
 /**
@@ -36,7 +37,7 @@ it('publishes a declared body as the shape the author declared', function (strin
     $body->set('type', 'object', Contribution::inference());
     $body->set('additionalProperties', ['type' => 'string'], Contribution::inference());
 
-    (new AttributeResponsesExtension)->handle($operation, $context);
+    (new AttributeResponsesExtension(new TypeStringParser))->handle($operation, $context);
 
     $schema = $operation->freeze()->responses['200']->content['application/json']['schema'] ?? [];
     unset($schema['x-docuccino']);

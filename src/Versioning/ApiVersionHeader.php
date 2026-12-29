@@ -45,7 +45,7 @@ final readonly class ApiVersionHeader
     private const string DESCRIPTION = 'The API version this request is answered as. Omit it and the request is answered as the version this document describes.';
 
     public function __construct(
-        private ConfiguredDocuments $documents = new ConfiguredDocuments,
+        private ConfiguredDocuments $documents,
         private IdentityGenerator $identity = new IdentityGenerator,
     ) {}
 

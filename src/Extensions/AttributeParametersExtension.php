@@ -11,12 +11,12 @@ use Docuccino\Attributes\QueryParameter;
 use Docuccino\Core\Draft\OperationDraft;
 use Docuccino\Core\Draft\ParameterDraft;
 use Docuccino\Core\Draft\SchemaDraft;
-use Docuccino\Core\Extensions\Context\RouteContext;
+use Docuccino\Core\Extensions\Context\OperationContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
 use Docuccino\Core\Extensions\Validation\DeepObjectMembers;
 use Docuccino\Core\Patch\Contribution;
-use Docuccino\Core\TypeGrammar\TypeStringParser;
+use Docuccino\Core\TypeGrammar\DeclaredTypeParser;
 use Docuccino\Laravel\Support\UnmatchedDeclaration;
 
 /**
@@ -40,7 +40,7 @@ use Docuccino\Laravel\Support\UnmatchedDeclaration;
 final class AttributeParametersExtension implements OperationExtension
 {
     public function __construct(
-        private readonly TypeStringParser $types = new TypeStringParser,
+        private readonly DeclaredTypeParser $types,
     ) {}
 
     public function phase(): OperationPhase
@@ -48,11 +48,11 @@ final class AttributeParametersExtension implements OperationExtension
         return OperationPhase::Parameters;
     }
 
-    public function handle(OperationDraft $operation, RouteContext $context): void
+    public function handle(OperationDraft $operation, OperationContext $context): void
     {
         $members = new DeepObjectMembers($operation);
         $unnamed = false;
-        foreach ($context->attributes->all(QueryParameter::class) as $attribute) {
+        foreach ($context->attributes()->all(QueryParameter::class) as $attribute) {
             if ($attribute->name === null) {
                 $unnamed = true;
 
@@ -74,15 +74,15 @@ final class AttributeParametersExtension implements OperationExtension
 
         // Once per route: two nameless declarations are one mistake, and the report names no parameter.
         if ($unnamed) {
-            $context->components->addDiagnostic(UnmatchedDeclaration::unnamedQueryParameter($context->actionSource(), $context->route->signature()));
+            $context->components()->addDiagnostic(UnmatchedDeclaration::unnamedQueryParameter($context->actionSource(), $context->route()->signature()));
         }
 
-        foreach ($context->attributes->all(HeaderParameter::class) as $attribute) {
+        foreach ($context->attributes()->all(HeaderParameter::class) as $attribute) {
             $parameter = $operation->parameter('header', $attribute->name);
             $this->apply($parameter, $context, $attribute->type, $attribute->description, $attribute->format, $attribute->required, null, $attribute->example);
         }
 
-        foreach ($context->attributes->all(CookieParameter::class) as $attribute) {
+        foreach ($context->attributes()->all(CookieParameter::class) as $attribute) {
             $parameter = $operation->parameter('cookie', $attribute->name);
             $this->apply($parameter, $context, $attribute->type, $attribute->description, $attribute->format, $attribute->required, null, $attribute->example);
         }
@@ -107,28 +107,28 @@ final class AttributeParametersExtension implements OperationExtension
      * `#[IgnoreParam]`'s unmatched report uses. Withholding covers the inherited case regardless, so
      * silence there costs the document nothing.
      */
-    private function applyPathParameters(OperationDraft $operation, RouteContext $context): void
+    private function applyPathParameters(OperationDraft $operation, OperationContext $context): void
     {
-        $direct = $context->attributes->direct(PathParameter::class);
+        $direct = $context->attributes()->direct(PathParameter::class);
         $reported = [];
 
-        foreach ($context->attributes->all(PathParameter::class) as $attribute) {
+        foreach ($context->attributes()->all(PathParameter::class) as $attribute) {
             // A short form of the route leaves the segment off, and the full form documents it.
-            if (in_array($attribute->name, $context->route->omitted, true)) {
+            if (in_array($attribute->name, $context->route()->omitted, true)) {
                 continue;
             }
 
-            if (! in_array($attribute->name, $context->pathParameters, true)) {
+            if (! in_array($attribute->name, $context->pathParameters(), true)) {
                 // Deduped: two declarations naming one missing segment are one mistake, and saying it
                 // twice sends the reader looking for a second one.
                 if (in_array($attribute, $direct, true) && ! in_array($attribute->name, $reported, true)) {
                     $reported[] = $attribute->name;
 
-                    $context->components->addDiagnostic(UnmatchedDeclaration::pathParameter(
+                    $context->components()->addDiagnostic(UnmatchedDeclaration::pathParameter(
                         $attribute->name,
-                        $context->pathParameters,
+                        $context->pathParameters(),
                         $context->actionSource(),
-                        $context->route->signature(),
+                        $context->route()->signature(),
                     ));
                 }
 
@@ -142,7 +142,7 @@ final class AttributeParametersExtension implements OperationExtension
 
     private function apply(
         ParameterDraft $parameter,
-        RouteContext $context,
+        OperationContext $context,
         ?string $type,
         ?string $description,
         ?string $format,
@@ -179,7 +179,7 @@ final class AttributeParametersExtension implements OperationExtension
     /** Type/description/format/default/example onto a deepObject property's schema. */
     private function applyToProperty(
         SchemaDraft $property,
-        RouteContext $context,
+        OperationContext $context,
         ?string $type,
         ?string $description,
         ?string $format,

@@ -7,6 +7,7 @@ namespace Docuccino\Laravel\Support;
 use Docuccino\Attributes\IgnoreResponse;
 use Docuccino\Core\Draft\OperationDraft;
 use Docuccino\Core\Extensions\Context\MappedResponse;
+use Docuccino\Core\Extensions\Context\OperationContext;
 use Docuccino\Core\Extensions\Context\RouteContext;
 use Docuccino\Core\Inference\ThrownException;
 
@@ -47,9 +48,9 @@ final class IgnoredResponses
     public const string MATCHED_KEY = 'status';
 
     /** Whether the route drops the response it would otherwise document at `$status`. */
-    public static function drops(RouteContext $context, string|int $status): bool
+    public static function drops(OperationContext $context, string|int $status): bool
     {
-        foreach ($context->attributes->all(IgnoreResponse::class) as $ignore) {
+        foreach ($context->attributes()->all(IgnoreResponse::class) as $ignore) {
             if ((string) $ignore->status === (string) $status) {
                 self::recordMatch($context, $status);
 
@@ -71,9 +72,9 @@ final class IgnoredResponses
      * difference between an author being told nothing and being told to delete a declaration that is
      * the only reason the response is gone.
      */
-    public static function sweep(OperationDraft $operation, RouteContext $context): void
+    public static function sweep(OperationDraft $operation, OperationContext $context): void
     {
-        foreach ($context->attributes->all(IgnoreResponse::class) as $ignore) {
+        foreach ($context->attributes()->all(IgnoreResponse::class) as $ignore) {
             $status = (string) $ignore->status;
             if (! $operation->hasResponse($status)) {
                 continue;
@@ -85,7 +86,7 @@ final class IgnoredResponses
     }
 
     /** {@see MATCHED_CHANNEL}. */
-    private static function recordMatch(RouteContext $context, string|int $status): void
+    private static function recordMatch(OperationContext $context, string|int $status): void
     {
         $context->notes()->record(self::MATCHED_CHANNEL, self::MATCHED_KEY, (string) $status);
     }
@@ -114,7 +115,7 @@ final class IgnoredResponses
      */
     public static function mapThrow(RouteContext $context, ThrownException $throw): ?MappedResponse
     {
-        $components = $context->components->snapshot();
+        $components = $context->components()->snapshot();
         $notes = $context->notes()->snapshot();
 
         $mapped = $context->mapThrow($throw);
@@ -122,7 +123,7 @@ final class IgnoredResponses
         // A throw that is no response at all ({@see AssertedThrows}) is read the same way and rolled back the
         // same way, but no declaration dropped it, so no match is recorded for one.
         if ($mapped !== null && AssertedThrows::unsent($throw, $mapped)) {
-            $context->components->restore($components);
+            $context->components()->restore($components);
             $context->notes()->restore($notes);
 
             return null;
@@ -132,7 +133,7 @@ final class IgnoredResponses
             return $mapped;
         }
 
-        $context->components->restore($components);
+        $context->components()->restore($components);
         $context->notes()->restore($notes);
 
         // The rollback took the match `drops()` just recorded with it. The body is rightly gone, but

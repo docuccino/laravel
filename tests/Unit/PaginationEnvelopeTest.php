@@ -56,7 +56,7 @@ it('builds spatie\'s own envelope per mode (links array, *_page_url meta)', func
 ]);
 
 it('reads which page links a collection sends from the paginationInformation() it inherits', function (string $collection, PageLinks $links): void {
-    expect(PageLinks::of(new ClassT($collection)))->toBe($links);
+    expect(TimacdonaldResourceReflector::pageLinks(new ClassT($collection)))->toBe($links);
 })->with([
     'Laravel\'s anonymous collection' => [ResourceReflector::ANONYMOUS_COLLECTION, PageLinks::Laravel],
     'Laravel\'s JSON:API collection' => [ResourceReflector::JSON_API_COLLECTION, PageLinks::Laravel],

@@ -89,16 +89,18 @@ final class UnknownSettings
     ];
 
     /**
-     * Everything in `$build`'s file that names no setting, in file order.
+     * Everything in `$file` that names no setting, in file order.
      *
+     * @param  list<string>  $frameworkKeys  the settings the framework's own config file keeps, which one
+     *                                       written here is told to go back to
      * @return list<Diagnostic>
      */
-    public static function report(BuildConfig $build): array
+    public static function report(ConfigFile $file, array $frameworkKeys): array
     {
         $unknown = [];
-        self::walk($build->all(), [], [], $unknown);
+        self::walk($file->values, [], [], $unknown);
 
-        return array_map(self::diagnose(...), $unknown);
+        return array_map(static fn (array $entry): Diagnostic => self::diagnose($entry, $frameworkKeys), $unknown);
     }
 
     /**
@@ -143,8 +145,9 @@ final class UnknownSettings
 
     /**
      * @param  array{written: string, path: string}  $entry
+     * @param  list<string>  $frameworkKeys
      */
-    private static function diagnose(array $entry): Diagnostic
+    private static function diagnose(array $entry, array $frameworkKeys): Diagnostic
     {
         return new Diagnostic(
             severity: Severity::Warning,
@@ -156,7 +159,7 @@ final class UnknownSettings
                 '%s names no setting Docuccino reads, so nothing written under it does anything.',
                 $entry['written'],
             ),
-            help: self::help($entry['written'], $entry['path']),
+            help: self::help($entry['written'], $entry['path'], $frameworkKeys),
         );
     }
 
@@ -167,13 +170,15 @@ final class UnknownSettings
      * standing at exactly one other depth — which is the reparented block, the mistake YAML makes that
      * framework config could not. Only then a near miss by spelling, which is a guess and reads as one.
      * Anything else gets the reference page rather than an invention.
+     *
+     * @param  list<string>  $frameworkKeys
      */
-    private static function help(string $written, string $path): string
+    private static function help(string $written, string $path, array $frameworkKeys): string
     {
-        if (in_array($path, ConfigSplit::FRAMEWORK_KEYS, true)) {
+        if (in_array($path, $frameworkKeys, true)) {
             return sprintf(
                 'That one is read from config/docuccino.php and not from here: the framework loads it while it BOOTS and a viewer request reads it, and neither can afford to parse this file. That file keeps %s, and this one keeps everything else.',
-                implode(', ', ConfigSplit::FRAMEWORK_KEYS),
+                implode(', ', $frameworkKeys),
             );
         }
 

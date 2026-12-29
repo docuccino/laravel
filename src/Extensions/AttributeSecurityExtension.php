@@ -7,7 +7,7 @@ namespace Docuccino\Laravel\Extensions;
 use Docuccino\Attributes\OptionallyAuthenticated;
 use Docuccino\Attributes\Security;
 use Docuccino\Core\Draft\OperationDraft;
-use Docuccino\Core\Extensions\Context\RouteContext;
+use Docuccino\Core\Extensions\Context\OperationContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
 use Docuccino\Core\Extensions\Ordering\ExtensionOrder;
@@ -31,10 +31,10 @@ final class AttributeSecurityExtension implements OperationExtension
         return OperationPhase::Security;
     }
 
-    public function handle(OperationDraft $operation, RouteContext $context): void
+    public function handle(OperationDraft $operation, OperationContext $context): void
     {
         $declared = $this->declared($context);
-        $optional = $context->attributes->has(OptionallyAuthenticated::class);
+        $optional = $context->attributes()->has(OptionallyAuthenticated::class);
 
         if ($declared === null && ! $optional) {
             return;
@@ -59,9 +59,9 @@ final class AttributeSecurityExtension implements OperationExtension
      *
      * @return list<array<string, list<string>>>|null
      */
-    private function declared(RouteContext $context): ?array
+    private function declared(OperationContext $context): ?array
     {
-        $attributes = $context->attributes->all(Security::class);
+        $attributes = $context->attributes()->all(Security::class);
         if ($attributes === []) {
             return null;
         }

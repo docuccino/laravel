@@ -23,6 +23,8 @@ use Docuccino\Core\Support\Hydrate;
  * lifts `viewer` out — so carrying it on the document config costs nothing and keeps the runtime from
  * having to know which file it came from.
  *
+ * @phpstan-import-type KeywordSetting from ConfiguredKeywords
+ *
  * @internal
  */
 final class ViewerConfig
@@ -38,6 +40,14 @@ final class ViewerConfig
     public const array SOURCES = ['generate', 'artifact', 'cache'];
 
     public const string SOURCE_DEFAULT = 'generate';
+
+    /**
+     * The keyword settings in this bag, as leaf => [set, default]: what {@see ConfiguredKeywords} is handed to
+     * report on.
+     *
+     * @var array<string, KeywordSetting>
+     */
+    public const array KEYWORDS = ['source' => [self::SOURCES, self::SOURCE_DEFAULT]];
 
     /**
      * One viewer bag's `source`, refused rather than coerced: a value outside the set is served the

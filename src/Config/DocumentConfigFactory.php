@@ -59,7 +59,7 @@ final readonly class DocumentConfigFactory
         // fragment cache has to retire an operation whose host-bound `servers` hangs off it.
         $servers = Hydrate::listOfMaps($config['servers'] ?? null) ?? [];
         if ($servers === []) {
-            $servers = DerivedServers::for($this->container->make(ConfigRepository::class));
+            $servers = DerivedServers::for($this->container->make(ConfigRepository::class)->get('app.url'));
             if ($servers !== []) {
                 $config['servers'] = $servers;
             }

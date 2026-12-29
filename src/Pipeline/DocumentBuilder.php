@@ -50,8 +50,8 @@ final class DocumentBuilder
         private readonly DocumentConfigFactory $configs,
         private readonly DocumentGenerator $generator,
         private readonly string $basePath,
+        private readonly ConfiguredDocuments $documents,
         private readonly EnginePackage $engine = new EnginePackage,
-        private readonly ConfiguredDocuments $documents = new ConfiguredDocuments,
     ) {}
 
     /**
@@ -99,7 +99,7 @@ final class DocumentBuilder
             // and the keyword settings beside them. Reported here because they are read at container
             // binds and inside a viewer request, where nothing can carry a report.
             ...ConfiguredFlags::forInstall(),
-            ...ConfiguredKeywords::forInstall(),
+            ...ConfiguredKeywords::forInstall($this->settings()->all()),
             ...$this->engineDiagnostics(),
             ...$this->cachePathDiagnostics(),
             ...$this->descriptionFileDiagnostics($config),

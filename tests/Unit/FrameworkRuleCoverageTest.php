@@ -6,7 +6,6 @@ use Docuccino\Core\Extensions\Validation\DefaultValidationRulesToSchema;
 use Docuccino\Core\Extensions\Validation\RuleSet;
 use Docuccino\Core\Extensions\Validation\ValidationRule;
 use Docuccino\Laravel\Integrations\Validation\RuleOrdering;
-use Docuccino\Laravel\Integrations\Validation\RuleSetNormalizer;
 use Docuccino\Laravel\Integrations\Validation\ValidationIntegration;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
@@ -118,7 +117,7 @@ it('publishes the keys required_array_keys names as required, and nothing about 
 
     // Read as a rule the chain consumes, so nothing reports it unhandled.
     $diagnostics = (new DefaultValidationRulesToSchema(ValidationIntegration::transformers()))
-        ->convert((new RuleOrdering)->order((new RuleSetNormalizer)->normalize(new RuleSet(['crop' => [ValidationRule::of('array'), ValidationRule::of('required_array_keys', ['x'])]]))), schemaConverter())
+        ->convert((new RuleOrdering)->order(ruleSetNormalizer()->normalize(new RuleSet(['crop' => [ValidationRule::of('array'), ValidationRule::of('required_array_keys', ['x'])]]))), schemaConverter())
         ->diagnostics;
     expect(array_map(static fn ($d): string => $d->code, $diagnostics))->not->toContain('validation.rule-unhandled');
 });
@@ -164,7 +163,7 @@ it('publishes required_array_keys as a schema accepting exactly the bodies Larav
 ]);
 
 it('drops a field that must be missing, and everything under it', function (): void {
-    $normalized = (new RuleSetNormalizer)->normalize(new RuleSet([
+    $normalized = ruleSetNormalizer()->normalize(new RuleSet([
         'name' => [ValidationRule::of('string')],
         'legacy' => [ValidationRule::of('missing')],
         'legacy.id' => [ValidationRule::of('string')],

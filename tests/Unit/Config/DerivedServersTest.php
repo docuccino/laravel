@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Docuccino\Laravel\Config\DerivedServers;
 use Docuccino\Laravel\Support\MachineDependentValue;
-use Illuminate\Config\Repository;
 
 /**
  * The rule, stated from the contract rather than from the code: a document that declares no servers
@@ -26,7 +25,7 @@ use Illuminate\Config\Repository;
  */
 function derivedFor(?string $url): array
 {
-    return DerivedServers::for(new Repository(['app' => ['url' => $url]]));
+    return DerivedServers::for($url);
 }
 
 it('publishes a reachable application URL as the document server', function (string $url, string $expected): void {

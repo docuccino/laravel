@@ -17,7 +17,6 @@ use Docuccino\Core\Extensions\Validation\ValidationSchema;
 use Docuccino\Core\Inference\NullTypeEngine;
 use Docuccino\Laravel\Integrations\Support\RuleParsing;
 use Docuccino\Laravel\Integrations\Validation\RuleOrdering;
-use Docuccino\Laravel\Integrations\Validation\RuleSetNormalizer;
 use Docuccino\Laravel\Integrations\Validation\ValidationIntegration;
 use Docuccino\Laravel\Tests\Fixtures\EnumDescription\UnbuildableCaseStage;
 use Docuccino\Laravel\Tests\Fixtures\TypedChoices\Measure;
@@ -769,7 +768,7 @@ it('publishes in and not_in beside array as the elements Laravel compares', func
     foreach ($rules as $field => $pipe) {
         $set[$field] = RuleParsing::tokens($pipe);
     }
-    $ordered = (new RuleOrdering)->order((new RuleSetNormalizer)->normalize(new RuleSet($set)));
+    $ordered = (new RuleOrdering)->order(ruleSetNormalizer()->normalize(new RuleSet($set)));
     $schema = (new DefaultValidationRulesToSchema(ValidationIntegration::transformers()))->convert($ordered, vocabularyContext())->schema;
     $valid = (new Opis\JsonSchema\Validator)->validate(
         json_decode((string) json_encode(['f' => $value]), flags: JSON_THROW_ON_ERROR),

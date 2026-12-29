@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Docuccino\Core\Diagnostics\Diagnostic;
 use Docuccino\Core\Extensions\BuiltIn\DefaultTypeMappers;
 use Docuccino\Core\Extensions\BuiltIn\EnumSchema;
 use Docuccino\Core\Extensions\Context\RepresentationPolicy;
@@ -13,6 +14,9 @@ use Docuccino\Core\Extensions\Validation\RuleSet;
 use Docuccino\Core\Extensions\Validation\ValidationRule;
 use Docuccino\Core\Inference\DType\EnumT;
 use Docuccino\Core\Inference\NullTypeEngine;
+use Docuccino\Core\Tests\Fixtures\SamplePriority;
+use Docuccino\Core\Tests\Fixtures\UnreadableIdentityStatus;
+use Docuccino\Core\Tests\Support\StatedTypes;
 use Docuccino\Laravel\Integrations\Validation\RuleOrdering;
 use Docuccino\Laravel\Integrations\Validation\ValidationIntegration;
 use Workbench\App\Enums\WidgetStatus;
@@ -170,3 +174,48 @@ it('publishes the enum\'s own sentence whichever producer reached it', function 
     expect($fromRule['WidgetStatus']['description'])->toBe('Where a widget stands in its publication lifecycle.')
         ->and($fromRule)->toBe($fromType);
 });
+
+it('asks for an enum\'s name and identity only where the rule publishes the whole of it', function (): void {
+    // Both are broken on this enum. A rule listing some of its cases never needs them, so it neither fails nor
+    // reports; one publishing the whole set inline reports each; one minting the component fails.
+    $reported = static function (array $values, bool $components): array {
+        $registry = new ComponentRegistry;
+        (new DefaultValidationRulesToSchema(ValidationIntegration::transformers()))->convert(
+            new RuleSet(['f' => [ValidationRule::of('enum', $values, UnreadableIdentityStatus::class)]]),
+            new SchemaConverter(DefaultTypeMappers::all(), new NullTypeEngine, $registry, new RepresentationPolicy(enumComponents: $components)),
+        );
+
+        return array_map(static fn (Diagnostic $d): string => $d->message, $registry->diagnostics());
+    };
+
+    expect($reported(['draft'], true))->toBe([])
+        ->and($reported(['draft'], false))->toBe([])
+        ->and($reported(['draft', 'live'], false))->toBe([
+            'The #[SchemaName] on '.UnreadableIdentityStatus::class.' could not be instantiated and was ignored.',
+            'The #[SchemaId] on '.UnreadableIdentityStatus::class.' could not be instantiated and was ignored.',
+        ])
+        ->and(static fn () => $reported(['draft', 'live'], true))->toThrow(TypeError::class);
+});
+
+it('reads false as the zero case of an int-backed enum, and as no case of another', function (string $enum, array $published): void {
+    [$field] = convertRulesBesideType([['boolean'], ['enum', ['0', '1'], $enum]]);
+
+    expect($field['enum'])->toBe($published);
+})->with([
+    'int-backed' => [SamplePriority::class, [false, true]],
+    'string-backed' => [WidgetStatus::class, [true]],
+    'not an enum here' => ['App\\Nope\\Missing', [true]],
+]);
+
+it('publishes an enum rule from what the lookup says, without PHP knowing the type', function (array $before, array $values, array $expected): void {
+    $field = (new DefaultValidationRulesToSchema(ValidationIntegration::transformers()))->convert(
+        new RuleSet(['f' => [...array_map(ValidationRule::of(...), $before), ValidationRule::of('enum', $values, StatedTypes::ENUM)]]),
+        new SchemaConverter(DefaultTypeMappers::all(), new NullTypeEngine, new ComponentRegistry, new RepresentationPolicy, types: new StatedTypes),
+    )->schema['properties']['f'];
+
+    expect(array_intersect_key($field, $expected))->toEqual($expected);
+})->with([
+    'every case' => [[], ['0', '1'], ['$ref' => '#/components/schemas/InvoiceStatus']],
+    'one case, named by it' => [[], ['1'], ['enum' => [1], 'x-enum-varnames' => ['Settled'], 'x-enum-descriptions' => ['Paid in full.']]],
+    'as booleans, which only an int-backed enum reads false from' => [['boolean'], ['0', '1'], ['enum' => [false, true]]],
+]);

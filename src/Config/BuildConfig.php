@@ -130,11 +130,11 @@ final class BuildConfig
      */
     public function diagnostics(): array
     {
-        ConfiguredShapes::read($this);
+        ConfiguredShapes::read($this->file);
 
         return [
             ...$this->file->diagnostics,
-            ...UnknownSettings::report($this),
+            ...UnknownSettings::report($this->file, ConfigSplit::FRAMEWORK_KEYS),
             ...$this->values()->diagnostics(),
             ...ConfigSplit::report($this),
         ];

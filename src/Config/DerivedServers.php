@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Docuccino\Laravel\Config;
 
 use Docuccino\Laravel\Support\MachineDependentValue;
-use Illuminate\Contracts\Config\Repository as ConfigRepository;
 
 /**
  * The `servers` array a document gets when it declares none: the application's own configured URL,
@@ -32,11 +31,11 @@ final class DerivedServers
      * fragment, which an OAS Server Object cannot carry, and no credentials, which no published URL
      * carries anywhere.
      *
+     * @param  mixed  $url  the application's URL as configured, which nothing has checked is one
      * @return list<array{url: string}>
      */
-    public static function for(ConfigRepository $config): array
+    public static function for(mixed $url): array
     {
-        $url = $config->get('app.url');
         if (! is_string($url) || $url === '') {
             return [];
         }

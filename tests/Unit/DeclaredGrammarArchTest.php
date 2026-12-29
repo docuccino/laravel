@@ -11,6 +11,9 @@ declare(strict_types=1);
  * declaration site in the adapter is therefore `parseDeclared()`, and a `parse()` there publishes an open
  * schema where the author promised an object — valid, self-consistent, and not what they wrote.
  *
+ * What writes a declaration holds a `DeclaredTypeParser`, which offers no other reading; the scan counts those calls too,
+ * and still catches a site that takes the whole parser.
+ *
  * It was wrong in seven places at once, so it is not a thing to remember and it is a thing to check.
  *
  * The scan is scoped to `php/laravel/src` — the adapter is where hand-written declarations are read.
@@ -22,7 +25,7 @@ declare(strict_types=1);
  */
 
 /**
- * Every call of one method on a `TypeStringParser` under a directory, as `relative/path.php:LINE`.
+ * Every call of one method on a type string parser, by either name, under a directory, as `relative/path.php:LINE`.
  *
  * @return list<string>
  */
@@ -85,11 +88,11 @@ function typeStringParserCallLines(string $source, string $method): array
     return $lines;
 }
 
-/** Whether a token names the class — imported short, or written out. */
+/** Whether a token names the class or its declared-only half — imported short, or written out. */
 function typeStringParserNamed(PhpToken $token): bool
 {
     return $token->is([T_STRING, T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED])
-        && (bool) preg_match('/(^|\\\\)TypeStringParser$/', $token->text);
+        && (bool) preg_match('/(^|\\\\)(TypeStringParser|DeclaredTypeParser)$/', $token->text);
 }
 
 /**
@@ -160,7 +163,7 @@ it('sees a parser call however the parser is held, and only those', function ():
                 private readonly ScopeParser $scopes = new ScopeParser,
             ) {}
 
-            public function run(string $type, ?TypeStringParser $given): void
+            public function run(string $type, ?TypeStringParser $given, DeclaredTypeParser $bound): void
             {
                 $this->types->parse($type);
                 $this->types?->parse($type);
@@ -177,6 +180,7 @@ it('sees a parser call however the parser is held, and only those', function ():
                 $this->parse($type);
                 ScopeParser::parse($type);
                 $given->parseDeclared($type);
+                $bound->parseDeclared($type);
             }
 
             private function parse(string $type): void {}
@@ -187,5 +191,5 @@ it('sees a parser call however the parser is held, and only those', function ():
     // and nothing else: the declared calls, the middleware parser sharing the method name, the class's
     // own `parse()`, a static call, and the advice string are all somebody else's business.
     expect(typeStringParserCallLines($source, 'parse'))->toBe([18, 19, 20, 21, 22, 25])
-        ->and(typeStringParserCallLines($source, 'parseDeclared'))->toBe([28, 32]);
+        ->and(typeStringParserCallLines($source, 'parseDeclared'))->toBe([28, 32, 33]);
 });

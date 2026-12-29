@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace Docuccino\Laravel\Integrations\Validation;
 
+use Docuccino\Core\Extensions\Contracts\SchemaContext;
+use Docuccino\Core\Extensions\Schema\EnumComponent;
 use Docuccino\Core\Extensions\Validation\ValidationField;
 use Docuccino\Core\Extensions\Validation\ValidationRule;
-use ReflectionEnum;
 
 /**
  * The values a choice list (`in`, `enum`, `not_in`) publishes. Laravel compares the sent value's string
@@ -24,7 +25,7 @@ final class ChoiceValues
      * @param  list<string>  $types  the field's type words, as {@see ValidationField::types()} reads them
      * @return list<bool|float|int|string>
      */
-    public static function of(ValidationRule $rule, array $types): array
+    public static function of(ValidationRule $rule, array $types, SchemaContext $context): array
     {
         $type = count($types) === 1 ? $types[0] : null;
         if (! in_array($type, ['string', 'integer', 'number', 'boolean'], true)) {
@@ -42,7 +43,7 @@ final class ChoiceValues
                 'string' => $value,
                 'integer' => is_int($number) ? $number : null,
                 'number' => $tryFrom && ! is_int($number) ? null : $number,
-                'boolean' => self::boolean($value, $tryFrom ? $rule->note : null),
+                'boolean' => self::boolean($value, $tryFrom ? $rule->note : null, $context),
             };
 
             if ($cast !== null) {
@@ -58,11 +59,11 @@ final class ChoiceValues
      *
      * @return list<bool|float|int|string>
      */
-    public static function anyType(ValidationRule $rule): array
+    public static function anyType(ValidationRule $rule, SchemaContext $context): array
     {
         $out = [];
         foreach (['string', 'number', 'boolean'] as $type) {
-            foreach (self::of($rule, [$type]) as $value) {
+            foreach (self::of($rule, [$type], $context) as $value) {
                 if (! in_array($value, $out, true)) {
                     $out[] = $value;
                 }
@@ -104,9 +105,9 @@ final class ChoiceValues
      * The boolean whose string the entry is, or null where it is neither's: PHP spells `true` as `"1"` and
      * `false` as `""`. An int-backed enum's `tryFrom()` reads `false` as 0.
      */
-    private static function boolean(string $value, ?string $enum): ?bool
+    private static function boolean(string $value, ?string $enum, SchemaContext $context): ?bool
     {
-        $false = $enum !== null && enum_exists($enum) && (string) (new ReflectionEnum($enum))->getBackingType() === 'int' ? '0' : '';
+        $false = $enum !== null && EnumComponent::types($context)->isIntBacked($enum) ? '0' : '';
 
         return match ($value) {
             '1' => true,

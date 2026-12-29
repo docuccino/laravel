@@ -15,6 +15,7 @@ use Docuccino\Core\Extensions\ResolvedExtensions;
 use Docuccino\Core\Inference\ActionRef;
 use Docuccino\Core\Inference\NullTypeEngine;
 use Docuccino\Core\Patch\Contribution;
+use Docuccino\Core\TypeGrammar\TypeStringParser;
 use Docuccino\Laravel\Extensions\AttributeResponsesExtension;
 use Docuccino\Laravel\Support\BinaryRepresentation;
 
@@ -38,7 +39,7 @@ function afterResponseAttributes(array $attributes, ?callable $seed = null): Ope
     $operation = new OperationDraft;
     ($seed ?? seedInferredRedirect(...))($operation);
 
-    (new AttributeResponsesExtension)->handle($operation, $context);
+    (new AttributeResponsesExtension(new TypeStringParser))->handle($operation, $context);
 
     return $operation;
 }

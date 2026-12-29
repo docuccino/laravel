@@ -17,6 +17,7 @@ use Docuccino\Core\Provenance\RootRelativeSourcePathResolver;
 use Docuccino\Core\Provenance\Source;
 use Docuccino\Core\Support\ConfinedPath;
 use Docuccino\Core\TypeGrammar\DocBlockReader;
+use Docuccino\Laravel\Config\ConfiguredDocuments;
 use Docuccino\Laravel\Routing\AttributeCollector;
 use Docuccino\Laravel\Support\DeclaredClasses;
 use Docuccino\Laravel\Support\UnknownDocumentPins;
@@ -36,6 +37,7 @@ final readonly class WebhookCollector
 {
     public function __construct(
         private string $basePath,
+        private ConfiguredDocuments $documents,
         private DocBlockReader $docblocks = new DocBlockReader,
         private AttributeCollector $attributes = new AttributeCollector,
     ) {}
@@ -94,7 +96,7 @@ final readonly class WebhookCollector
 
         // Held for the walk rather than per class: an `#[InDocs]` key nobody configured is one mistake
         // however many webhook classes carry it ({@see UnknownDocumentPins}).
-        $pins = new UnknownDocumentPins;
+        $pins = new UnknownDocumentPins($this->documents);
 
         foreach (DeclaredClasses::in($dir) as $class) {
             $declaration = $this->declare($class, $document, $diagnostics, $pins);

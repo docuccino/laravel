@@ -9,7 +9,7 @@ use Docuccino\Core\Diagnostics\Diagnostic;
 use Docuccino\Core\Diagnostics\Severity;
 use Docuccino\Core\Draft\OperationDraft;
 use Docuccino\Core\Draft\ParameterDraft;
-use Docuccino\Core\Extensions\Context\RouteContext;
+use Docuccino\Core\Extensions\Context\OperationContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
 use Docuccino\Core\Extensions\Ordering\ExtensionOrder;
@@ -40,7 +40,7 @@ final class IgnoredParametersExtension implements OperationExtension
         return OperationPhase::Finalize;
     }
 
-    public function handle(OperationDraft $operation, RouteContext $context): void
+    public function handle(OperationDraft $operation, OperationContext $context): void
     {
         $members = new DeepObjectMembers($operation);
 
@@ -52,7 +52,7 @@ final class IgnoredParametersExtension implements OperationExtension
         /** @var list<array{0: IgnoreParam, 1: list<string>, 2: bool}> $judged */
         $judged = [];
 
-        foreach ($context->attributes->all(IgnoreParam::class) as $ignore) {
+        foreach ($context->attributes()->all(IgnoreParam::class) as $ignore) {
             // Asked once: it reports an `in:` that names no location, and asking twice would say so twice.
             $locations = $this->locations($context, $ignore);
 
@@ -117,9 +117,9 @@ final class IgnoredParametersExtension implements OperationExtension
      * @param  list<IgnoreParam>  $unmatched
      * @param  list<string>  $published
      */
-    private function reportUnmatched(RouteContext $context, array $unmatched, array $published): void
+    private function reportUnmatched(OperationContext $context, array $unmatched, array $published): void
     {
-        $direct = $context->attributes->direct(IgnoreParam::class);
+        $direct = $context->attributes()->direct(IgnoreParam::class);
 
         // Deduped: two identical declarations on one action are one mistake, and saying it twice would
         // make the reader look for a second one.
@@ -134,11 +134,11 @@ final class IgnoredParametersExtension implements OperationExtension
 
             $reported[] = $written;
 
-            $context->components->addDiagnostic(UnmatchedDeclaration::parameter(
+            $context->components()->addDiagnostic(UnmatchedDeclaration::parameter(
                 $ignore,
                 $published,
                 $context->actionSource(),
-                $context->route->signature(),
+                $context->route()->signature(),
             ));
         }
     }
@@ -154,7 +154,7 @@ final class IgnoredParametersExtension implements OperationExtension
      *
      * @return list<string>
      */
-    private function locations(RouteContext $context, IgnoreParam $ignore): array
+    private function locations(OperationContext $context, IgnoreParam $ignore): array
     {
         if ($ignore->in === null) {
             return ParameterLocations::all();
@@ -165,7 +165,7 @@ final class IgnoredParametersExtension implements OperationExtension
             return [$location];
         }
 
-        $context->components->addDiagnostic(new Diagnostic(
+        $context->components()->addDiagnostic(new Diagnostic(
             severity: Severity::Warning,
             code: 'attribute.ignore-param-location',
             message: sprintf(
@@ -174,7 +174,7 @@ final class IgnoredParametersExtension implements OperationExtension
                 $ignore->in,
             ),
             source: $context->actionSource(),
-            routeSignature: $context->route->signature(),
+            routeSignature: $context->route()->signature(),
             help: 'A parameter is in cookie, header, path or query — spelled in any case. Leave `in:` off to drop the name from every location.',
         ));
 

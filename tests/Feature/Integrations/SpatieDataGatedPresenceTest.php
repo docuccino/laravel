@@ -13,7 +13,6 @@ use Docuccino\Core\Inference\NullTypeEngine;
 use Docuccino\Core\Inference\PropertyMetadata;
 use Docuccino\Laravel\Integrations\SpatieData\DataValidationRules;
 use Docuccino\Laravel\Integrations\Validation\RuleOrdering;
-use Docuccino\Laravel\Integrations\Validation\RuleSetNormalizer;
 use Docuccino\Laravel\Integrations\Validation\ValidationIntegration;
 use Docuccino\Laravel\Tests\Fixtures\SpatieData\GatedPaymentData;
 use Illuminate\Support\Facades\Validator;
@@ -44,7 +43,7 @@ it('requires a Data property exactly where the rules spatie builds require it', 
     $context = new SchemaConverter(DefaultTypeMappers::all(), new NullTypeEngine, new ComponentRegistry, new RepresentationPolicy);
     $rules = (new DataValidationRules)->build(GatedPaymentData::class, $metadata, new NullTypeEngine, null, $context);
     $schema = (new DefaultValidationRulesToSchema(ValidationIntegration::transformers()))
-        ->convert((new RuleOrdering)->order((new RuleSetNormalizer)->normalize($rules)), $context)->schema;
+        ->convert((new RuleOrdering)->order(ruleSetNormalizer()->normalize($rules)), $context)->schema;
 
     $verdict = (new SchemaValidator)->validate(json_decode((string) json_encode($body)), (string) json_encode($schema));
 

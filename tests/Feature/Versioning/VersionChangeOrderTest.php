@@ -15,7 +15,7 @@ use Workbench\App\Http\Controllers\VersionedFormController;
  *
  * The two fixtures are named so their FQCN order is the OPPOSITE of the order they apply in — the OLDER
  * change sorts first by name — which is what makes this a test of the ordering rather than of the
- * alphabet. Executed: replacing the collector's comparator with a bare `strcmp($a->class, $b->class)`
+ * alphabet. Executed: replacing the comparator in `VersionChangeSet::ordered()` with a bare `strcmp($a->class, $b->class)`
  * turns these red.
  */
 beforeEach(function (): void {

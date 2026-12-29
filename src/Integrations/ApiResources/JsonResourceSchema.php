@@ -21,6 +21,7 @@ use Docuccino\Laravel\Integrations\Support\JsonApiTopLevel;
 use Docuccino\Laravel\Integrations\Support\PaginationEnvelope;
 use Docuccino\Laravel\Integrations\Support\ResourceWrapping;
 use Docuccino\Laravel\Integrations\TimacdonaldJsonApi\TimacdonaldResourceReflector;
+use Docuccino\Laravel\Support\EitherKeyed;
 use ReflectionClass;
 
 /**
@@ -65,7 +66,7 @@ final class JsonResourceSchema implements TypeToSchema
                 // The collected resource's own `$preserveKeys` decides the collection's keys.
                 $context->dependsOn(...DeclarationFiles::of($item->fqcn));
             }
-            $array = CollectionKeys::sent($item !== null ? $context->convert($item) : [], CollectionKeys::preserved($type));
+            $array = EitherKeyed::sent($item !== null ? $context->convert($item) : [], CollectionKeys::preserved($type));
 
             // Laravel wraps under the COLLECTION's $wrap (AnonymousResourceCollection → 'data'), not the
             // item resource's redeclared one — so the key resolves off the collection type.
@@ -80,7 +81,7 @@ final class JsonResourceSchema implements TypeToSchema
             if (ResourceReflector::inheritsCollectionBody($type->fqcn)) {
                 $item = ResourceReflector::collects($type->fqcn);
 
-                return CollectionKeys::sent($item !== null ? $context->convert(new ClassT($item)) : [], CollectionKeys::preserved($type));
+                return EitherKeyed::sent($item !== null ? $context->convert(new ClassT($item)) : [], CollectionKeys::preserved($type));
             }
 
             $read = $this->toArray->analyzeBody($type->fqcn, $context);
@@ -106,7 +107,7 @@ final class JsonResourceSchema implements TypeToSchema
             $object = MockHints::applyTo($context, $object, $type->fqcn);
 
             // A body that may carry no key is sent as `[]`, so the object is published beside it.
-            return $built = $read['mayBeEmpty'] ? ToArrayObject::orEmpty($object) : $object;
+            return $built = $read['mayBeEmpty'] ? EitherKeyed::orEmpty($object) : $object;
         });
 
         return $this->wrapTopLevel($result, $type->fqcn, $context, $body, $built);

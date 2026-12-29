@@ -11,6 +11,7 @@ use Docuccino\Core\Lint\SensitiveFieldLint;
 use Docuccino\Laravel\Config\ConfiguredFlags;
 use Docuccino\Laravel\Config\DocumentConfigFactory;
 use Docuccino\Laravel\Config\LeakageOptions;
+use Docuccino\Laravel\Config\LintSwitches;
 use Docuccino\Laravel\Pipeline\FragmentStore;
 use Docuccino\Laravel\Viewer\ViewerPage;
 
@@ -298,7 +299,7 @@ it('holds a lint default for every lint rule the shipped config declares', funct
     }
 
     sort($declared);
-    $table = array_keys(ConfiguredFlags::LINT_DEFAULTS);
+    $table = array_keys(LintSwitches::DEFAULTS);
     sort($table);
 
     // A reader that stopped matching would agree with an empty table.

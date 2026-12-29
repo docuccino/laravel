@@ -110,7 +110,7 @@ final readonly class RenameEdit implements VersionVerb
     {
         return match ($outcome) {
             VerbOutcome::Applied => null,
-            VerbOutcome::Declined => VersionChangeCollector::unapplicable($change->class, sprintf(
+            VerbOutcome::Declined => VerbDiagnostics::unapplicable($change->class, sprintf(
                 'the %sschema for %s already publishes a field called "%s", so renaming "%s" onto it would collapse two fields into one',
                 $this->facet->schemaQualifier(),
                 $this->schema,

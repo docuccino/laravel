@@ -34,7 +34,7 @@ final class LeakageOptions
             : [];
 
         $options = new SensitiveFieldLintOptions(
-            enabled: ! $honourSwitch || ConfiguredFlags::lintEnabled('leakage', $leakage),
+            enabled: ! $honourSwitch || LintSwitches::enabled('leakage', $leakage),
             allow: $allow,
         );
 

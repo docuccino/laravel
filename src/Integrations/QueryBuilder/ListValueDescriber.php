@@ -23,7 +23,7 @@ use Throwable;
  * Every file this reads is already in the fragment-cache key: the model hierarchy's files travel on
  * the ClassMetadata dependency set the extension records.
  */
-final class ListValueDescriber
+final class ListValueDescriber implements ListValueProse
 {
     public function __construct(
         private readonly string $model,

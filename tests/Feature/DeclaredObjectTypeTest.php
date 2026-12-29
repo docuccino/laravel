@@ -16,6 +16,7 @@ use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\ResolvedExtensions;
 use Docuccino\Core\Inference\ActionRef;
 use Docuccino\Core\Inference\NullTypeEngine;
+use Docuccino\Core\TypeGrammar\TypeStringParser;
 use Docuccino\Laravel\Extensions\AttributeParametersExtension;
 use Docuccino\Laravel\Extensions\AttributeResponsesExtension;
 
@@ -49,17 +50,17 @@ it('reads a declared object as the free-form map it is, in every reader of a han
 })->with([
     'a #[Response] body' => [
         new Response(status: 200, type: 'object'),
-        new AttributeResponsesExtension,
+        new AttributeResponsesExtension(new TypeStringParser),
         static fn (object $operation): array => $operation->responses['200']->content['application/json']['schema'],
     ],
     'a #[QueryParameter] schema' => [
         new QueryParameter(name: 'filter', type: 'object'),
-        new AttributeParametersExtension,
+        new AttributeParametersExtension(new TypeStringParser),
         static fn (object $operation): array => $operation->parameters[0]->toArray()['schema'],
     ],
     'a #[ResponseHeader] schema' => [
         new ResponseHeader(name: 'X-Meta', type: 'object'),
-        new AttributeResponsesExtension,
+        new AttributeResponsesExtension(new TypeStringParser),
         static fn (object $operation): array => $operation->responses['200']->headers['X-Meta']['schema'],
     ],
 ]);

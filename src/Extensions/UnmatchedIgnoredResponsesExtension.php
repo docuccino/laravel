@@ -6,7 +6,7 @@ namespace Docuccino\Laravel\Extensions;
 
 use Docuccino\Attributes\IgnoreResponse;
 use Docuccino\Core\Draft\OperationDraft;
-use Docuccino\Core\Extensions\Context\RouteContext;
+use Docuccino\Core\Extensions\Context\OperationContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
 use Docuccino\Core\Extensions\Ordering\ExtensionOrder;
@@ -35,9 +35,9 @@ final class UnmatchedIgnoredResponsesExtension implements OperationExtension
         return OperationPhase::Finalize;
     }
 
-    public function handle(OperationDraft $operation, RouteContext $context): void
+    public function handle(OperationDraft $operation, OperationContext $context): void
     {
-        $direct = $context->attributes->direct(IgnoreResponse::class);
+        $direct = $context->attributes()->direct(IgnoreResponse::class);
 
         if ($direct === []) {
             return;
@@ -57,11 +57,11 @@ final class UnmatchedIgnoredResponsesExtension implements OperationExtension
 
             $reported[] = $ignore->status;
 
-            $context->components->addDiagnostic(UnmatchedDeclaration::response(
+            $context->components()->addDiagnostic(UnmatchedDeclaration::response(
                 $ignore->status,
                 $published,
                 $context->actionSource(),
-                $context->route->signature(),
+                $context->route()->signature(),
             ));
         }
     }

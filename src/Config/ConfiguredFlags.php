@@ -21,7 +21,7 @@ use Docuccino\Laravel\Registry\IntegrationToggles;
  * in a policy value object — and most of those places have nowhere to put a diagnostic. So the paths
  * and their defaults are stated once, {@see forDocument()} reports the document-scoped ones through
  * the build's config pass and {@see forInstall()} the rest alongside the engine report. The defaults
- * here are load-bearing rather than a copy: {@see LINT_DEFAULTS} is what the lint bindings and
+ * are load-bearing rather than a copy: {@see LintSwitches::DEFAULTS} is what the lint bindings and
  * {@see LeakageOptions} actually read, and {@see ENABLED_DEFAULT} is what the master switch reads.
  *
  * A refusal is a WARNING, on the same terms as its neighbours in {@see ConfigDiagnostics}: the build
@@ -37,23 +37,6 @@ final class ConfiguredFlags
 
     /** The master switch's default: an install that says nothing about it is on. */
     public const bool ENABLED_DEFAULT = true;
-
-    /**
-     * `lint.<rule>.enabled` => the rule's own answer when the key is absent, so a config file
-     * predating a rule keeps whatever shipped with it. Read by the lint bindings and by
-     * {@see LeakageOptions}, which is what keeps this table from drifting away from them.
-     *
-     * @var array<string, bool>
-     */
-    public const array LINT_DEFAULTS = [
-        'leakage' => true,
-        'descriptions' => false,
-        'operation_ids' => true,
-        'tags' => false,
-        'vacuous_union' => true,
-        'examples' => true,
-        'unpinned_redirect' => true,
-    ];
 
     /**
      * Switches inside a `documents.<key>` bag in `docuccino.yaml`, as dotted path => the default their
@@ -88,7 +71,7 @@ final class ConfiguredFlags
     /**
      * Switches outside every document in `docuccino.yaml`, as dotted path => default. The master
      * switch is not here — it belongs to the framework config — and the `lint.<rule>.enabled` family
-     * is read off its own constant above.
+     * is read off {@see LintSwitches::DEFAULTS}.
      *
      * @var array<string, bool>
      */
@@ -109,17 +92,6 @@ final class ConfiguredFlags
         $config = (array) config('docuccino', []);
 
         return self::read($config, 'enabled', self::ENABLED_DEFAULT)->on;
-    }
-
-    /**
-     * One `lint.<rule>.enabled` switch, out of that rule's own `lint.<rule>` bag.
-     *
-     * @param  key-of<self::LINT_DEFAULTS>  $rule
-     * @param  array<string, mixed>  $bag
-     */
-    public static function lintEnabled(string $rule, array $bag): bool
-    {
-        return ConfiguredFlag::read($bag, 'enabled', self::LINT_DEFAULTS[$rule])->on;
     }
 
     /**
@@ -175,7 +147,7 @@ final class ConfiguredFlags
         $config = app(BuildConfig::class)->all();
         $paths = self::INSTALL_FLAGS;
 
-        foreach (self::LINT_DEFAULTS as $rule => $default) {
+        foreach (LintSwitches::DEFAULTS as $rule => $default) {
             $paths['lint.'.$rule.'.enabled'] = $default;
         }
 

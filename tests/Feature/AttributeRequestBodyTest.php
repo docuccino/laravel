@@ -13,9 +13,11 @@ use Docuccino\Core\Extensions\Context\RouteContext;
 use Docuccino\Core\Extensions\Context\RouteDescriptor;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
 use Docuccino\Core\Extensions\ResolvedExtensions;
+use Docuccino\Core\Extensions\Validation\DeclaredBodyFields;
 use Docuccino\Core\Inference\ActionRef;
 use Docuccino\Core\Inference\NullTypeEngine;
 use Docuccino\Core\Patch\Contribution;
+use Docuccino\Core\TypeGrammar\TypeStringParser;
 use Docuccino\Laravel\Config\DocumentConfigFactory;
 use Docuccino\Laravel\Extensions\AttributeRequestBodyExtension;
 use Docuccino\Laravel\Integrations\FormRequest\ValidationRequestExtension;
@@ -47,7 +49,7 @@ function runBodyParameters(array $attributes, ?callable $seedInferred = null, ?a
     if ($seedInferred !== null) {
         $seedInferred($operation);
     }
-    (new AttributeRequestBodyExtension)->handle($operation, $context);
+    (new AttributeRequestBodyExtension(new DeclaredBodyFields(new TypeStringParser)))->handle($operation, $context);
 
     $diagnostics = $context->components->diagnostics();
 

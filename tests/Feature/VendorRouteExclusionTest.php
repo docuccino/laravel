@@ -8,6 +8,7 @@ use Docuccino\Laravel\Routing\LaravelRouteResolver;
 use Docuccino\Laravel\Routing\ResolvedRouteIndex;
 use Docuccino\Laravel\Routing\RouteReflector;
 use Docuccino\Laravel\Routing\VendorRoutePolicy;
+use Docuccino\Laravel\Support\UnknownDocumentPins;
 use Illuminate\Routing\Router;
 use Workbench\App\Http\Controllers\FormController;
 
@@ -23,6 +24,7 @@ function resolveUris(bool $includeVendor): array
 
     $resolver = new LaravelRouteResolver(
         app(Router::class),
+        app(UnknownDocumentPins::class),
         new RouteReflector,
         new AttributeCollector,
         new ResolvedRouteIndex,

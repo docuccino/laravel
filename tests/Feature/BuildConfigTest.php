@@ -11,6 +11,7 @@ use Docuccino\Laravel\Config\ConfiguredShapes;
 use Docuccino\Laravel\Config\DeclaredSettings;
 use Docuccino\Laravel\Config\UnknownSettings;
 use Docuccino\Laravel\Config\UnusableRouteFilterException;
+use Docuccino\Laravel\Config\ViewerConfig;
 use Docuccino\Laravel\Engine\TypeEngineMode;
 use Docuccino\Laravel\Pipeline\DocumentBuilder;
 use Docuccino\Laravel\Tests\Support\BuildSettings;
@@ -157,7 +158,7 @@ it('refuses a declared key holding the wrong shape, over every key the shipped f
     // A closed-set keyword is the same: one reading, one report, and the report names the set the
     // value missed rather than the type it was — which is the more useful of the two, so the shape
     // pass stands aside for it.
-    if (array_key_exists($path, ConfiguredKeywords::catalogue())) {
+    if (array_key_exists($path, ConfiguredKeywords::catalogue(ViewerConfig::KEYWORDS))) {
         expect($refusals)->toBe([])
             ->and(diagnosticsCoded($diagnostics, ConfiguredKeywords::CODE))->toHaveCount(1);
 
@@ -241,6 +242,9 @@ it('reads what it asks about off the shipped file, by shape', function (): void 
     foreach (array_keys(ConfiguredShapes::REFUSED_NUMBERS) as $path) {
         expect($types[$path] ?? null)->toBe(DeclaredSettings::NUMBER);
     }
+
+    // The refusal names a number the build works out elsewhere, so the two are held together here.
+    expect(ConfiguredShapes::REFUSED_NUMBERS)->toBe(['engine.workers' => WorkerCount::UNUSABLE]);
 });
 
 it('splits the declared surface in two with nothing over and nothing in between', function (): void {
@@ -271,7 +275,7 @@ it('leaves a closed-set keyword to the reader that names the set, and asks the r
     // The shape pass skips the keyword catalogue rather than listing those keys, so the skip is held to
     // still matching something: a catalogue that stopped naming declared paths would put every keyword
     // setting back under a second reader, and one line to fix would be reported twice under two codes.
-    $keywords = array_keys(ConfiguredKeywords::catalogue());
+    $keywords = array_keys(ConfiguredKeywords::catalogue(ViewerConfig::KEYWORDS));
     $declared = array_intersect($keywords, DeclaredSettings::shipped());
 
     expect(count($declared))->toBeGreaterThanOrEqual(8)

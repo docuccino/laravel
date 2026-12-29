@@ -11,8 +11,10 @@ use Docuccino\Core\Extensions\Context\DocumentConfig;
 use Docuccino\Core\Extensions\Context\RouteContext;
 use Docuccino\Core\Extensions\Context\RouteDescriptor;
 use Docuccino\Core\Extensions\ResolvedExtensions;
+use Docuccino\Core\Extensions\Validation\DeclaredBodyFields;
 use Docuccino\Core\Inference\ActionRef;
 use Docuccino\Core\Tests\Support\StubTypeEngine;
+use Docuccino\Core\TypeGrammar\TypeStringParser;
 use Docuccino\Laravel\Extensions\AttributeRequestBodyExtension;
 use Docuccino\Laravel\Integrations\FormRequest\ValidationRequestExtension;
 use Docuccino\Laravel\Integrations\Validation\ValidationIntegration;
@@ -49,7 +51,7 @@ function runFormRequestBody(string $formRequest, string $rules, array $actionAtt
 
     $operation = new OperationDraft;
     (new ValidationRequestExtension)->handle($operation, $context);
-    (new AttributeRequestBodyExtension)->handle($operation, $context);
+    (new AttributeRequestBodyExtension(new DeclaredBodyFields(new TypeStringParser)))->handle($operation, $context);
 
     /** @var array<string, mixed> $body */
     $body = $operation->resolvedField('requestBody') ?? [];

@@ -5,13 +5,11 @@ declare(strict_types=1);
 namespace Docuccino\Laravel\Integrations\ApiResources;
 
 use Docuccino\Core\Inference\DType\ClassT;
-use Docuccino\Laravel\Support\EitherKeyed;
 use ReflectionClass;
 
 /**
- * Whether a resource collection keeps the keys of what it holds, and what it is then sent as. Laravel
- * renumbers a collection's integer keys unless it preserves them, and `json_encode` sends preserved keys as
- * an object unless they happen to run 0…n-1 — which the keys a caller holds decide, not the class.
+ * Whether a resource collection keeps the keys of what it holds: Laravel renumbers a collection's integer
+ * keys unless it preserves them.
  */
 final class CollectionKeys
 {
@@ -32,20 +30,6 @@ final class CollectionKeys
         $item = $collection->typeArgs[0] ?? null;
 
         return ResourceReflector::isAnonymousCollection($collection->fqcn) && $item instanceof ClassT && self::keeps($item->fqcn);
-    }
-
-    /**
-     * The collection's items as they are sent: a list, or where keys are preserved the array or object
-     * the keys make it.
-     *
-     * @param  array<array-key, mixed>  $items
-     * @return array<string, mixed>
-     */
-    public static function sent(array $items, bool $preserved): array
-    {
-        return $preserved
-            ? EitherKeyed::schema($items)
-            : ['type' => 'array', 'items' => $items];
     }
 
     /**

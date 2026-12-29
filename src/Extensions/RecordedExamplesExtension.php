@@ -12,7 +12,7 @@ use Docuccino\Core\Examples\RecordedExample;
 use Docuccino\Core\Examples\RecordedExampleAudit;
 use Docuccino\Core\Examples\RecordingStore;
 use Docuccino\Core\Extensions\BuiltIn\SharedErrorResponses;
-use Docuccino\Core\Extensions\Context\RouteContext;
+use Docuccino\Core\Extensions\Context\OperationContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
 
@@ -43,10 +43,10 @@ final class RecordedExamplesExtension implements OperationExtension
         return OperationPhase::Overrides;
     }
 
-    public function handle(OperationDraft $operation, RouteContext $context): void
+    public function handle(OperationDraft $operation, OperationContext $context): void
     {
-        $store = RecordingStore::for($context->document, $this->basePath);
-        $operationId = $context->operationId;
+        $store = RecordingStore::for($context->document(), $this->basePath);
+        $operationId = $context->operationId();
 
         if ($store === null || $operationId === null) {
             return;

@@ -14,6 +14,7 @@ use Docuccino\Core\Inference\DType\DType;
 use Docuccino\Core\Inference\DType\NeverT;
 use Docuccino\Core\Inference\DType\UnionT;
 use Docuccino\Core\Inference\DType\VoidT;
+use Docuccino\Laravel\Support\EitherKeyed;
 use ReflectionMethod;
 use Throwable;
 
@@ -37,9 +38,6 @@ use Throwable;
 final class ToArrayObject
 {
     private const MERGE_VALUE = 'Illuminate\\Http\\Resources\\MergeValue';
-
-    /** An empty PHP array, which `json_encode` sends as `[]` — never `{}`. */
-    private const EMPTY_ARRAY = ['type' => 'array', 'maxItems' => 0];
 
     /** A `MissingValue` sent unfiltered: an object with no public properties encodes as `{}`. */
     private const MISSING = ['type' => 'object', 'maxProperties' => 0];
@@ -69,17 +67,6 @@ final class ToArrayObject
     public function analyzeBody(string $fqcn, SchemaContext $context): ?array
     {
         return $this->read($fqcn, 'toArray', $context, true);
-    }
-
-    /**
-     * An object schema that may also be sent as the empty array `[]`.
-     *
-     * @param  array<string, mixed>  $object
-     * @return array<string, mixed>
-     */
-    public static function orEmpty(array $object): array
-    {
-        return ['anyOf' => [$object, self::EMPTY_ARRAY]];
     }
 
     /**
@@ -307,7 +294,7 @@ final class ToArrayObject
 
         $nested = self::mergeSites([$fields], 1);
 
-        return $filtered && $nested['mayBeEmpty'] ? self::orEmpty($nested['object']) : $nested['object'];
+        return $filtered && $nested['mayBeEmpty'] ? EitherKeyed::orEmpty($nested['object']) : $nested['object'];
     }
 
     /**

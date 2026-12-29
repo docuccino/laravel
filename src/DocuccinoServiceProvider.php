@@ -27,10 +27,13 @@ use Docuccino\Core\Lint\VacuousUnionLint;
 use Docuccino\Core\Pipeline\Assembler;
 use Docuccino\Core\Pipeline\BuildWorkers;
 use Docuccino\Core\Pipeline\FragmentCache;
+use Docuccino\Core\Pipeline\TaskRunner;
 use Docuccino\Core\Provenance\RootRelativeSourcePathResolver;
 use Docuccino\Core\Provenance\SourcePathResolver;
 use Docuccino\Core\Spec\UirSpec;
 use Docuccino\Core\Support\ConfiguredFlag;
+use Docuccino\Core\TypeGrammar\DeclaredTypeParser;
+use Docuccino\Core\TypeGrammar\TypeStringParser;
 use Docuccino\Laravel\Commands\CacheCommand;
 use Docuccino\Laravel\Commands\ClearCommand;
 use Docuccino\Laravel\Commands\CoverageCommand;
@@ -44,9 +47,11 @@ use Docuccino\Laravel\Commands\WatchCommand;
 use Docuccino\Laravel\Config\BuildConfig;
 use Docuccino\Laravel\Config\ConfigPublisher;
 use Docuccino\Laravel\Config\ConfigPublishers;
+use Docuccino\Laravel\Config\ConfiguredDocuments;
 use Docuccino\Laravel\Config\ConfiguredFlags;
 use Docuccino\Laravel\Config\DocumentConfigFactory;
 use Docuccino\Laravel\Config\LeakageOptions;
+use Docuccino\Laravel\Config\LintSwitches;
 use Docuccino\Laravel\Config\ViewerConfig;
 use Docuccino\Laravel\Engine\ConsoleBuild;
 use Docuccino\Laravel\Engine\ConsoleBuildWorkers;
@@ -94,6 +99,7 @@ use Docuccino\Laravel\Support\MiddlewareClasses;
 use Docuccino\Laravel\Support\RouteAuthentication;
 use Docuccino\Laravel\Versioning\Scaffold\ChangeStub;
 use Docuccino\Laravel\Versioning\VersionChangeCollector;
+use Docuccino\Laravel\Versioning\VersionChangeSource;
 use Docuccino\Laravel\Watch\ArtisanBuildRunner;
 use Docuccino\Laravel\Watch\BuildRunner;
 use Docuccino\Laravel\Watch\BuildToken;
@@ -161,6 +167,12 @@ final class DocuccinoServiceProvider extends PackageServiceProvider
             static fn (Application $app): BuildConfig => new BuildConfig(ConfigFile::read($app->basePath())),
         );
 
+        // Asked of the container on every read, never captured: the configuration may be rebound after a
+        // reader of the document set was built.
+        $this->app->bind(ConfiguredDocuments::class, static fn (): ConfiguredDocuments => new ConfiguredDocuments(
+            static fn (): array => app(BuildConfig::class)->documents(),
+        ));
+
         // The resolver reflects each route while filtering and stashes it here for the context builder
         // to read back O(1). Scoped, so both share one index per build and it resets between builds.
         $this->app->scoped(ResolvedRouteIndex::class);
@@ -225,6 +237,9 @@ final class DocuccinoServiceProvider extends PackageServiceProvider
             fn (Application $app): SourcePathResolver => new RootRelativeSourcePathResolver($app->basePath()),
         );
 
+        // What writes a declaration's type into the document asks for the reading, not for PHP's grammar.
+        $this->app->bind(DeclaredTypeParser::class, TypeStringParser::class);
+
         $this->app->when(DocumentConfigFactory::class)
             ->needs('$basePath')
             ->give(fn (): string => $this->app->basePath());
@@ -274,6 +289,9 @@ final class DocuccinoServiceProvider extends PackageServiceProvider
         $this->app->when(Assembler::class)
             ->needs('$generatorName')
             ->give('docuccino/laravel');
+        $this->app->when(Assembler::class)
+            ->needs(TaskRunner::class)
+            ->give(BuildWorkers::class);
 
         // The OperationFragment cache (design §10): filesystem, off by default. The store resolves the
         // directory once for both the cache that writes it and the command that clears it.
@@ -350,6 +368,7 @@ final class DocuccinoServiceProvider extends PackageServiceProvider
             ->needs('$basePath')
             ->give(fn (): string => $this->app->basePath());
 
+        $this->app->bind(VersionChangeSource::class, VersionChangeCollector::class);
         $this->app->when(VersionChangeCollector::class)
             ->needs('$basePath')
             ->give(fn (): string => $this->app->basePath());
@@ -639,10 +658,10 @@ final class DocuccinoServiceProvider extends PackageServiceProvider
 
     /**
      * One `lint.<key>` bag as rule options. The rule's own answer when the key is absent
-     * comes from {@see ConfiguredFlags::LINT_DEFAULTS}, so a config file predating the rule keeps
+     * comes from {@see LintSwitches::DEFAULTS}, so a config file predating the rule keeps
      * whatever shipped with it.
      *
-     * @param  key-of<ConfiguredFlags::LINT_DEFAULTS>  $key
+     * @param  key-of<LintSwitches::DEFAULTS>  $key
      */
     private static function lintRule(string $key): LintRuleOptions
     {
@@ -650,7 +669,7 @@ final class DocuccinoServiceProvider extends PackageServiceProvider
         $allow = is_array($rule['allow'] ?? null) ? array_values(array_filter($rule['allow'], 'is_string')) : [];
 
         return new LintRuleOptions(
-            enabled: ConfiguredFlags::lintEnabled($key, $rule),
+            enabled: LintSwitches::enabled($key, $rule),
             allow: $allow,
         );
     }

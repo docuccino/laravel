@@ -4,8 +4,7 @@ declare(strict_types=1);
 
 namespace Docuccino\Laravel\Integrations\Support;
 
-use Docuccino\Laravel\Integrations\ApiResources\CollectionKeys;
-use Docuccino\Laravel\Integrations\ApiResources\ToArrayObject;
+use Docuccino\Laravel\Support\EitherKeyed;
 
 /**
  * The `{data, links, meta}` envelopes Laravel serialises around a page of items, shared by every
@@ -34,7 +33,7 @@ final class PaginationEnvelope
     /**
      * The envelope for `$kind`. An unknown kind gets the length-aware shape — the paginator an
      * application reaches for unless it says otherwise. A page whose collection preserves its keys sends
-     * its data as the array or object they make ({@see CollectionKeys}).
+     * its data as the array or object they make ({@see EitherKeyed::sent()}).
      *
      * @param  array<array-key, mixed>  $items
      * @return array<string, mixed>
@@ -43,7 +42,7 @@ final class PaginationEnvelope
     {
         $built = self::builds($kind);
 
-        return self::wrap(CollectionKeys::sent($items, $preservedKeys), self::parts($built, $links), PageComponent::description($built));
+        return self::wrap(EitherKeyed::sent($items, $preservedKeys), self::parts($built, $links), PageComponent::description($built));
     }
 
     /**
@@ -248,7 +247,7 @@ final class PaginationEnvelope
                 ...SchemaShorthand::object(['first' => $url, 'prev' => $url, 'next' => $url]),
                 'required' => ['first'],
             ]),
-            'cursor' => PaginationParts::part('AvailableCursorPaginationLinks', 'URLs for the previous and next pages of this result set, where there is one; an empty list where there is neither.', ToArrayObject::orEmpty(SchemaShorthand::object(['prev' => $url, 'next' => $url]))),
+            'cursor' => PaginationParts::part('AvailableCursorPaginationLinks', 'URLs for the previous and next pages of this result set, where there is one; an empty list where there is neither.', EitherKeyed::orEmpty(SchemaShorthand::object(['prev' => $url, 'next' => $url]))),
             default => PaginationParts::part('AvailablePaginationLinks', 'URLs for the first and last pages of this result set, and for the previous and next pages where there is one.', [
                 ...SchemaShorthand::object(['first' => $url, 'last' => $url, 'prev' => $url, 'next' => $url]),
                 'required' => ['first', 'last'],

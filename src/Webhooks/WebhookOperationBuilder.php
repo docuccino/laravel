@@ -14,15 +14,12 @@ use Docuccino\Core\Draft\DeprecationNote;
 use Docuccino\Core\Draft\DescriptionAppender;
 use Docuccino\Core\Draft\OperationDraft;
 use Docuccino\Core\Extensions\Context\DocumentConfig;
-use Docuccino\Core\Extensions\Context\RouteDependencies;
-use Docuccino\Core\Extensions\Context\TagMapperKeying;
 use Docuccino\Core\Extensions\Contracts\TypeSchemaConverter;
 use Docuccino\Core\Inference\DType\UnknownT;
 use Docuccino\Core\Patch\Contribution;
 use Docuccino\Core\Provenance\Source;
 use Docuccino\Core\Support\ReasonPhrase;
-use Docuccino\Core\TypeGrammar\ImportContext;
-use Docuccino\Core\TypeGrammar\TypeStringParser;
+use Docuccino\Core\TypeGrammar\DeclaredTypeParser;
 
 /**
  * Turns one {@see WebhookDeclaration} into the operation published under `webhooks`: the delivered
@@ -40,19 +37,16 @@ final readonly class WebhookOperationBuilder
     private const ACK_STATUS = '200';
 
     public function __construct(
-        private TypeStringParser $types = new TypeStringParser,
+        private DeclaredTypeParser $types,
     ) {}
 
     /**
-     * @param  RouteDependencies  $dependencies  the fragment's manifest — a webhook is cached like a route,
-     *                                           so a tag mapper it read has to key it ({@see TagMapperKeying})
      * @param  list<Diagnostic>  $diagnostics
      */
     public function build(
         WebhookDeclaration $webhook,
         DocumentConfig $document,
         TypeSchemaConverter $converter,
-        RouteDependencies $dependencies,
         ?Source $source,
         array &$diagnostics,
     ): OperationDraft {
@@ -60,7 +54,7 @@ final readonly class WebhookOperationBuilder
         $attribute = Contribution::attribute($source);
         // Unqualified class names in a type string resolve against the webhook file's own imports, so
         // an author writes the name they already wrote in that file.
-        $imports = ImportContext::forFile($webhook->files[0] ?? null);
+        $types = $this->types->forFile($webhook->files[0] ?? null);
 
         // Both spellings of "deprecated" read here exactly as they do on a route operation: the flag from
         // either, the reason as a description paragraph, the attribute outranking the docblock.
@@ -79,10 +73,10 @@ final readonly class WebhookOperationBuilder
             $operation->setDeprecated(true, Contribution::docblock($source));
         }
 
-        $this->applyBody($operation, $webhook, $converter, $imports, $source, $diagnostics);
-        $this->applyResponses($operation, $webhook, $converter, $imports, $source);
+        $this->applyBody($operation, $webhook, $converter, $types, $source, $diagnostics);
+        $this->applyResponses($operation, $webhook, $converter, $types, $source);
 
-        $tags = $this->tags($webhook, $document, $dependencies);
+        $tags = $this->tags($webhook, $document);
         if ($tags !== []) {
             $operation->setTags($tags, $attribute);
         }
@@ -111,11 +105,11 @@ final readonly class WebhookOperationBuilder
         OperationDraft $operation,
         WebhookDeclaration $webhook,
         TypeSchemaConverter $converter,
-        ImportContext $imports,
+        DeclaredTypeParser $types,
         ?Source $source,
         array &$diagnostics,
     ): void {
-        $type = $this->types->parseDeclared($webhook->payload, $imports);
+        $type = $types->parseDeclared($webhook->payload);
 
         if ($type instanceof UnknownT) {
             $diagnostics[] = new Diagnostic(
@@ -146,7 +140,7 @@ final readonly class WebhookOperationBuilder
         OperationDraft $operation,
         WebhookDeclaration $webhook,
         TypeSchemaConverter $converter,
-        ImportContext $imports,
+        DeclaredTypeParser $types,
         ?Source $source,
     ): void {
         $operation->response(self::ACK_STATUS)->setDescription(
@@ -165,7 +159,7 @@ final readonly class WebhookOperationBuilder
                 continue;
             }
 
-            $schema = $converter->toSchema($this->types->parseDeclared($declared->type, $imports))->schema;
+            $schema = $converter->toSchema($types->parseDeclared($declared->type))->schema;
             $response->content($declared->mediaType ?? Response::DEFAULT_MEDIA_TYPE)->declareShape($schema, $attribute);
         }
     }
@@ -176,7 +170,7 @@ final readonly class WebhookOperationBuilder
      *
      * @return list<string>
      */
-    private function tags(WebhookDeclaration $webhook, DocumentConfig $document, RouteDependencies $dependencies): array
+    private function tags(WebhookDeclaration $webhook, DocumentConfig $document): array
     {
         $tags = [];
 
@@ -185,10 +179,6 @@ final readonly class WebhookOperationBuilder
             if (! in_array($mapped, $tags, true)) {
                 $tags[] = $mapped;
             }
-        }
-
-        if ($tags !== []) {
-            TagMapperKeying::record($dependencies, $document);
         }
 
         return $tags;

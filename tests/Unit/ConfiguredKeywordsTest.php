@@ -130,7 +130,7 @@ function keywordAlternation(string $comment): ?array
 
 it('reads the set the shipped configuration states for every keyword setting it catalogues', function (): void {
     $shipped = shippedKeywordSets();
-    $catalogue = ConfiguredKeywords::catalogue();
+    $catalogue = ConfiguredKeywords::catalogue(ViewerConfig::KEYWORDS);
 
     $wrong = [];
     foreach ($catalogue as $path => [$accepted, $default]) {
@@ -157,7 +157,7 @@ it('answers the default the shipped configuration shows beside every keyword set
     $framework = require dirname(__DIR__, 2).'/config/docuccino.php';
 
     $wrong = [];
-    foreach (ConfiguredKeywords::catalogue() as $path => [$accepted, $default]) {
+    foreach (ConfiguredKeywords::catalogue(ViewerConfig::KEYWORDS) as $path => [$accepted, $default]) {
         $written = shippedValueAt(str_starts_with($path, 'documents.*.viewer.') ? $framework : $tree, $path);
 
         if ($written !== $default) {
@@ -218,7 +218,7 @@ function keywordSettingsReportedElsewhere(): array
 
 it('catalogues every keyword setting the shipped configuration declares a set for', function (): void {
     $shipped = shippedKeywordSets();
-    $catalogue = ConfiguredKeywords::catalogue();
+    $catalogue = ConfiguredKeywords::catalogue(ViewerConfig::KEYWORDS);
     $excused = keywordSettingsReportedElsewhere();
 
     $uncovered = [];

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Docuccino\Laravel\Integrations\Validation;
 
+use Docuccino\Core\Extensions\Contracts\SchemaContext;
+use Docuccino\Core\Extensions\Validation\RecoveredRequest;
 use Docuccino\Core\Extensions\Validation\RuleSet;
 use Docuccino\Core\Extensions\Validation\TaggedVariants;
 use Docuccino\Core\Extensions\Validation\ValidationRule;
@@ -45,8 +47,11 @@ final class TaggedRules
     /**
      * The rule set with every proved object's partition recorded and its presence rules moved onto it, the
      * rules as written kept beside as its merged reading ({@see RuleSet}).
+     *
+     * This reads the rules in the order written, so it has to see them before {@see RuleSetNormalizer} rewrites
+     * them. Only a caller whose body can publish variants asks ({@see RecoveredRequest::publishesVariants()}).
      */
-    public static function split(RuleSet $rules): RuleSet
+    public static function split(RuleSet $rules, SchemaContext $context): RuleSet
     {
         if ($rules->variants !== []) {
             return $rules;
@@ -55,7 +60,7 @@ final class TaggedRules
         $fields = $rules->fields;
         $variants = [];
         foreach (self::candidates($fields) as $parent => $tag) {
-            $proved = self::prove($fields, $parent, $tag);
+            $proved = self::prove($fields, $parent, $tag, $context);
             if ($proved === null) {
                 continue;
             }
@@ -109,7 +114,7 @@ final class TaggedRules
      * @param  array<string, list<ValidationRule>>  $fields
      * @return array{array<string, list<ValidationRule>>, TaggedVariants}|null
      */
-    private static function prove(array $fields, string $parent, string $tag): ?array
+    private static function prove(array $fields, string $parent, string $tag, SchemaContext $context): ?array
     {
         $prefix = $parent === '' ? '' : $parent.'.';
         $tagKey = $prefix.$tag;
@@ -185,7 +190,7 @@ final class TaggedRules
             }
         }
 
-        $names = ChoiceRuleTransformer::names($values, $note);
+        $names = ChoiceRuleTransformer::names($values, $note, $context);
         $word = self::pathWord($parent);
 
         $branches = [];

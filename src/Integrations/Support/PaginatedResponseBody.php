@@ -11,8 +11,9 @@ use Docuccino\Core\Patch\Contribution;
 use Docuccino\Laravel\Integrations\ApiResources\CollectionKeys;
 use Docuccino\Laravel\Integrations\ApiResources\PaginatedResourceResponsesExtension;
 use Docuccino\Laravel\Integrations\ApiResources\ResourceReflector;
-use Docuccino\Laravel\Integrations\ApiResources\ToArrayObject;
 use Docuccino\Laravel\Integrations\ApiResources\WrappedResource;
+use Docuccino\Laravel\Integrations\TimacdonaldJsonApi\TimacdonaldResourceReflector;
+use Docuccino\Laravel\Support\EitherKeyed;
 use Docuccino\Laravel\Support\FrameworkClasses;
 use Docuccino\Laravel\Support\IgnoredResponses;
 
@@ -77,7 +78,7 @@ final class PaginatedResponseBody
             return;
         }
 
-        $links = PageLinks::of($collection);
+        $links = TimacdonaldResourceReflector::pageLinks($collection);
         $envelope = PaginationParts::hoist(
             $converter,
             PaginationEnvelope::of($kind, $items, $links, CollectionKeys::preserved($collection)),
@@ -231,7 +232,7 @@ final class PaginatedResponseBody
         $merged = ['type' => 'object', 'properties' => $properties, 'required' => $required];
 
         // A page part that may be `[]` stays so unless `with()` always adds a key to it.
-        return $required === [] ? ToArrayObject::orEmpty($merged) : $merged;
+        return $required === [] ? EitherKeyed::orEmpty($merged) : $merged;
     }
 
     /**

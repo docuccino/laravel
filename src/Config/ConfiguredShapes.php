@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace Docuccino\Laravel\Config;
 
+use Docuccino\Core\Config\ConfigFile;
 use Docuccino\Core\Config\ConfigValues;
-use Docuccino\Core\Pipeline\WorkerCount;
 use Docuccino\Laravel\Registry\ConfigDiagnostics;
 
 /**
@@ -51,14 +51,13 @@ final class ConfiguredShapes
     ];
 
     /**
-     * What a refused whole number is read as, where that is not the built-in default — named in the refusal,
-     * so the line an author is sent to agrees with what the build did. A worker count that cannot be read
-     * builds in one process rather than working a count out ({@see WorkerCount::UNUSABLE}).
+     * What a refused whole number is read as, where that is not the built-in default, so the refusal names what
+     * the build did. A worker count that cannot be read builds in one process rather than working a count out.
      *
      * @var array<string, int>
      */
     public const array REFUSED_NUMBERS = [
-        'engine.workers' => WorkerCount::UNUSABLE,
+        'engine.workers' => 1,
     ];
 
     /**
@@ -83,12 +82,12 @@ final class ConfiguredShapes
     ];
 
     /**
-     * Ask about every key the file writes, recording a refusal on `$build`'s reader for each one whose
+     * Ask about every key the file writes, recording a refusal on `$file`'s reader for each one whose
      * shape is not the one the shipped file declares.
      */
-    public static function read(BuildConfig $build): void
+    public static function read(ConfigFile $file): void
     {
-        self::walk($build->values(), $build->all(), []);
+        self::walk($file->values(), $file->values, []);
     }
 
     /**

@@ -8,7 +8,7 @@ use Docuccino\Core\Diagnostics\Diagnostic;
 use Docuccino\Core\Diagnostics\Severity;
 use Docuccino\Core\Draft\OperationDraft;
 use Docuccino\Core\Draft\SchemaDraft;
-use Docuccino\Core\Extensions\Context\RouteContext;
+use Docuccino\Core\Extensions\Context\OperationContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
 use Docuccino\Core\Extensions\Ordering\ExtensionOrder;
@@ -33,7 +33,7 @@ final class QueryBuilderUntypedFilterExtension implements OperationExtension
         return OperationPhase::Finalize;
     }
 
-    public function handle(OperationDraft $operation, RouteContext $context): void
+    public function handle(OperationDraft $operation, OperationContext $context): void
     {
         foreach (UntypedFilters::recorded($context) as $parameter => $filters) {
             foreach ($filters as $filter) {
@@ -43,11 +43,11 @@ final class QueryBuilderUntypedFilterExtension implements OperationExtension
                     continue;
                 }
 
-                $context->components->addDiagnostic(new Diagnostic(
+                $context->components()->addDiagnostic(new Diagnostic(
                     severity: Severity::Info,
                     code: 'query-builder.untyped-filter',
                     message: sprintf('Filter "%s" is handled by your own code and nothing types its value, so it is documented with no type at all.', $filter),
-                    routeSignature: $context->route->signature(),
+                    routeSignature: $context->route()->signature(),
                     help: sprintf(
                         'Add #[QueryParameter(name: \'%s\', type: \'string\')] to the action to give "%s" a documented type — or, for a custom filter class, #[QueryParameter(type: \'string\')] on the class, which types it on every route that registers it.',
                         $this->declarationName($context, $parameter, $filter),
@@ -63,7 +63,7 @@ final class QueryBuilderUntypedFilterExtension implements OperationExtension
      * or under deepObject the bracketed member the route-level attribute layer patches — the same
      * address {@see publishedSchema()} reads, so the declaration the help spells lands where it looked.
      */
-    private function declarationName(RouteContext $context, string $parameter, string $filter): string
+    private function declarationName(OperationContext $context, string $parameter, string $filter): string
     {
         return $context->representation()->filtersDeepObject() ? sprintf('%s[%s]', $parameter, $filter) : $parameter;
     }
@@ -73,7 +73,7 @@ final class QueryBuilderUntypedFilterExtension implements OperationExtension
      * parameter, and within it the property a deepObject representation nests it under
      * ({@see QueryBuilderParameters::filterParameter()}).
      */
-    private function publishedSchema(OperationDraft $operation, RouteContext $context, string $parameter, string $filter): ?SchemaDraft
+    private function publishedSchema(OperationDraft $operation, OperationContext $context, string $parameter, string $filter): ?SchemaDraft
     {
         if (! $operation->hasParameter('query', $parameter)) {
             return null;

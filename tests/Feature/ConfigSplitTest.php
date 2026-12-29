@@ -160,6 +160,32 @@ it('names every build setting a populated framework config holds, and none the f
         ->and(count($expected))->toBeGreaterThan(10);
 });
 
+it('reports the file, then its unknown keys, then its refused types, then the split', function (): void {
+    // A reader fixes these top down, so what explains the rest comes first: a value the file could not carry,
+    // a key nothing reads and so has no type to refuse, a key read and refused, and only then the other file.
+    // Written in the file in the opposite order, so the report is not merely repeating it.
+    BuildSettings::yaml(<<<'YAML'
+        engine:
+          workers: many
+        documnts: {}
+        documents:
+          default:
+            representation:
+              examples:
+                formats: { ratio: .nan }
+        YAML);
+    config()->set('docuccino.lint.descriptions.enabled', true);
+    config()->set('docuccino.documents.ghost.viewer.route', '/docs/ghost');
+
+    expect(array_column(app(BuildConfig::class)->diagnostics(), 'code'))->toBe([
+        'config.value-not-finite',
+        'config.unknown-setting',
+        'config.value-type',
+        'config.stale-php-keys',
+        'config.viewer-orphan',
+    ]);
+});
+
 it('publishes the four codes this file names, under those names', function (): void {
     // The codes are written out as literals above, because a diagnostic code is a published contract:
     // an application accepts one by name in `diagnostics.accept`, and the reference page has a row per

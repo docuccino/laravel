@@ -24,6 +24,7 @@ use Docuccino\Core\Inference\SourceLocation;
 use Docuccino\Core\Inference\TypeEngine;
 use Docuccino\Core\Pipeline\GenerationResult;
 use Docuccino\Core\Tests\Support\StubTypeEngine;
+use Docuccino\Core\TypeGrammar\TypeStringParser;
 use Docuccino\Laravel\Extensions\AttributeParametersExtension;
 use Docuccino\Laravel\Extensions\IgnoredParametersExtension;
 use Docuccino\Laravel\Integrations\QueryBuilder\QueryBuilderParametersExtension;
@@ -69,7 +70,7 @@ function runUntypedFilterPasses(array $attributes = [], array $representation = 
 
     $operation = new OperationDraft;
     (new QueryBuilderParametersExtension)->handle($operation, $context);
-    (new AttributeParametersExtension)->handle($operation, $context);
+    (new AttributeParametersExtension(new TypeStringParser))->handle($operation, $context);
     (new IgnoredParametersExtension)->handle($operation, $context);
     (new QueryBuilderUntypedFilterExtension)->handle($operation, $context);
 

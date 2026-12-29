@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace Docuccino\Laravel\Workflows;
 
-use Docuccino\Core\Extensions\Context\RouteContext;
+use Docuccino\Core\Extensions\Context\OperationContext;
 use Docuccino\Core\Support\Json;
 use Throwable;
 
 /**
- * The workflow steps one route declared, on the {@see RouteContext::notes()} channel the assembly
+ * The workflow steps one route declared, on the {@see OperationContext::notes()} channel the assembly
  * drains.
  *
  * A notes channel because the two halves are separate passes, and — the load-bearing half — because a
@@ -33,7 +33,7 @@ final class DeclaredSteps
     /**
      * @param  array<string, mixed>  $step
      */
-    public static function record(RouteContext $context, string $workflow, array $step): void
+    public static function record(OperationContext $context, string $workflow, array $step): void
     {
         $context->notes()->record(self::CHANNEL, $workflow, self::encode($step));
     }

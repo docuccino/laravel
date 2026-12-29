@@ -6,6 +6,7 @@ use Docuccino\Core\Inference\DType\ClassT;
 use Docuccino\Laravel\Integrations\ApiResources\CollectionKeys;
 use Docuccino\Laravel\Integrations\ApiResources\ResourceReflector;
 use Docuccino\Laravel\Integrations\Support\ResourceWrapping;
+use Docuccino\Laravel\Support\EitherKeyed;
 use Docuccino\Laravel\Tests\Fixtures\ApiResources\ChannelResource;
 use Docuccino\Laravel\Tests\Fixtures\ApiResources\ChannelShelfCollection;
 use Docuccino\Laravel\Tests\Fixtures\ApiResources\ForceWrappedResource;
@@ -90,8 +91,15 @@ it('knows which collections keep the keys of what they hold', function (ClassT $
 it('publishes kept keys as the array or object they make, and renumbered ones as the list', function (): void {
     $item = ['$ref' => '#/components/schemas/ReleaseResource'];
 
-    expect(CollectionKeys::sent($item, true))->toBe(['type' => ['array', 'object'], 'items' => $item, 'additionalProperties' => $item])
-        ->and(CollectionKeys::sent($item, false))->toBe(['type' => 'array', 'items' => $item]);
+    expect(EitherKeyed::sent($item, true))->toBe(['type' => ['array', 'object'], 'items' => $item, 'additionalProperties' => $item])
+        ->and(EitherKeyed::sent($item, false))->toBe(['type' => 'array', 'items' => $item]);
+});
+
+it('publishes an object that can lose every key as also the empty array PHP then sends', function (): void {
+    $object = ['type' => 'object', 'properties' => ['name' => ['type' => 'string']]];
+
+    // json_encode([]) is `[]`, which no object schema admits.
+    expect(EitherKeyed::orEmpty($object))->toBe(['anyOf' => [$object, ['type' => 'array', 'maxItems' => 0]]]);
 });
 
 it('knows which resources force their wrap', function (?string $fqcn, bool $forced): void {

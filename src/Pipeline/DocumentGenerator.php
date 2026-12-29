@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Docuccino\Laravel\Pipeline;
 
 use Closure;
+use Docuccino\Attributes\Group;
 use Docuccino\Core\Content\ContentCompiler;
 use Docuccino\Core\Diagnostics\Diagnostic;
 use Docuccino\Core\Diagnostics\DiagnosticCollector;
@@ -753,7 +754,11 @@ final class DocumentGenerator
             );
 
             $diagnostics = [];
-            $operation = $this->webhookBuilder->build($webhook, $document, $converter, $dependencies, $webhook->source, $diagnostics);
+            $operation = $this->webhookBuilder->build($webhook, $document, $converter, $webhook->source, $diagnostics);
+            // Only a `#[Group]` puts a tag on a webhook, and so only one sends a tag through the mapper.
+            if ($webhook->attributes->has(Group::class)) {
+                TagMapperKeying::record($dependencies, $document);
+            }
 
             $frozen = $operation->freeze();
             [$referencedSchemas, $referencedSchemaIds, $referencedResponses, $referencedSchemaBases, $referencedSecuritySchemes, $referencedResponseBases, $referencedSchemeBases] = $this->componentClosure($frozen->toArray(), $components);

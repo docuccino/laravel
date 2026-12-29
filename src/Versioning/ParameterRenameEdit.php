@@ -124,7 +124,7 @@ final readonly class ParameterRenameEdit implements OperationVerb
 
     public function refused(string $operation, VersionChange $change): Diagnostic
     {
-        return VersionChangeCollector::unapplicable($change->class, sprintf(
+        return VerbDiagnostics::unapplicable($change->class, sprintf(
             'the operation "%s" already declares a %s parameter called "%s", so renaming "%s" onto it would collapse two parameters into one',
             $operation,
             $this->in,

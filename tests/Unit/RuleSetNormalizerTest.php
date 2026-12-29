@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use Docuccino\Attributes\BodyParameter;
 use Docuccino\Attributes\QueryParameter;
+use Docuccino\Core\Extensions\Validation\DeclaredFields;
+use Docuccino\Core\Extensions\Validation\RecoveredRequest;
 use Docuccino\Core\Extensions\Validation\RuleSet;
 use Docuccino\Core\Extensions\Validation\ValidationRule;
 use Docuccino\Laravel\Integrations\Support\RuleParsing;
@@ -31,7 +33,7 @@ function normalizedNames(array $fields): array
 
     return array_map(
         static fn (array $rules): array => array_map(static fn (ValidationRule $rule): string => $rule->name, $rules),
-        (new RuleSetNormalizer)->normalize($set)->fields,
+        ruleSetNormalizer()->normalize($set)->fields,
     );
 }
 
@@ -260,7 +262,7 @@ it('publishes both containers, and bounds both, for a field the rules leave open
  */
 function undecidedMessages(array $fields, array $declarations = [], string $verb = 'POST'): array
 {
-    $set = (new RuleSetNormalizer)->normalize(new RuleSet(array_map(
+    $set = ruleSetNormalizer()->normalize(new RuleSet(array_map(
         static fn (array $names): array => array_map(static fn (string $name): ValidationRule => ValidationRule::of($name), $names),
         $fields,
     )));
@@ -268,7 +270,7 @@ function undecidedMessages(array $fields, array $declarations = [], string $verb
     // No source class: these rules are an inline `validate()` call's, so the action bag is every
     // declaration site there is.
     $context = validationRulesContext(declarations: $declarations, verb: $verb);
-    RuleSetNormalizer::report($set, $context, null);
+    RuleSetNormalizer::report($set, $context, static fn (): DeclaredFields => RecoveredRequest::declaredFields($context, null), RecoveredRequest::documentsBody($context));
 
     return array_values(array_map(
         static fn ($d): string => $d->code.': '.$d->message,
@@ -316,11 +318,49 @@ it('reports the field whose container it could not decide, and only that field',
  * argument is required rather than defaulted — and this is the call that proves PHP refuses it.
  */
 it('refuses a caller that says nothing about a source class', function (): void {
-    $context = validationRulesContext();
-
     /* @phpstan-ignore arguments.count (the missing argument IS the test) */
-    expect(static fn () => RuleSetNormalizer::report(new RuleSet(['meta' => [ValidationRule::of('array')]]), $context))
+    expect(static fn () => RecoveredRequest::declaredFields(validationRulesContext()))
         ->toThrow(ArgumentCountError::class);
+});
+
+it('reads the declarations only where a container is undecided', function (): void {
+    $report = static fn (array $rules) => RuleSetNormalizer::report(
+        new RuleSet(['meta' => $rules]),
+        validationRulesContext(),
+        static fn (): DeclaredFields => throw new LogicException('asked'),
+        true,
+    );
+
+    $report([ValidationRule::of('object')]);
+    expect(static fn () => $report([ValidationRule::of(RuleSetNormalizer::UNDECIDED_RULE)]))->toThrow(LogicException::class, 'asked');
+});
+
+/**
+ * Both answers a Laravel gives about `not_in` beside `array`, whichever one is installed: a refusal of any
+ * listed element is a rule about each element, and a refusal of only a wholly listed array is one about the
+ * array. `list` is no array rule, so there the second reads the value and the rule stands.
+ */
+it('reads `not_in` on an array as the answer it is given says', function (bool $refusesAny, array $expected): void {
+    $normalized = (new RuleSetNormalizer(static fn (): bool => $refusesAny))->normalize(new RuleSet([
+        'tags' => [ValidationRule::of('array'), ValidationRule::of('not_in', ['a'])],
+        'ids' => [ValidationRule::of('list'), ValidationRule::of('not_in', ['a'])],
+    ]));
+
+    expect(array_map(static fn (array $rules): array => array_map(static fn (ValidationRule $rule): string => $rule->name, $rules), $normalized->fields))->toBe($expected);
+})->with([
+    'any listed element' => [true, ['tags' => ['array_or_object'], 'tags.*' => ['not_in'], 'ids' => ['list'], 'ids.*' => ['not_in']]],
+    'only listed elements' => [false, ['tags' => ['array_or_object', 'array_not_in'], 'ids' => ['list', 'not_in']]],
+]);
+
+it('asks what `not_in` refuses only for a field that states it on an array', function (): void {
+    $normalizer = new RuleSetNormalizer(static fn (): bool => throw new LogicException('asked'));
+
+    $normalizer->normalize(new RuleSet([
+        'state' => [ValidationRule::of('string'), ValidationRule::of('not_in', ['a'])],
+        'tags' => [ValidationRule::of('array'), ValidationRule::of('in', ['a'])],
+    ]));
+    expect(static fn () => $normalizer->normalize(new RuleSet(['tags' => [ValidationRule::of('array'), ValidationRule::of('not_in', ['a'])]])))
+        ->toThrow(LogicException::class, 'asked');
 });
 
 /**
@@ -413,7 +453,7 @@ it('still asks about a field under a declaration that states no shape, which rep
  * chain sees each field's rules sorted by effect.
  */
 $gatedRules = static function (string $pipe): string {
-    $normalized = (new RuleSetNormalizer)->normalize(new RuleSet(['f' => RuleParsing::tokens($pipe)]))->fields;
+    $normalized = ruleSetNormalizer()->normalize(new RuleSet(['f' => RuleParsing::tokens($pipe)]))->fields;
 
     return implode('|', array_map(
         static fn (ValidationRule $rule): string => $rule->parameters === [] ? $rule->name : $rule->name.':'.implode(',', $rule->parameters),

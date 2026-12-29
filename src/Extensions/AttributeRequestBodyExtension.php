@@ -6,7 +6,7 @@ namespace Docuccino\Laravel\Extensions;
 
 use Docuccino\Attributes\BodyParameter;
 use Docuccino\Core\Draft\OperationDraft;
-use Docuccino\Core\Extensions\Context\RouteContext;
+use Docuccino\Core\Extensions\Context\OperationContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
 use Docuccino\Core\Extensions\Ordering\ExtensionOrder;
@@ -43,7 +43,7 @@ use Docuccino\Core\Patch\Contribution;
 final class AttributeRequestBodyExtension implements OperationExtension
 {
     public function __construct(
-        private readonly DeclaredBodyFields $fields = new DeclaredBodyFields,
+        private readonly DeclaredBodyFields $fields,
     ) {}
 
     public function phase(): OperationPhase
@@ -51,9 +51,9 @@ final class AttributeRequestBodyExtension implements OperationExtension
         return OperationPhase::Request;
     }
 
-    public function handle(OperationDraft $operation, RouteContext $context): void
+    public function handle(OperationDraft $operation, OperationContext $context): void
     {
-        $bodyParameters = $context->attributes->all(BodyParameter::class);
+        $bodyParameters = $context->attributes()->all(BodyParameter::class);
         if ($bodyParameters === []) {
             return;
         }
@@ -66,12 +66,12 @@ final class AttributeRequestBodyExtension implements OperationExtension
             $context->requestConverter(),
             null,
             $context->actionSource(),
-            $context->route->signature(),
-            $context->components,
+            $context->route()->signature(),
+            $context->components(),
         );
 
         foreach ($diagnostics as $diagnostic) {
-            $context->components->addDiagnostic($diagnostic);
+            $context->components()->addDiagnostic($diagnostic);
         }
 
         $operation->set(

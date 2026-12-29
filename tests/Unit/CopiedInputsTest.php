@@ -13,9 +13,10 @@ use Docuccino\Core\Inference\ActionRef;
 use Docuccino\Core\Tests\Support\StubTypeEngine;
 use Docuccino\Laravel\Integrations\FormRequest\CopiedInputParameters;
 use Docuccino\Laravel\Integrations\FormRequest\CopiedInputs;
+use Docuccino\Laravel\Integrations\FormRequest\MovedInputs;
 use Docuccino\Laravel\Integrations\FormRequest\NullRejection;
 use Docuccino\Laravel\Integrations\Support\RuleParsing;
-use Docuccino\Laravel\Integrations\Validation\RuleSetNormalizer;
+use Docuccino\Laravel\Integrations\Validation\TaggedRules;
 use Docuccino\Laravel\Tests\Fixtures\CopiedInputs\AfterHooksAction;
 use Docuccino\Laravel\Tests\Fixtures\CopiedInputs\AfterHooksRequest;
 use Docuccino\Laravel\Tests\Fixtures\CopiedInputs\AliasedRequest;
@@ -548,11 +549,32 @@ it('publishes on a parameter exactly the rules the body gave up, and nothing it 
     // The body keeps what the client sends; the header, found under the case the read published it by,
     // and the query value carry the rules that left it (their schemas are the feature test's to pin).
     expect(array_keys($kept->fields))->toBe(['title'])
-        ->and(array_keys(CopiedInputs::movedFrom($operation)))->toBe(['key', 'page'])
+        ->and(array_keys(MovedInputs::of($operation)))->toBe(['key', 'page'])
         ->and($operation->parameterKeys())->toBe(['header:idempotency-key', 'query:page'])
         ->and($operation->parameter('header', 'idempotency-key')->resolvedField('required'))->toBeTrue()
         ->and($operation->parameter('header', 'idempotency-key')->schema()->resolvedField('type'))->toBe('string')
         ->and($operation->parameter('query', 'page')->resolvedField('required'))->toBeFalse();
+});
+
+it('keeps the first rule set\'s moves when a second one is published on the operation', function (): void {
+    $operation = new OperationDraft;
+    $operation->parameter('header', 'X-First');
+    $operation->parameter('header', 'X-Second');
+
+    $move = static fn (string $key, string $header, string $rule): RuleSet => (new CopiedInputs)->move(
+        $operation,
+        [$key => ['in' => 'header', 'name' => $header]],
+        new RuleSet([$key => [ValidationRule::of($rule), ValidationRule::of('uuid')]]),
+    );
+    $move('first', 'X-First', 'required');
+    $move('second', 'X-Second', 'nullable');
+    (new CopiedInputParameters)->handle($operation, validationRulesContext());
+
+    // Each is required by its own rules, not by the last set's.
+    expect($operation->parameter('header', 'X-First')->resolvedField('required'))->toBeTrue()
+        ->and($operation->parameter('header', 'X-First')->schema()->resolvedField('format'))->toBe('uuid')
+        ->and($operation->parameter('header', 'X-Second')->resolvedField('required'))->toBeFalse()
+        ->and($operation->parameter('header', 'X-Second')->schema()->resolvedField('format'))->toBe('uuid');
 });
 
 it('moves a key a partition is read off with the rules it has where no partition is proved', function (string $class, string $key): void {
@@ -562,15 +584,15 @@ it('moves a key a partition is read off with the rules it has where no partition
         'phone' => 'exclude_unless:channel,sms|required|string|max:20',
         'body' => 'required|string|max:500',
     ]));
-    $normalizer = new RuleSetNormalizer;
+    $normalizer = ruleSetNormalizer();
     $plain = $normalizer->normalize($rules);
     $operation = new OperationDraft;
 
-    $kept = (new CopiedInputs)->move($operation, (new CopiedInputs)->of(copiedInputContext(), $class), $normalizer->normalize($rules, true));
+    $kept = (new CopiedInputs)->move($operation, (new CopiedInputs)->of(copiedInputContext(), $class), $normalizer->normalize(TaggedRules::split($rules, schemaConverter())));
 
     // The split had moved the tag's `required` and the member's gated `required` onto the partition; the
     // parameter publishes what the server validates the copied value by, and the body is given up whole.
-    expect(CopiedInputs::movedFrom($operation)[$key]['rules'])->toEqual($plain->fields[$key])
+    expect(MovedInputs::of($operation)[$key]['rules'])->toEqual($plain->fields[$key])
         ->and($kept->variants)->toBe([])
         ->and($kept->fields)->toEqual(array_diff_key($plain->fields, [$key => true]));
 })->with([

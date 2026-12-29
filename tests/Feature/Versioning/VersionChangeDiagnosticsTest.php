@@ -159,3 +159,40 @@ it('reports the throwable an attribute argument raised while it was being constr
         ->and($diagnostics[0]->help)->toContain('LogicException')
         ->and($diagnostics[0]->help)->not->toContain('TypeError');
 });
+
+/*
+ * One thing wrong at each stage of reading a change list: finding the directory, reading a declaration, placing it, and
+ * applying it. A failure at one stage must not swallow another's, and each names its class and its own remedy.
+ */
+it('reports what goes wrong at every stage of reading a change list', function (): void {
+    $fixtures = 'tests/Fixtures/Versioning/';
+    setDocuments(['v' => [
+        'info' => ['title' => 'Forms API', 'version' => '2026-06-01'],
+        'versioning' => 'date',
+        'routes' => ['include' => ['api/versioned-forms']],
+        'error_responses' => 'none',
+        'api_version' => ['changes' => [$fixtures.'Missing', $fixtures.'Semver', $fixtures.'Invalid', $fixtures.'NotThere']],
+    ]]);
+
+    $versioning = array_values(array_filter(
+        generateDocument(key: 'v')->diagnostics,
+        static fn (Diagnostic $diagnostic): bool => str_starts_with($diagnostic->code, 'versioning.'),
+    ));
+
+    $named = static fn (string $class): string => 'Docuccino\\Laravel\\Tests\\Fixtures\\Versioning\\'.$class;
+    $reversed = 'A change declares what the API did BEFORE its version: `to:` is the field name in the code today, `from:` the one older versions publish.';
+    $spelling = 'Write the version the way this document writes its own — `2026-09-01` for a date order, `1.2.0` for semver.';
+
+    expect(array_map(static fn (Diagnostic $diagnostic): string => $diagnostic->code, $versioning))->toBe([
+        ...array_fill(0, 5, 'versioning.change-invalid'),
+        'versioning.change-target-missing',
+        'versioning.dir-missing',
+    ])
+        ->and(array_map(static fn (Diagnostic $diagnostic): array => [$diagnostic->message, $diagnostic->help], array_slice($versioning, 0, 5)))->toBe([
+            [$named('Invalid\\EmptyRename').' was skipped: one of its #[RenamedResponseField] declarations leaves `from:` or `to:` empty.', $reversed],
+            [$named('Invalid\\EmptyRename').' was skipped: one of its #[RenamedResponseField] declarations renames "title" to itself.', $reversed],
+            [$named('Invalid\\NoVersion').' was skipped: its #[ApiVersionChange] names no version, so nothing can tell which versions it applies to.', $reversed],
+            [$named('Semver\\AaNameBecameLabel').' was skipped: its version "1.9.0" is not a date version, so nothing can tell whether it shipped before or after this document\'s.', $spelling],
+            [$named('Semver\\ZzLabelBecameTitle').' was skipped: its version "1.10.0" is not a date version, so nothing can tell whether it shipped before or after this document\'s.', $spelling],
+        ]);
+});

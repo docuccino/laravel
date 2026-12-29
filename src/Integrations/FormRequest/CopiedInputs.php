@@ -24,7 +24,6 @@ use ReflectionMethod;
 use ReflectionNamedType;
 use ReflectionType;
 use ReflectionUnionType;
-use WeakMap;
 
 /**
  * The input keys code run before validation overwrites with a value read from another part of the request
@@ -40,19 +39,12 @@ use WeakMap;
  * methods, a `replace()`, an early return, the request handed to other code) leaves them all.
  *
  * Which keys moved is computed ONCE per operation, by the body side ({@see move()}), and the parameter side
- * reads that record ({@see movedFrom()}), so a rule can only reach a parameter by leaving the body.
+ * reads that record ({@see MovedInputs}), so a rule can only reach a parameter by leaving the body.
  *
  * @phpstan-type CopySource array{in: string, name: string}
- * @phpstan-type MovedInput array{in: string, name: string, rules: list<ValidationRule>}
  */
 final class CopiedInputs
 {
-    public const HEADER = 'header';
-
-    public const QUERY = 'query';
-
-    public const PATH = 'path';
-
     private const FORM_REQUEST = 'Illuminate\\Foundation\\Http\\FormRequest';
 
     private const HTTP_REQUEST = 'Illuminate\\Http\\Request';
@@ -74,13 +66,6 @@ final class CopiedInputs
 
     /** Rules no header, query value or route parameter can satisfy as a whole: containers and uploads. */
     private const CONTAINER_RULES = ['array', 'list', 'file', 'image', 'mimes', 'mimetypes', 'extensions', 'dimensions'];
-
-    /**
-     * Operation → the copied keys its body gave up, as {@see move()} recorded them.
-     *
-     * @var WeakMap<OperationDraft, array<string, MovedInput>>|null
-     */
-    private static ?WeakMap $moved = null;
 
     /**
      * Input key → where its value is copied from, for every key the hook certainly overwrites.
@@ -194,7 +179,7 @@ final class CopiedInputs
 
     /**
      * Moves the `$copied` keys off `$rules` — the rule set the body is about to publish — and records what
-     * moved against the operation for {@see movedFrom()}. Answers the rules the body keeps.
+     * moved against the operation in {@see MovedInputs}. Answers the rules the body keeps.
      *
      * @param  array<string, CopySource>  $copied
      */
@@ -208,9 +193,10 @@ final class CopiedInputs
             return $rules;
         }
 
-        // Added to, never replaced: a second rule set published on the operation keeps the first one's moves.
-        self::$moved ??= new WeakMap;
-        self::$moved[$operation] = [...self::$moved[$operation] ?? [], ...$moved];
+        MovedInputs::add($operation, array_map(
+            static fn (array $input): array => [...$input, 'rejectsNull' => NullRejection::rejects($input['rules'])],
+            $moved,
+        ));
 
         // The body may be left with nothing, and the request still validates what moved.
         $operation->declareValidatesInput();
@@ -219,21 +205,11 @@ final class CopiedInputs
     }
 
     /**
-     * The keys {@see move()} took off this operation's body, each with the rules it took along.
-     *
-     * @return array<string, MovedInput>
-     */
-    public static function movedFrom(OperationDraft $operation): array
-    {
-        return self::$moved[$operation] ?? [];
-    }
-
-    /**
      * The copied keys a rule set can move off the request body: a plain top-level key the rules name,
      * with no nested field beneath it and no rule only a container or an upload satisfies.
      *
      * @param  array<string, CopySource>  $copied
-     * @return array<string, MovedInput>
+     * @return array<string, array{in: string, name: string, rules: non-empty-list<ValidationRule>}>
      */
     public static function movable(RuleSet $rules, array $copied): array
     {
@@ -500,7 +476,7 @@ final class CopiedInputs
             && $value->var->name instanceof Node\Identifier
             && $value->var->name->toString() === 'headers'
         ) {
-            return HeaderNames::isToken($name) ? ['in' => self::HEADER, 'name' => $name] : null;
+            return HeaderNames::isToken($name) ? ['in' => MovedInputs::HEADER, 'name' => $name] : null;
         }
 
         if (! $handle->is($value->var)) {
@@ -508,10 +484,10 @@ final class CopiedInputs
         }
 
         return match ($method) {
-            'header' => HeaderNames::isToken($name) ? ['in' => self::HEADER, 'name' => $name] : null,
+            'header' => HeaderNames::isToken($name) ? ['in' => MovedInputs::HEADER, 'name' => $name] : null,
             // A dotted name reads a nested value, which is no one parameter.
-            'query' => str_contains($name, '.') ? null : ['in' => self::QUERY, 'name' => $name],
-            'route' => ['in' => self::PATH, 'name' => $name],
+            'query' => str_contains($name, '.') ? null : ['in' => MovedInputs::QUERY, 'name' => $name],
+            'route' => ['in' => MovedInputs::PATH, 'name' => $name],
             default => null,
         };
     }

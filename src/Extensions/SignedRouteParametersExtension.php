@@ -8,6 +8,8 @@ use Docuccino\Core\Draft\OperationDraft;
 use Docuccino\Core\Extensions\Context\RouteContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
+use Docuccino\Core\Facts\ParameterFact;
+use Docuccino\Core\Facts\ParameterFactApplier;
 use Docuccino\Core\Patch\Contribution;
 use Docuccino\Laravel\Support\MiddlewareClasses;
 use Illuminate\Routing\Middleware\ValidateSignature;
@@ -36,22 +38,28 @@ final class SignedRouteParametersExtension implements OperationExtension
 
     public function handle(OperationDraft $operation, RouteContext $context): void
     {
+        foreach ($this->facts($context) as $fact) {
+            ParameterFactApplier::apply($fact, $operation);
+        }
+    }
+
+    /**
+     * @internal
+     *
+     * @return list<ParameterFact>
+     */
+    public function facts(RouteContext $context): array
+    {
         if (! $this->isSigned($context)) {
-            return;
+            return [];
         }
 
-        $contribution = Contribution::integration('signed-url', $context->actionSource());
+        $by = Contribution::integration('signed-url', $context->actionSource());
 
-        $signature = $operation->parameter('query', 'signature');
-        $signature->setRequired(true, $contribution);
-        $signature->setDescription(self::SIGNATURE, $contribution);
-        $signature->declareDescriptionNote(self::SIGNATURE_NOTE, $contribution, inOwnDescription: true);
-        $signature->schema()->set('type', 'string', $contribution);
-
-        $expires = $operation->parameter('query', 'expires');
-        $expires->setRequired(false, $contribution);
-        $expires->setDescription(self::EXPIRES, $contribution);
-        $expires->schema()->set('type', 'integer', $contribution);
+        return [
+            new ParameterFact('query', 'signature', 'string', required: true, by: $by, description: self::SIGNATURE, notes: [self::SIGNATURE_NOTE]),
+            new ParameterFact('query', 'expires', 'int', required: false, by: $by, description: self::EXPIRES),
+        ];
     }
 
     private function isSigned(RouteContext $context): bool

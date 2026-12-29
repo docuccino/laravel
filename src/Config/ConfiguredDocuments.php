@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Docuccino\Laravel\Config;
 
+use Closure;
 use Docuccino\Core\Config\ConfigFile;
 use Docuccino\Core\Extensions\Context\DocumentConfig;
 use Docuccino\Core\Support\Hydrate;
@@ -19,9 +20,8 @@ use Docuccino\Core\Versioning\VersionOrder;
  * the document is built from defaults alone. With no document there would BE no document: the build
  * loop would run zero times, so nothing would be written and none of those sentences would be said.
  *
- * Asked of {@see BuildConfig} rather than memoised here. That reader holds ONE parse per build for
- * its own reasons, and a second cache in front of it would answer a build with the configuration of
- * the build before it.
+ * The bag is asked for each time rather than memoised here: whoever supplies it holds ONE parse per build,
+ * and a second cache in front of that would answer a build with the configuration of the build before it.
  *
  * @internal
  */
@@ -38,6 +38,9 @@ final class ConfiguredDocuments
      */
     private static ?array $shipped = null;
 
+    /** @param  Closure(): array<string, mixed>  $configured  the `documents` bag as the file holds it now */
+    public function __construct(private readonly Closure $configured) {}
+
     /**
      * The bag as configured, keyed by document key, with the fallback applied.
      *
@@ -45,14 +48,14 @@ final class ConfiguredDocuments
      */
     public function all(): array
     {
-        return self::of(app(BuildConfig::class));
+        return self::of(($this->configured)());
     }
 
     /**
-     * `$build`'s documents, falling back to the one `default` document the shipped `docuccino.yaml`
+     * The configured documents, falling back to the one `default` document the shipped `docuccino.yaml`
      * describes when it names none.
      *
-     * Stated here once and asked for by the readers that hold a {@see BuildConfig} already, because a
+     * Stated here once and asked for by the readers that hold the raw bag already, because a
      * reader working off the raw bag would judge viewers, `#[InDocs]` keys and route filters against a
      * document set the build does not have.
      *
@@ -71,12 +74,11 @@ final class ConfiguredDocuments
      * partial file would put ~130 keys they never wrote into the bag `document.configHash` is taken
      * over, and would add a `default` document beside the ones a multi-document app declared.
      *
+     * @param  array<string, mixed>  $configured
      * @return array<string, mixed>
      */
-    public static function of(BuildConfig $build): array
+    public static function of(array $configured): array
     {
-        $configured = $build->documents();
-
         return $configured === [] ? [self::DEFAULT_KEY => self::shipped()] : $configured;
     }
 

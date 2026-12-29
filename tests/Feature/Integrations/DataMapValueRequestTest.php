@@ -21,7 +21,6 @@ use Docuccino\Core\Tests\Support\StubTypeEngine;
 use Docuccino\Laravel\Integrations\SpatieData\DataSchema;
 use Docuccino\Laravel\Integrations\SpatieData\DataValidationRules;
 use Docuccino\Laravel\Integrations\Validation\RuleOrdering;
-use Docuccino\Laravel\Integrations\Validation\RuleSetNormalizer;
 use Docuccino\Laravel\Integrations\Validation\ValidationIntegration;
 use Docuccino\Laravel\Tests\Fixtures\SpatieData\TeamData;
 use Docuccino\Laravel\Tests\Fixtures\SpatieData\TeamMemberData;
@@ -66,7 +65,7 @@ function memberMapRequestSchema(DType $membersType): array
     );
 
     $schema = $validation->convert(
-        (new RuleOrdering)->order((new RuleSetNormalizer)->normalize($rules)),
+        (new RuleOrdering)->order(ruleSetNormalizer()->normalize($rules)),
         $converter,
     )->schema;
 

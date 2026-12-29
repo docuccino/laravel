@@ -17,7 +17,7 @@ use Docuccino\Laravel\Support\ListValueNames;
  * and how a column cast surfaces (an enum becomes a comma-serialised array so Spatie's whereIn split
  * stays valid; a native cast is just its scalar type). Names and the effective delimiter come from
  * {@see QueryBuilderConfig}; the filter/fields shapes and the enum naming policy from the
- * {@see RepresentationPolicy}; per-value prose from the entry's comment or a {@see ListValueDescriber}.
+ * {@see RepresentationPolicy}; per-value prose from the entry's comment or a {@see ListValueProse}.
  * Pure and deterministic, so every branch is dataset-testable.
  *
  * @phpstan-type LegalizedInclude array{name: string, source: 'entry'|'partial'|'count'|'exists', base: string}
@@ -92,7 +92,7 @@ final class QueryBuilderParameters
     /**
      * @return list<QueryParameterSpec>
      */
-    public function build(QueryBuilderFacts $facts, RepresentationPolicy $policy, QueryBuilderConfig $config = new QueryBuilderConfig, ?ListValueDescriber $describer = null): array
+    public function build(QueryBuilderFacts $facts, RepresentationPolicy $policy, QueryBuilderConfig $config = new QueryBuilderConfig, ?ListValueProse $describer = null): array
     {
         return [
             ...$this->filterParameters($facts, $policy, $config),
@@ -426,7 +426,7 @@ final class QueryBuilderParameters
      *
      * @return list<QueryParameterSpec>
      */
-    private function sortParameters(QueryBuilderFacts $facts, RepresentationPolicy $policy, QueryBuilderConfig $config, ?ListValueDescriber $describer): array
+    private function sortParameters(QueryBuilderFacts $facts, RepresentationPolicy $policy, QueryBuilderConfig $config, ?ListValueProse $describer): array
     {
         if ($facts->sorts === []) {
             return [];
@@ -500,7 +500,7 @@ final class QueryBuilderParameters
     /**
      * @return list<QueryParameterSpec>
      */
-    private function includeParameters(QueryBuilderFacts $facts, RepresentationPolicy $policy, QueryBuilderConfig $config, ?ListValueDescriber $describer): array
+    private function includeParameters(QueryBuilderFacts $facts, RepresentationPolicy $policy, QueryBuilderConfig $config, ?ListValueProse $describer): array
     {
         if ($facts->includes === []) {
             return [];
@@ -537,7 +537,7 @@ final class QueryBuilderParameters
      *
      * @param  LegalizedInclude  $legal
      */
-    private static function includeDescription(array $legal, QbEntry $entry, ?ListValueDescriber $describer): ?string
+    private static function includeDescription(array $legal, QbEntry $entry, ?ListValueProse $describer): ?string
     {
         return match ($legal['source']) {
             'entry' => $entry->comment ?? $describer?->include($legal['name']),
@@ -742,7 +742,7 @@ final class QueryBuilderParameters
      *
      * @return list<QueryParameterSpec>
      */
-    private function fieldParameters(QueryBuilderFacts $facts, RepresentationPolicy $policy, QueryBuilderConfig $config, ?ListValueDescriber $describer): array
+    private function fieldParameters(QueryBuilderFacts $facts, RepresentationPolicy $policy, QueryBuilderConfig $config, ?ListValueProse $describer): array
     {
         if ($facts->fields === []) {
             return [];
@@ -817,7 +817,7 @@ final class QueryBuilderParameters
      * @param  list<string>  $columns
      * @return array<string, string>
      */
-    private static function fieldDescriptions(QueryBuilderFacts $facts, string $type, array $columns, ?ListValueDescriber $describer): array
+    private static function fieldDescriptions(QueryBuilderFacts $facts, string $type, array $columns, ?ListValueProse $describer): array
     {
         $comments = [];
         foreach ($facts->fields as $field) {

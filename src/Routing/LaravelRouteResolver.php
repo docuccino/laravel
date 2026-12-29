@@ -45,12 +45,12 @@ final class LaravelRouteResolver implements RouteResolver
 
     public function __construct(
         private readonly Router $router,
+        private readonly UnknownDocumentPins $pins,
         private readonly RouteReflector $reflector = new RouteReflector,
         private readonly AttributeCollector $attributes = new AttributeCollector,
         private readonly ResolvedRouteIndex $index = new ResolvedRouteIndex,
         // Supplied by the service provider with base_path('vendor'); null disables vendor exclusion.
         private readonly ?VendorRoutePolicy $vendorPolicy = null,
-        private readonly UnknownDocumentPins $pins = new UnknownDocumentPins,
         // How the router gets the middleware registrations it does not have until something constructs
         // the HTTP kernel, which a console build does not ({@see MiddlewareRegistrations}).
         ?Container $app = null,

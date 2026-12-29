@@ -30,6 +30,7 @@ use Docuccino\Laravel\Integrations\Support\FieldPaths;
 use Docuccino\Laravel\Integrations\Support\RuleParsing;
 use Docuccino\Laravel\Integrations\Validation\CustomRuleReader;
 use Docuccino\Laravel\Integrations\Validation\LiveRuleValue;
+use Docuccino\Laravel\Integrations\Validation\NotInElements;
 use Docuccino\Laravel\Integrations\Validation\RuleOrdering;
 use Docuccino\Laravel\Integrations\Validation\RuleSetNormalizer;
 use Docuccino\Laravel\Integrations\Validation\Transformers\AdditionalPropertiesRuleTransformer;
@@ -109,7 +110,7 @@ final class DataValidationRules
     public function __construct(
         private readonly DataClassReflector $reflector = new DataClassReflector,
         private readonly CustomRuleReader $customRules = new CustomRuleReader,
-        private readonly RuleSetNormalizer $normalizer = new RuleSetNormalizer,
+        private readonly RuleSetNormalizer $normalizer = new RuleSetNormalizer([NotInElements::class, 'refusesAny']),
         private readonly RuleOrdering $ordering = new RuleOrdering,
         string|array $dateFormat = DateWireFormat::DEFAULT_FORMAT,
         array $casts = ReadDate::DEFAULT_CASTS,

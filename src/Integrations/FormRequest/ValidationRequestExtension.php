@@ -8,10 +8,13 @@ use Docuccino\Core\Draft\OperationDraft;
 use Docuccino\Core\Extensions\Context\RouteContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
+use Docuccino\Core\Extensions\Validation\DeclaredFields;
 use Docuccino\Core\Extensions\Validation\RecoveredRequest;
 use Docuccino\Core\Extensions\Validation\RuleSet;
+use Docuccino\Laravel\Integrations\Validation\NotInElements;
 use Docuccino\Laravel\Integrations\Validation\RuleOrdering;
 use Docuccino\Laravel\Integrations\Validation\RuleSetNormalizer;
+use Docuccino\Laravel\Integrations\Validation\TaggedRules;
 use Docuccino\Laravel\Integrations\Validation\UnreadRule;
 
 /**
@@ -32,7 +35,7 @@ final class ValidationRequestExtension implements OperationExtension
     public function __construct(
         private readonly FormRequestRules $formRequest = new FormRequestRules,
         private readonly RuleOrdering $ordering = new RuleOrdering,
-        private readonly RuleSetNormalizer $normalizer = new RuleSetNormalizer,
+        private readonly RuleSetNormalizer $normalizer = new RuleSetNormalizer([NotInElements::class, 'refusesAny']),
         private readonly RecoveredRequest $request = new RecoveredRequest,
         private readonly CopiedInputs $copied = new CopiedInputs,
     ) {}
@@ -49,8 +52,12 @@ final class ValidationRequestExtension implements OperationExtension
             return;
         }
 
-        $normalized = $this->normalizer->normalize($rules, RecoveredRequest::publishesVariants($context, $sourceClass));
-        RuleSetNormalizer::report($normalized, $context, $sourceClass);
+        if (RecoveredRequest::publishesVariants($context, $sourceClass)) {
+            $rules = TaggedRules::split($rules, $context->converter());
+        }
+
+        $normalized = $this->normalizer->normalize($rules);
+        RuleSetNormalizer::report($normalized, $context, static fn (): DeclaredFields => RecoveredRequest::declaredFields($context, $sourceClass), RecoveredRequest::documentsBody($context));
 
         // A key overwritten with a header, query value or route parameter before validation validates that
         // part of the request, never the body; its rules are published there ({@see CopiedInputParameters}).

@@ -6,7 +6,7 @@ namespace Docuccino\Laravel\Integrations\Support;
 
 use Docuccino\Core\Draft\OperationDraft;
 use Docuccino\Core\Draft\SchemaDraft;
-use Docuccino\Core\Extensions\Context\RouteContext;
+use Docuccino\Core\Extensions\Context\OperationContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
 use Docuccino\Core\Patch\Contribution;
@@ -30,7 +30,7 @@ final class PageSizeDefaultExtension implements OperationExtension
     /** Outranks the producers' own integration-layer write of the default, and nothing above that layer. */
     private const int SPECIFICITY = 1;
 
-    public static function record(RouteContext $context, RequestPageSizeKey $size): void
+    public static function record(OperationContext $context, RequestPageSizeKey $size): void
     {
         if ($size->default !== null) {
             $context->notes()->record(self::CHANNEL, $size->key, (string) $size->default);
@@ -42,7 +42,7 @@ final class PageSizeDefaultExtension implements OperationExtension
         return OperationPhase::Finalize;
     }
 
-    public function handle(OperationDraft $operation, RouteContext $context): void
+    public function handle(OperationDraft $operation, OperationContext $context): void
     {
         foreach ($context->notes()->all()[self::CHANNEL] ?? [] as $key => $defaults) {
             if (count($defaults) !== 1 || ! $operation->hasParameter('query', (string) $key)) {

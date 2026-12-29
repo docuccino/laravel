@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Docuccino\Core\Diagnostics\Diagnostic;
 use Docuccino\Core\Emit\UirEmitter;
 use Docuccino\Core\Extensions\Ordering\ExtensionOrder;
 use Docuccino\Core\Extensions\Ordering\ExtensionSorter;
@@ -222,6 +223,24 @@ it('links only what the version it documents publishes', function (string $chang
         '"parcel":"$response.body#/data/id"',
     ],
 ]);
+
+/** Two transformers read one change list: the document's version, and its links. What is wrong with it is said once. */
+it('reports an unreadable change list once, however many read it', function (): void {
+    setDocuments(['default' => [
+        ...documentSettings(),
+        'info' => ['title' => 'Parcels', 'version' => '2026-06-01'],
+        'api_version' => ['changes' => [dirname(__DIR__).'/Fixtures/ResponseLinks/Versions/TrackingRenamed', 'NotThere']],
+    ]]);
+
+    $result = localityBuild($this->routes, $this->engine);
+    $codes = array_map(static fn (Diagnostic $diagnostic): string => $diagnostic->code, $result->diagnostics);
+
+    expect(array_values(array_filter($codes, static fn (string $code): bool => str_starts_with($code, 'versioning.'))))->toBe(['versioning.dir-missing'])
+        // The links did read the list: the tracking code went by another name, so nothing links on it.
+        ->and(emittedArray($result)['paths']['/api/parcels']['post']['responses']['200']['links'])
+        ->toHaveKey('get.api.parcels.@parcel')
+        ->not->toHaveKey('get.api.tracked-parcels.@parcel');
+});
 
 /**
  * Versioning and the joins over its output all run late, and a tie at one priority goes to the class

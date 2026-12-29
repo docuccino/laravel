@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace Docuccino\Laravel\Integrations\Validation;
 
+use Closure;
 use Docuccino\Core\Diagnostics\Diagnostic;
 use Docuccino\Core\Diagnostics\Severity;
-use Docuccino\Core\Extensions\Context\RouteContext;
+use Docuccino\Core\Extensions\Context\OperationContext;
 use Docuccino\Core\Extensions\Contracts\RuleTransformer;
 use Docuccino\Core\Extensions\Validation\DeclaredFields;
 use Docuccino\Core\Extensions\Validation\RecoveredRequest;
@@ -79,17 +80,20 @@ final class RuleSetNormalizer
         'exclude_without' => ['required' => 'required_with_all', 'prohibited' => null, 'min' => 1],
     ];
 
-    /**
-     * `$variants` asks for the objects tagged by one of their members to be proved first ({@see TaggedRules}),
-     * which reads the rules in the order written and so has to see them before anything here rewrites them.
-     * Only a caller whose body can publish them asks ({@see RecoveredRequest::publishesVariants()}).
-     */
-    public function normalize(RuleSet $rules, bool $variants = false): RuleSet
-    {
-        if ($variants) {
-            $rules = TaggedRules::split($rules);
-        }
+    /** @var Closure(): bool */
+    private readonly Closure $notInRefusesAny;
 
+    /**
+     * @param  callable(): bool  $notInRefusesAny  whether `not_in` refuses an array holding any listed element
+     *                                             ({@see elementChoices()}), asked only where a field needs it
+     */
+    public function __construct(callable $notInRefusesAny)
+    {
+        $this->notInRefusesAny = $notInRefusesAny(...);
+    }
+
+    public function normalize(RuleSet $rules): RuleSet
+    {
         // The merged reading is normalized as the fields are, so an object whose variants are given up
         // later reads exactly as it would had none been proved.
         return new RuleSet($this->fields($rules->fields), $rules->variants, $rules->variants === [] ? [] : $this->fields($rules->merged));
@@ -125,7 +129,7 @@ final class RuleSetNormalizer
         }
 
         // After the containers are decided, so an item key this writes decides none of them.
-        return self::elementChoices($out, $arrays, $lists);
+        return $this->elementChoices($out, $arrays, $lists);
     }
 
     /**
@@ -134,7 +138,7 @@ final class RuleSetNormalizer
      * array. So `in` moves onto the items, as `field.*` (written if no rule names it), where an item rule
      * types it. Without `array` (`list` included) it reads the value, and stands.
      *
-     * `not_in` depends on the framework ({@see NotInElements}). Where any listed element refuses the array,
+     * `not_in` depends on the framework (`$notInRefusesAny`). Where any listed element refuses the array,
      * `list` included, it moves onto the items as `in` does. Where only an array whose every element is
      * listed is refused, it becomes {@see ARRAY_NOT_IN_RULE}, and stands beside `list`.
      *
@@ -143,7 +147,7 @@ final class RuleSetNormalizer
      * @param  list<string>  $lists  the fields stating `list` and no `array`
      * @return array<string, list<ValidationRule>>
      */
-    private static function elementChoices(array $fields, array $arrays, array $lists): array
+    private function elementChoices(array $fields, array $arrays, array $lists): array
     {
         $rewritten = [];
         $moved = [];
@@ -160,7 +164,7 @@ final class RuleSetNormalizer
             foreach ($rules as $rule) {
                 match (true) {
                     $rule->name === 'in' && $array,
-                    $rule->name === 'not_in' && NotInElements::refusesAny() => $moved[$field.'.*'][] = $rule,
+                    $rule->name === 'not_in' && ($this->notInRefusesAny)() => $moved[$field.'.*'][] = $rule,
                     $rule->name === 'not_in' && $array => $kept[] = ValidationRule::of(self::ARRAY_NOT_IN_RULE, $rule->parameters, $rule->note),
                     default => $kept[] = $rule,
                 };
@@ -193,36 +197,35 @@ final class RuleSetNormalizer
      * note fired where nothing can be done. A declaration that settles nothing is not one of those, and
      * standing the note down for it would leave the field wider than the rules left it with nothing said.
      *
-     * `$sourceClass` is here because a body has two declaration sites, and it has no default: a caller
-     * with a source class that passed no argument would read one of them, so PHP refuses the call rather
-     * than a consumer finding the note in the document. `null` is a caller saying there is no class — an
-     * inline `validate()`. Which sites there are at all is
-     * {@see RecoveredRequest::declaredFields()}'s, shared with the rules recoverers' own notes so none
-     * of them can drift.
+     * Which declarations there are is {@see RecoveredRequest::declaredFields()}'s, shared with the rules
+     * recoverers' own notes so none of them can drift. They are asked for only where a field is undecided.
+     *
+     * @param  Closure(): DeclaredFields  $declared
+     * @param  bool  $body  whether the rules land in a request body rather than query parameters
      */
-    public static function report(RuleSet $normalized, RouteContext $context, ?string $sourceClass): void
+    public static function report(RuleSet $normalized, OperationContext $context, Closure $declared, bool $body): void
     {
         $undecided = self::undecidedFields($normalized);
         if ($undecided === []) {
             return;
         }
 
-        $declared = RecoveredRequest::declaredFields($context, $sourceClass);
+        $declared = $declared();
 
         foreach ($undecided as $field) {
             if ($declared->decidesContainer($field)) {
                 continue;
             }
 
-            $context->components->addDiagnostic(new Diagnostic(
+            $context->components()->addDiagnostic(new Diagnostic(
                 severity: Severity::Info,
                 code: 'validation.container-undecided',
                 message: sprintf(
                     'Validation field "%s" is an array rule with no item or key rules, so a JSON array and a JSON object both satisfy it; it is documented as either.',
                     $field,
                 ),
-                help: self::undecidedHelp($field, RecoveredRequest::documentsBody($context)),
-                routeSignature: $context->route->signature(),
+                help: self::undecidedHelp($field, $body),
+                routeSignature: $context->route()->signature(),
             ));
         }
     }

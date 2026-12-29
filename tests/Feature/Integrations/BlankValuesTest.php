@@ -16,6 +16,7 @@ use Docuccino\Laravel\Integrations\Support\RuleParsing;
 use Docuccino\Laravel\Integrations\Validation\BlankString;
 use Docuccino\Laravel\Integrations\Validation\ValidationIntegration;
 use Docuccino\Laravel\Testing\ApiContract;
+use Illuminate\Foundation\Http\Middleware\TrimStrings;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Route;
@@ -177,8 +178,7 @@ it('reads only the empty string as null at a key TrimStrings leaves untrimmed', 
 
     $response = ($this->send)($site, 'password', $blank);
 
-    expect(BlankString::untrimmed())->toContain('password')
-        ->and(BlankAsNull::of(($this->schema)('password', 'nullable|string|min:8')))->toBe(BlankString::EMPTY)
+    expect(BlankAsNull::of(($this->schema)('password', 'nullable|string|min:8')))->toBe(BlankString::EMPTY)
         ->and($response->status() === 204)->toBe($server)
         ->and(($this->checks)($response, ($this->contract)('password', 'nullable|string|min:8')))->toBe($checker);
 })->with([
@@ -186,6 +186,30 @@ it('reads only the empty string as null at a key TrimStrings leaves untrimmed', 
     'spaces' => ['   ', true, false],
     'a no-break space' => ["\u{A0}", false, false],
 ])->with('sites');
+
+it('leaves untrimmed exactly the paths the installed TrimStrings does', function (): void {
+    // The oracle is the framework's own reading: its default keys, through the helper it matches a path with.
+    /** @var list<string> $keys */
+    $keys = (new ReflectionProperty(TrimStrings::class, 'except'))->getDefaultValue();
+    expect($keys)->toContain('password');
+
+    $context = new SchemaConverter(DefaultTypeMappers::all(), new NullTypeEngine, new ComponentRegistry, new RepresentationPolicy);
+    $readings = [];
+    foreach ([...$keys, 'field'] as $key) {
+        // The key itself, nested in an object, in each item of a list, and as part of a longer name.
+        foreach ([$key, 'user.'.$key, 'users.*.'.$key, 'old_'.$key, $key.'_hint'] as $path) {
+            $schema = validationSchema(new RuleSet([$path => RuleParsing::tokens('nullable|string')]), $context);
+            foreach (explode('.', $path) as $segment) {
+                $schema = $segment === '*' ? $schema['items'] : $schema['properties'][$segment];
+            }
+
+            $readings[] = $reading = BlankAsNull::of($schema);
+            expect($reading)->toBe(Str::is($keys, $path) ? BlankString::EMPTY : BlankString::PATTERN, $path);
+        }
+    }
+
+    expect(array_values(array_unique($readings)))->toEqualCanonicalizing([BlankString::EMPTY, BlankString::PATTERN]);
+});
 
 it('checks a query value as the client sent it, not as the middleware left it', function (): void {
     ($this->route)('zz-blank', 'field', 'sometimes|uuid');

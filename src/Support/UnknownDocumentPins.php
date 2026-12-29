@@ -40,7 +40,7 @@ final class UnknownDocumentPins
     private array $stranded = [];
 
     public function __construct(
-        private readonly ConfiguredDocuments $documents = new ConfiguredDocuments,
+        private readonly ConfiguredDocuments $documents,
     ) {}
 
     /** `$site` is what the message sends the reader to — a route signature, or a webhook's class. */

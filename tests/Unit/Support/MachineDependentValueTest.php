@@ -5,7 +5,6 @@ declare(strict_types=1);
 use Docuccino\Core\Diagnostics\Severity;
 use Docuccino\Laravel\Config\DerivedServers;
 use Docuccino\Laravel\Support\MachineDependentValue;
-use Illuminate\Config\Repository;
 
 /**
  * The shared rule behind the machine-dependent-value reports. The host tables are lookup tables, so
@@ -302,7 +301,7 @@ it('gives every reader of a URL the same answer about its credentials', function
         // Every row below is publishable on every OTHER axis the derived server judges — a routable
         // public host, http(s), no query, no fragment — so the credential answer is the only thing
         // deciding it, and a row that agreed for some other reason would prove nothing.
-        ->and(DerivedServers::for(new Repository(['app' => ['url' => $url]])) === [])->toBe($expected);
+        ->and(DerivedServers::for($url) === [])->toBe($expected);
 })->with([
     'a user and a password' => ['https://svc:s3cr3t@api.acme.com'],
     'a user alone' => ['https://svc@api.acme.com'],

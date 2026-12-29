@@ -18,7 +18,6 @@ use Docuccino\Core\Inference\NullTypeEngine;
 use Docuccino\Core\Inference\PropertyMetadata;
 use Docuccino\Laravel\Integrations\SpatieData\DataValidationRules;
 use Docuccino\Laravel\Integrations\Validation\RuleOrdering;
-use Docuccino\Laravel\Integrations\Validation\RuleSetNormalizer;
 use Docuccino\Laravel\Integrations\Validation\ValidationIntegration;
 use Docuccino\Laravel\Tests\Fixtures\SpatieData\UploadData;
 
@@ -87,7 +86,7 @@ function buildUploadSchema(array $properties): ValidationSchema
     $context = new SchemaConverter(DefaultTypeMappers::all(), new NullTypeEngine, new ComponentRegistry, new RepresentationPolicy);
 
     $ruleSet = (new DataValidationRules)->build(UploadData::class, $metadata, new NullTypeEngine, null, $context);
-    $ordered = (new RuleOrdering)->order((new RuleSetNormalizer)->normalize($ruleSet));
+    $ordered = (new RuleOrdering)->order(ruleSetNormalizer()->normalize($ruleSet));
 
     return (new DefaultValidationRulesToSchema(ValidationIntegration::transformers()))->convert($ordered, $context);
 }

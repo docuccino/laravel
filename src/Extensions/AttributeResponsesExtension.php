@@ -10,7 +10,7 @@ use Docuccino\Core\Diagnostics\Diagnostic;
 use Docuccino\Core\Diagnostics\Severity;
 use Docuccino\Core\Draft\OperationDraft;
 use Docuccino\Core\Draft\ResponseDraft;
-use Docuccino\Core\Extensions\Context\RouteContext;
+use Docuccino\Core\Extensions\Context\OperationContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
 use Docuccino\Core\Extensions\Ordering\ExtensionOrder;
@@ -18,8 +18,7 @@ use Docuccino\Core\Extensions\Ordering\Priorities;
 use Docuccino\Core\Extensions\Schema\ComponentNames;
 use Docuccino\Core\Patch\Contribution;
 use Docuccino\Core\Support\ReasonPhrase;
-use Docuccino\Core\TypeGrammar\ImportContext;
-use Docuccino\Core\TypeGrammar\TypeStringParser;
+use Docuccino\Core\TypeGrammar\DeclaredTypeParser;
 use Docuccino\Laravel\Support\IgnoredResponses;
 
 /**
@@ -44,7 +43,7 @@ use Docuccino\Laravel\Support\IgnoredResponses;
 final class AttributeResponsesExtension implements OperationExtension
 {
     public function __construct(
-        private readonly TypeStringParser $types = new TypeStringParser,
+        private readonly DeclaredTypeParser $types,
     ) {}
 
     public function phase(): OperationPhase
@@ -52,11 +51,11 @@ final class AttributeResponsesExtension implements OperationExtension
         return OperationPhase::Responses;
     }
 
-    public function handle(OperationDraft $operation, RouteContext $context): void
+    public function handle(OperationDraft $operation, OperationContext $context): void
     {
         // Unqualified class names in `type:` strings resolve against the controller file's imports and
         // namespace, so authors don't have to write FQCNs to get a real class instead of a bare object.
-        $imports = ImportContext::forFile($context->actionRef->file === '' ? null : $context->actionRef->file);
+        $types = $this->types->forFile($context->actionFile());
 
         IgnoredResponses::sweep($operation, $context);
 
@@ -64,7 +63,7 @@ final class AttributeResponsesExtension implements OperationExtension
         $this->reportIllegalSchemaNames($context);
         $this->reportUnnamedSchemaDescriptions($context);
 
-        foreach ($context->attributes->all(Response::class) as $attribute) {
+        foreach ($context->attributes()->all(Response::class) as $attribute) {
             $status = (string) $attribute->status;
 
             // Same action, same layer: the ignore is the retraction, so it wins over the declaration —
@@ -112,13 +111,13 @@ final class AttributeResponsesExtension implements OperationExtension
 
             // One declared shape, not a keyword-by-keyword patch: whatever a producer worked out about
             // the body it replaces comes off with it (SchemaDraft::declareShape()).
-            $schema = $context->converter()->toSchema($this->types->parseDeclared($attribute->type, $imports))->schema;
+            $schema = $context->converter()->toSchema($types->parseDeclared($attribute->type))->schema;
 
             // The body under the name its author gave it — the body as published, so an envelope a wrap
             // writes is what the name names. No identity: identical bodies named alike are one component,
             // and different bodies contesting one name are settled as any contest is.
             if ($attribute->schemaName !== null && ComponentNames::isLegal($attribute->schemaName)) {
-                $schema = $context->components->reference($attribute->schemaName, $schema);
+                $schema = $context->components()->reference($attribute->schemaName, $schema);
 
                 // Said on the response, not written into the schema: every declaration naming it is a
                 // statement about one thing, settled over the whole document (ReferencedSchemaDescriptions).
@@ -130,7 +129,7 @@ final class AttributeResponsesExtension implements OperationExtension
             $response->content($mediaType)->declareShape($schema, Contribution::attribute($context->actionSource()));
         }
 
-        $this->applyResponseHeaders($operation, $context, $imports);
+        $this->applyResponseHeaders($operation, $context, $types);
     }
 
     /**
@@ -140,7 +139,7 @@ final class AttributeResponsesExtension implements OperationExtension
      * representation the status answers with, and `specificity: 1` to put "the declaration nearest the
      * operation wins" into the tuple the guard compares rather than leave it to phase order.
      */
-    private function claimDeclaredComponent(ResponseDraft $response, Response $attribute, RouteContext $context): void
+    private function claimDeclaredComponent(ResponseDraft $response, Response $attribute, OperationContext $context): void
     {
         $response->claimComponentName(
             $attribute->errorComponent,
@@ -153,11 +152,11 @@ final class AttributeResponsesExtension implements OperationExtension
      * One warning per `schemaName:` no component key can carry, which names nothing and leaves the body
      * where it would have been. Keyed and sorted as {@see reportIllegalComponents()} is.
      */
-    private function reportIllegalSchemaNames(RouteContext $context): void
+    private function reportIllegalSchemaNames(OperationContext $context): void
     {
         /** @var array<string, array{string, string}> $illegal */
         $illegal = [];
-        foreach ($context->attributes->all(Response::class) as $attribute) {
+        foreach ($context->attributes()->all(Response::class) as $attribute) {
             $name = $attribute->schemaName;
             if ($name === null || $attribute->type === null || ComponentNames::isLegal($name)) {
                 continue;
@@ -174,7 +173,7 @@ final class AttributeResponsesExtension implements OperationExtension
         ksort($illegal);
 
         foreach ($illegal as [$status, $name]) {
-            $context->components->addDiagnostic(new Diagnostic(
+            $context->components()->addDiagnostic(new Diagnostic(
                 severity: Severity::Warning,
                 code: 'attribute.response-schema-name-invalid',
                 message: sprintf(
@@ -183,7 +182,7 @@ final class AttributeResponsesExtension implements OperationExtension
                     $name,
                 ),
                 source: $context->actionSource(),
-                routeSignature: $context->route->signature(),
+                routeSignature: $context->route()->signature(),
                 help: ComponentNames::LEGAL_NAME_HELP,
             ));
         }
@@ -194,10 +193,10 @@ final class AttributeResponsesExtension implements OperationExtension
      * the class's own schema, so there is no schema of the declaration's to describe. Keyed and sorted as
      * {@see reportIllegalComponents()} is.
      */
-    private function reportUnnamedSchemaDescriptions(RouteContext $context): void
+    private function reportUnnamedSchemaDescriptions(OperationContext $context): void
     {
         $unnamed = [];
-        foreach ($context->attributes->all(Response::class) as $attribute) {
+        foreach ($context->attributes()->all(Response::class) as $attribute) {
             $status = (string) $attribute->status;
             if ($attribute->schemaDescription === null || $attribute->schemaName !== null || IgnoredResponses::drops($context, $status)) {
                 continue;
@@ -209,12 +208,12 @@ final class AttributeResponsesExtension implements OperationExtension
         ksort($unnamed);
 
         foreach (array_keys($unnamed) as $status) {
-            $context->components->addDiagnostic(new Diagnostic(
+            $context->components()->addDiagnostic(new Diagnostic(
                 severity: Severity::Warning,
                 code: 'attribute.response-schema-description-unnamed',
                 message: sprintf('#[Response(status: %s)] describes a schema it does not name, so the description is published nowhere.', $status),
                 source: $context->actionSource(),
-                routeSignature: $context->route->signature(),
+                routeSignature: $context->route()->signature(),
                 help: 'Name the schema with `schemaName:` beside the description, or describe the response itself with `description:`.',
             ));
         }
@@ -226,11 +225,11 @@ final class AttributeResponsesExtension implements OperationExtension
      * one remedy, and only the declaration to go and fix differs. Keyed by the mistake rather than the
      * declaration, and sorted, so what the route says never depends on attribute order.
      */
-    private function reportIllegalComponents(RouteContext $context): void
+    private function reportIllegalComponents(OperationContext $context): void
     {
         /** @var array<string, array{string, string}> $illegal */
         $illegal = [];
-        foreach ($context->attributes->all(Response::class) as $attribute) {
+        foreach ($context->attributes()->all(Response::class) as $attribute) {
             $name = $attribute->errorComponent;
             if ($name === null || ComponentNames::isLegal($name)) {
                 continue;
@@ -247,7 +246,7 @@ final class AttributeResponsesExtension implements OperationExtension
         ksort($illegal);
 
         foreach ($illegal as [$status, $name]) {
-            $context->components->addDiagnostic(new Diagnostic(
+            $context->components()->addDiagnostic(new Diagnostic(
                 severity: Severity::Warning,
                 code: 'attribute.error-component-invalid',
                 message: sprintf(
@@ -256,20 +255,20 @@ final class AttributeResponsesExtension implements OperationExtension
                     $name,
                 ),
                 source: $context->actionSource(),
-                routeSignature: $context->route->signature(),
+                routeSignature: $context->route()->signature(),
                 help: ComponentNames::LEGAL_NAME_HELP,
             ));
         }
     }
 
-    private function reportBodylessBody(RouteContext $context, string $status, string $type): void
+    private function reportBodylessBody(OperationContext $context, string $status, string $type): void
     {
-        $context->components->addDiagnostic(new Diagnostic(
+        $context->components()->addDiagnostic(new Diagnostic(
             severity: Severity::Warning,
             code: 'attribute.body-on-bodyless-status',
             message: sprintf('#[Response(status: %s, type: %s)] names a body under a status HTTP forbids one on; the body is not documented.', $status, $type),
             source: $context->actionSource(),
-            routeSignature: $context->route->signature(),
+            routeSignature: $context->route()->signature(),
             help: 'Document the body under a status that may carry one, or drop `type:` — 1xx, 204, 205 and 304 responses never carry content (RFC 9110).',
         ));
     }
@@ -289,14 +288,14 @@ final class AttributeResponsesExtension implements OperationExtension
      *
      * Cross-name behaviour is unchanged and deliberate: a declared header sits BESIDE a redirect's
      * inherited `Location`, not instead of it. Two declarations of ONE name settle member by member with
-     * the nearest one first, since `$context->attributes->all()` answers most-specific first — which is
+     * the nearest one first, since `$context->attributes()->all()` answers most-specific first — which is
      * the same "the declaration nearest the operation wins" every other argument of the attribute obeys.
      */
-    private function applyResponseHeaders(OperationDraft $operation, RouteContext $context, ImportContext $imports): void
+    private function applyResponseHeaders(OperationDraft $operation, OperationContext $context, DeclaredTypeParser $types): void
     {
         /** @var array<string, array<string, array<string, mixed>>> $byStatus */
         $byStatus = [];
-        foreach ($context->attributes->all(ResponseHeader::class) as $header) {
+        foreach ($context->attributes()->all(ResponseHeader::class) as $header) {
             $status = (string) $header->status;
             if (IgnoredResponses::drops($context, $status)) {
                 continue;
@@ -312,7 +311,7 @@ final class AttributeResponsesExtension implements OperationExtension
             if ($header->type !== null) {
                 // One declared shape, like the body next door: naming a type replaces whatever schema was
                 // there rather than patching keywords into it.
-                $stated['schema'] = $context->converter()->toSchema($this->types->parseDeclared($header->type, $imports))->schema;
+                $stated['schema'] = $context->converter()->toSchema($types->parseDeclared($header->type))->schema;
             }
 
             // `+` and not a spread: the member already collected came from a nearer declaration.

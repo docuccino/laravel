@@ -16,7 +16,7 @@ use Docuccino\Core\Links\ResponseLinks;
 use Docuccino\Laravel\Versioning\ApiVersionTransformer;
 use Docuccino\Laravel\Versioning\RenameEdit;
 use Docuccino\Laravel\Versioning\SchemaFacet;
-use Docuccino\Laravel\Versioning\VersionChangeCollector;
+use Docuccino\Laravel\Versioning\VersionChangeSource;
 
 /**
  * Turns what each operation recorded about its links ({@see ResponseLinkFacts}) into response `links`,
@@ -37,11 +37,11 @@ final class ResponseLinkAssembly implements DocumentTransformer, RouteNoteCollec
     /** @var array<string, list<string>> signature → the facts its routes recorded */
     private array $recorded = [];
 
-    public function __construct(private readonly VersionChangeCollector $changes) {}
+    public function __construct(private readonly VersionChangeSource $changes) {}
 
     public function channel(): string
     {
-        return ResponseLinkFacts::CHANNEL;
+        return OperationLinks::CHANNEL;
     }
 
     public function forget(): void

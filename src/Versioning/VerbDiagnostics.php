@@ -28,6 +28,21 @@ final class VerbDiagnostics
      */
     private const string NAME_THE_OPERATION = 'Write the operation the way the document names it — `GET /api/things`, an operationId, or either with a `*`';
 
+    /**
+     * The one mint for "this declaration cannot be applied as it is written". `$help` overrides the
+     * default remedy where the problem is not about how the rename is spelled — a diagnostic sending the
+     * reader to a line that is already right is worse than none.
+     */
+    public static function unapplicable(string $class, string $problem, ?string $help = null): Diagnostic
+    {
+        return new Diagnostic(
+            severity: Severity::Warning,
+            code: 'versioning.change-invalid',
+            message: sprintf('%s was skipped: %s.', $class, $problem),
+            help: $help ?? 'A change declares what the API did BEFORE its version: `to:` is the field name in the code today, `from:` the one older versions publish.',
+        );
+    }
+
     /** A verb naming a class this document publishes no such shape for. */
     public static function schemaUnresolved(VersionChange $change, VersionVerb $verb): Diagnostic
     {

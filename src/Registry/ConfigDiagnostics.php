@@ -13,6 +13,7 @@ use Docuccino\Laravel\Config\ConfigPaths;
 use Docuccino\Laravel\Config\ConfiguredFlags;
 use Docuccino\Laravel\Config\ConfiguredKeywords;
 use Docuccino\Laravel\Config\ConfiguredTagMapper;
+use Docuccino\Laravel\Config\ViewerConfig;
 use Docuccino\Laravel\Integrations\QueryBuilder\QueryBuilderConfig;
 use Docuccino\Laravel\Integrations\QueryBuilder\QueryBuilderParameters;
 
@@ -59,7 +60,7 @@ final class ConfigDiagnostics
      */
     public static function for(DocumentConfig $document): array
     {
-        $diagnostics = [...ConfiguredFlags::forDocument($document), ...ConfiguredKeywords::forDocument($document)];
+        $diagnostics = [...ConfiguredFlags::forDocument($document), ...ConfiguredKeywords::forDocument($document, ViewerConfig::KEYWORDS)];
 
         foreach (self::ALWAYS_ON as $key) {
             if (array_key_exists('enabled', $document->integration($key))) {

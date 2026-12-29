@@ -42,8 +42,6 @@ use Illuminate\Contracts\Routing\UrlRoutable;
 #[ExtensionOrder(priority: Priorities::LATE)]
 final class ResponseLinkFacts implements OperationExtension
 {
-    public const string CHANNEL = 'response-link';
-
     public function __construct(
         private readonly BodyColumns $columns = new BodyColumns,
         private readonly DataColumns $data = new DataColumns,
@@ -63,7 +61,7 @@ final class ResponseLinkFacts implements OperationExtension
         );
 
         if (! $facts->isEmpty()) {
-            $context->notes()->record(self::CHANNEL, self::signature($context), $facts->toJson());
+            $context->notes()->record(OperationLinks::CHANNEL, self::signature($context), $facts->toJson());
         }
     }
 

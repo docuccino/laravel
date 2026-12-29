@@ -11,6 +11,7 @@ use Docuccino\Core\Extensions\Context\RouteDescriptor;
 use Docuccino\Core\Inference\ActionRef;
 use Docuccino\Core\Inference\NullTypeEngine;
 use Docuccino\Core\Patch\Contribution;
+use Docuccino\Core\TypeGrammar\TypeStringParser;
 use Docuccino\Laravel\Extensions\AttributeParametersExtension;
 use Docuccino\Laravel\Integrations\Support\QueryParameterSpec;
 
@@ -62,7 +63,7 @@ function runParity(callable $seed, string $attributeName, bool $required = false
 
     $operation = new OperationDraft;
     $seed($operation, Contribution::integration('query-builder'));
-    (new AttributeParametersExtension)->handle($operation, $context);
+    (new AttributeParametersExtension(new TypeStringParser))->handle($operation, $context);
 
     $byName = [];
     foreach ($operation->freeze()->parameters as $parameter) {

@@ -11,12 +11,14 @@ use Docuccino\Core\Extensions\Context\RouteContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
 use Docuccino\Core\Extensions\Schema\DeclarationFiles;
+use Docuccino\Core\Extensions\Validation\DeclaredFields;
 use Docuccino\Core\Extensions\Validation\RecoveredRequest;
 use Docuccino\Core\Inference\ClassMetadata;
 use Docuccino\Core\Inference\ClassRef;
 use Docuccino\Laravel\Integrations\FormRequest\RulesFromClass;
 use Docuccino\Laravel\Integrations\FormRequest\UnrecoveredRules;
 use Docuccino\Laravel\Integrations\Support\RuleDialect;
+use Docuccino\Laravel\Integrations\Validation\NotInElements;
 use Docuccino\Laravel\Integrations\Validation\RuleOrdering;
 use Docuccino\Laravel\Integrations\Validation\RuleSetNormalizer;
 use Docuccino\Laravel\Integrations\Validation\UnreadRule;
@@ -35,7 +37,7 @@ final class DataRequestExtension implements OperationExtension
     public function __construct(
         private readonly DataValidationRules $rules = new DataValidationRules,
         private readonly RuleOrdering $ordering = new RuleOrdering,
-        private readonly RuleSetNormalizer $normalizer = new RuleSetNormalizer,
+        private readonly RuleSetNormalizer $normalizer = new RuleSetNormalizer([NotInElements::class, 'refusesAny']),
         private readonly RecoveredRequest $request = new RecoveredRequest,
         private readonly RulesFromClass $rulesOverride = new RulesFromClass(RuleDialect::LaravelData),
     ) {}
@@ -73,7 +75,7 @@ final class DataRequestExtension implements OperationExtension
             return;
         }
 
-        RuleSetNormalizer::report($ruleSet, $context, $fqcn);
+        RuleSetNormalizer::report($ruleSet, $context, static fn (): DeclaredFields => RecoveredRequest::declaredFields($context, $fqcn), RecoveredRequest::documentsBody($context));
 
         $result = $validation->convert($this->ordering->order($ruleSet), $converter);
         if ($result->isEmpty()) {

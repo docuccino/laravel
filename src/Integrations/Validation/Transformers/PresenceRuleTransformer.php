@@ -22,6 +22,13 @@ final class PresenceRuleTransformer implements RuleTransformer
 {
     private const NAMES = ['required', 'nullable', 'sometimes', 'present', 'filled'];
 
+    /**
+     * @param  list<string>  $untrimmed  the keys the installed `TrimStrings` skips by default ({@see BlankString::at()})
+     */
+    public function __construct(
+        private readonly array $untrimmed,
+    ) {}
+
     public function supports(ValidationRule $rule): bool
     {
         return in_array($rule->name, $this->handledRuleNames(), true);
@@ -50,6 +57,6 @@ final class PresenceRuleTransformer implements RuleTransformer
     private function nullable(ValidationField $field): void
     {
         $field->markNullable();
-        $field->admitBlank(BlankString::at($field->path()));
+        $field->admitBlank(BlankString::at($field->path(), $this->untrimmed));
     }
 }

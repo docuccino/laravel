@@ -35,6 +35,8 @@ use Docuccino\Laravel\Integrations\Validation\Transformers\RegexRuleTransformer;
 use Docuccino\Laravel\Integrations\Validation\Transformers\SizeRuleTransformer;
 use Docuccino\Laravel\Integrations\Validation\Transformers\TimezoneRuleTransformer;
 use Docuccino\Laravel\Integrations\Validation\Transformers\TypeRuleTransformer;
+use Illuminate\Foundation\Http\Middleware\TrimStrings;
+use ReflectionProperty;
 
 /**
  * Owns the Laravel rule vocabulary and contributes it to the core chain driver as {@see RuleTransformer}
@@ -54,7 +56,7 @@ final class ValidationIntegration
     public static function transformers(): array
     {
         return [
-            new PresenceRuleTransformer,
+            new PresenceRuleTransformer(self::untrimmed()),
             new TypeRuleTransformer,
             new AdditionalPropertiesRuleTransformer,
             new DateWireRuleTransformer,
@@ -83,5 +85,18 @@ final class ValidationIntegration
             new NoteRuleTransformer,
             new NoOpRuleTransformer,
         ];
+    }
+
+    /**
+     * The keys the installed `TrimStrings` skips by default (`password` and its kin). A list an application
+     * configures itself is not read, so its keys are treated as trimmed.
+     *
+     * @return list<string>
+     */
+    private static function untrimmed(): array
+    {
+        $except = property_exists(TrimStrings::class, 'except') ? (new ReflectionProperty(TrimStrings::class, 'except'))->getDefaultValue() : [];
+
+        return is_array($except) ? array_values(array_filter($except, is_string(...))) : [];
     }
 }

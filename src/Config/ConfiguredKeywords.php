@@ -50,7 +50,7 @@ final class ConfiguredKeywords
     /**
      * Keyword settings inside a `documents.<key>` bag in `docuccino.yaml`, as dotted path => [the
      * values it takes, the default it answers]. `viewer.source` is not here because it comes out of
-     * the other file — {@see VIEWER_KEYWORDS}.
+     * the other file, whose reader hands its own rows in.
      *
      * `error_responses` answers `default` here and `none` when the key is absent, which is not a
      * disagreement: only a WRITTEN key is ever refused, so the default named here is the one the
@@ -66,20 +66,6 @@ final class ConfiguredKeywords
         'representation.operation_id' => [RepresentationPolicy::OPERATION_IDS, RepresentationPolicy::DEFAULT_OPERATION_ID],
         'tags.default_strategy' => [DocumentConfig::TAG_STRATEGIES, DocumentConfig::TAG_STRATEGY_DEFAULT],
         'versioning' => [DocumentConfig::VERSIONING_POLICIES, DocumentConfig::VERSIONING_DEFAULT],
-    ];
-
-    /**
-     * Keyword settings in the framework config's `viewer` bag, as leaf => [set, default].
-     *
-     * Read off {@see DocumentConfig::$viewer} rather than the raw bag, for the reason
-     * {@see ConfiguredFlags::VIEWER_FLAGS} gives: the viewer is the one member of a document config
-     * that comes from `config/docuccino.php`, so a refusal looked for in `docuccino.yaml` could never
-     * fire. The reported PATH still reads `viewer.source`, which is where its author will go to fix it.
-     *
-     * @var array<string, KeywordSetting>
-     */
-    private const array VIEWER_KEYWORDS = [
-        'source' => [ViewerConfig::SOURCES, ViewerConfig::SOURCE_DEFAULT],
     ];
 
     /**
@@ -106,9 +92,10 @@ final class ConfiguredKeywords
      * Public because the guards over this family have to enumerate it, and a guard that enumerated it
      * by hand would be silent about the setting somebody forgot to add.
      *
+     * @param  array<string, KeywordSetting>  $viewer  the viewer's own rows, as leaf => [set, default]
      * @return array<string, KeywordSetting>
      */
-    public static function catalogue(): array
+    public static function catalogue(array $viewer = []): array
     {
         $catalogue = [];
 
@@ -116,7 +103,7 @@ final class ConfiguredKeywords
             $catalogue['documents.*.'.$path] = $setting;
         }
 
-        foreach (self::VIEWER_KEYWORDS as $leaf => $setting) {
+        foreach ($viewer as $leaf => $setting) {
             $catalogue['documents.*.viewer.'.$leaf] = $setting;
         }
 
@@ -128,11 +115,13 @@ final class ConfiguredKeywords
      * paths above and the viewer's own.
      *
      * Two bags rather than one, because a document config is assembled from two files and only the raw
-     * bag is the build's own.
+     * bag is the build's own: a refusal of the viewer's looked for there could never fire. The reported
+     * PATH still reads `viewer.<leaf>`, which is where its author will go to fix it.
      *
+     * @param  array<string, KeywordSetting>  $viewer  the viewer's own rows, as leaf => [set, default]
      * @return list<Diagnostic>
      */
-    public static function forDocument(DocumentConfig $document): array
+    public static function forDocument(DocumentConfig $document, array $viewer): array
     {
         $diagnostics = [];
 
@@ -143,7 +132,7 @@ final class ConfiguredKeywords
             }
         }
 
-        foreach (self::VIEWER_KEYWORDS as $leaf => [$accepted, $default]) {
+        foreach ($viewer as $leaf => [$accepted, $default]) {
             $diagnostic = self::report(['viewer' => $document->viewer], 'viewer.'.$leaf, $default, $accepted);
             if ($diagnostic !== null) {
                 $diagnostics[] = $diagnostic;
@@ -156,12 +145,11 @@ final class ConfiguredKeywords
     /**
      * The keyword settings outside any document, reported once per build.
      *
+     * @param  array<string, mixed>  $config  the whole parsed file
      * @return list<Diagnostic>
      */
-    public static function forInstall(): array
+    public static function forInstall(array $config): array
     {
-        $config = app(BuildConfig::class)->all();
-
         $diagnostics = [];
         foreach (self::INSTALL_KEYWORDS as $path => [$accepted, $default]) {
             $diagnostic = self::report($config, $path, $default, $accepted);

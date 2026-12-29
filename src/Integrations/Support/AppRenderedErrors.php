@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Docuccino\Laravel\Integrations\Support;
 
-use Docuccino\Core\Extensions\Context\RouteContext;
+use Docuccino\Core\Extensions\Context\OperationContext;
 use Docuccino\Core\Extensions\Context\RouteNotes;
 
 /**
@@ -27,7 +27,7 @@ use Docuccino\Core\Extensions\Context\RouteNotes;
  * default is still the best answer anyone has, and an application with no handler never reaches here at
  * all. That is the whole gate: it keys on a renderer that says otherwise, never on a fold that failed.
  *
- * A {@see RouteContext::notes()} channel rather than a call between tiers, since the two live in separate
+ * A {@see OperationContext::notes()} channel rather than a call between tiers, since the two live in separate
  * integrations and a note is the channel a per-route fact already travels on. It carries no collector —
  * nothing reports it — and it is read back inside the same build, before the chain reaches the tiers that
  * ask.
@@ -37,13 +37,13 @@ final class AppRenderedErrors
     /** The {@see RouteNotes} channel; keyed by exception, valued by renderer. */
     public const CHANNEL = 'inferred-handler.app-rendered';
 
-    public static function record(RouteContext $context, string $exceptionFqcn, string $renderer): void
+    public static function record(OperationContext $context, string $exceptionFqcn, string $renderer): void
     {
         $context->notes()->record(self::CHANNEL, $exceptionFqcn, $renderer);
     }
 
     /** Whether the application's own handler renders this exact exception type on this route. */
-    public static function includes(RouteContext $context, string $exceptionFqcn): bool
+    public static function includes(OperationContext $context, string $exceptionFqcn): bool
     {
         return ($context->notes()->all()[self::CHANNEL][$exceptionFqcn] ?? []) !== [];
     }

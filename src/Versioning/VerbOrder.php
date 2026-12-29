@@ -143,7 +143,7 @@ final class VerbOrder
         $field = trim($field);
 
         if ($field === '' || $schema === '') {
-            $diagnostics[] = VersionChangeCollector::unapplicable(
+            $diagnostics[] = VerbDiagnostics::unapplicable(
                 $class,
                 sprintf('one of its %s declarations leaves `schema:` or `field:` empty', $declaration),
                 'A change declares what the API did BEFORE its version, and every verb but the rename names its field exactly as the code spells it today.',
@@ -164,7 +164,7 @@ final class VerbOrder
         $field = trim($removal->field);
 
         if ($field === '' || $schema === '') {
-            $diagnostics[] = VersionChangeCollector::unapplicable(
+            $diagnostics[] = VerbDiagnostics::unapplicable(
                 $class,
                 'one of its #[RemovedResponseField] declarations leaves `schema:` or `field:` empty',
                 'A change declares what the API did BEFORE its version, and a removal names the field as the versions before it published it.',
@@ -194,7 +194,7 @@ final class VerbOrder
         $enum = trim($enum);
 
         if ($enum === '') {
-            $diagnostics[] = VersionChangeCollector::unapplicable(
+            $diagnostics[] = VerbDiagnostics::unapplicable(
                 $class,
                 sprintf('one of its %s declarations leaves `enum:` empty', $declaration),
                 'A value belongs to a set, and the set is named by the enum class the document publishes it for.',
@@ -241,7 +241,7 @@ final class VerbOrder
         $in = ParameterLocations::read($rename->in);
 
         if ($in === null) {
-            $diagnostics[] = VersionChangeCollector::unapplicable($class, sprintf(
+            $diagnostics[] = VerbDiagnostics::unapplicable($class, sprintf(
                 'one of its #[RenamedParameter] declarations says `in: "%s"`, which names no parameter location',
                 $rename->in,
             ), sprintf('A parameter is in one of %s, spelled in any case.', ParameterLocations::quoted()));
@@ -258,7 +258,7 @@ final class VerbOrder
         // client sends `/things/42` — so no older version ever accepted another one, and moving the
         // expression would re-spell the path every id under that operation is minted from.
         if ($in === 'path') {
-            $diagnostics[] = VersionChangeCollector::unapplicable($class, sprintf(
+            $diagnostics[] = VerbDiagnostics::unapplicable($class, sprintf(
                 'one of its #[RenamedParameter] declarations renames the path parameter "%s", and a path parameter is named by the URL template it stands under rather than by anything a client sends',
                 $pair['to'],
             ), 'Nothing on the wire carries a path parameter\'s name, so no older version accepted it under another one. Rename a `query`, `header` or `cookie` parameter, and where the URL itself changed, publish the older one as a route of its own.');
@@ -280,7 +280,7 @@ final class VerbOrder
         $operation = trim($added->operation);
 
         if ($operation === '') {
-            $diagnostics[] = VersionChangeCollector::unapplicable(
+            $diagnostics[] = VerbDiagnostics::unapplicable(
                 $class,
                 'one of its #[AddedOperation] declarations names no operation',
                 'Write the operation the way the document names it — `POST /api/things`, an operationId, or either with a `*`.',
@@ -306,7 +306,7 @@ final class VerbOrder
         $to = trim($to);
 
         if ($from === '' || $to === '') {
-            $diagnostics[] = VersionChangeCollector::unapplicable($class, sprintf(
+            $diagnostics[] = VerbDiagnostics::unapplicable($class, sprintf(
                 'one of its %s declarations leaves `from:` or `to:` empty',
                 $declaration,
             ));
@@ -315,7 +315,7 @@ final class VerbOrder
         }
 
         if ($from === $to) {
-            $diagnostics[] = VersionChangeCollector::unapplicable($class, sprintf(
+            $diagnostics[] = VerbDiagnostics::unapplicable($class, sprintf(
                 'one of its %s declarations renames "%s" to itself',
                 $declaration,
                 $from,

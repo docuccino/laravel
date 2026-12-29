@@ -37,7 +37,6 @@ use Docuccino\Laravel\Integrations\SpatieData\DataSchema;
 use Docuccino\Laravel\Integrations\SpatieData\DataValidationRules;
 use Docuccino\Laravel\Integrations\Support\DateWireFormat;
 use Docuccino\Laravel\Integrations\Validation\RuleOrdering;
-use Docuccino\Laravel\Integrations\Validation\RuleSetNormalizer;
 use Docuccino\Laravel\Integrations\Validation\ValidationIntegration;
 use Docuccino\Laravel\Tests\Fixtures\Dates\HeritableDate;
 use Docuccino\Laravel\Tests\Fixtures\Dates\RestatedDate;
@@ -335,7 +334,7 @@ it('keeps the recovered wire format under a rules() override that says less', fu
 
     $rules = (new DataValidationRules)->build(DateOverrideData::class, $metadata, $engine, $override, $converter);
     $schema = SchemaNotes::rendered((new DefaultValidationRulesToSchema(ValidationIntegration::transformers()))
-        ->convert((new RuleOrdering)->order((new RuleSetNormalizer)->normalize($rules)), $converter)->schema);
+        ->convert((new RuleOrdering)->order(ruleSetNormalizer()->normalize($rules)), $converter)->schema);
 
     expect($schema['properties']['restatedDate']['format'])->toBe('date-time')
         ->and($schema['properties']['statedFormat'])->not->toHaveKey('format')

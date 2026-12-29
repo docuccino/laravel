@@ -93,7 +93,7 @@ it('reads the closed set of versions off the documents themselves, sorted', func
         'duplicate' => ['api_version' => [], 'info' => ['version' => '2026-06-01']],
     ]);
 
-    expect((new ConfiguredDocuments)->apiVersions())->toBe(['2026-06-01', '2026-12-01']);
+    expect(app(ConfiguredDocuments::class)->apiVersions())->toBe(['2026-06-01', '2026-12-01']);
 });
 
 /*
@@ -108,7 +108,7 @@ it('orders the set as versions rather than as bytes', function (): void {
         'two' => ['api_version' => [], 'info' => ['version' => '1.2.0']],
     ]);
 
-    expect((new ConfiguredDocuments)->apiVersions())->toBe(['1.2.0', '1.9.0', '1.10.0']);
+    expect(app(ConfiguredDocuments::class)->apiVersions())->toBe(['1.2.0', '1.9.0', '1.10.0']);
 });
 
 it('falls back to byte order only for a set no version grammar reads', function (): void {
@@ -118,11 +118,11 @@ it('falls back to byte order only for a set no version grammar reads', function 
     ]);
 
     // Neither all dates nor all semver: nothing can order them, and byte order is at least deterministic.
-    expect((new ConfiguredDocuments)->apiVersions())->toBe(['2026-06-01', 'beta']);
+    expect(app(ConfiguredDocuments::class)->apiVersions())->toBe(['2026-06-01', 'beta']);
 });
 
 it('enumerates nothing when the application configures no version', function (): void {
     setDocuments(['default' => ['info' => ['version' => '1.0.0']]]);
 
-    expect((new ConfiguredDocuments)->apiVersions())->toBe([]);
+    expect(app(ConfiguredDocuments::class)->apiVersions())->toBe([]);
 });

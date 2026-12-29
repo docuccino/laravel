@@ -6,12 +6,15 @@ use Docuccino\Core\Extensions\Context\RepresentationPolicy;
 use Docuccino\Core\Extensions\Schema\ComponentRegistry;
 use Docuccino\Core\Extensions\Schema\SchemaConverter;
 use Docuccino\Core\Inference\NullTypeEngine;
+use Docuccino\Core\Tests\Fixtures\UnreadableIdentityRequestClass;
+use Docuccino\Core\Tests\Support\StatedTypes;
 use Docuccino\Laravel\Integrations\Support\PageComponent;
 use Docuccino\Laravel\Integrations\Support\PageLinks;
 use Docuccino\Laravel\Integrations\Support\PaginationEnvelope;
 use Docuccino\Laravel\Integrations\Support\PaginationTerminalVisitor;
 use Docuccino\Laravel\Integrations\Support\SpatieDataEnvelope;
 use Docuccino\Laravel\Tests\Fixtures\ApiResources\ArticleResource;
+use Docuccino\Laravel\Tests\Fixtures\ComponentNames\Api\UserData;
 
 /**
  * The kind → name and kind → sentence tables {@see PageComponent} publishes through, and the four
@@ -68,6 +71,33 @@ it('names a page of an item type after the item and the kind', function (string 
     'simple' => ['simple', 'ArticleResourceSimplePage'],
     'cursor' => ['cursor', 'ArticleResourceCursorPage'],
 ]);
+
+it('identifies a page by what its item is pinned to', function (string $item, string $expected) use ($converter, $items): void {
+    // Moving or renaming the item's class leaves its pin alone, so it leaves the page's identity alone too.
+    $context = $converter();
+    PageComponent::reference($context, 'simple', $item, $items, ['type' => 'object']);
+
+    expect(array_values($context->components()->schemaIds()))->toBe([$expected]);
+})->with([
+    'pinned' => [UserData::class, 'user.public.v1#simplePage'],
+    'not pinned' => [ArticleResource::class, ArticleResource::class.'#simplePage'],
+    'not a class PHP can load' => ['App\\Missing\\Article', 'App\\Missing\\Article#simplePage'],
+]);
+
+it('reads an item\'s declared name only once it has a page to name', function () use ($converter, $items): void {
+    $page = static fn (array $items): ?array => PageComponent::reference($converter(), 'length', UnreadableIdentityRequestClass::class, $items, ['type' => 'object']);
+
+    expect($page(['type' => 'object']))->toBeNull()
+        ->and(static fn (): ?array => $page($items))->toThrow(TypeError::class, 'SchemaName::__construct()');
+});
+
+it('names a page of a type only the lookup knows', function () use ($items): void {
+    $components = new ComponentRegistry;
+    $context = new SchemaConverter([], new NullTypeEngine, $components, new RepresentationPolicy(paginationComponents: true), types: new StatedTypes);
+
+    expect(PageComponent::reference($context, 'cursor', StatedTypes::ENUM, $items, ['type' => 'object']))->toBe(['$ref' => '#/components/schemas/InvoiceStatus'])
+        ->and($components->schemaIds())->toBe(['InvoiceStatus' => 'billing-status#cursorPage']);
+});
 
 it('covers every paginator kind the terminal table can report', function () use ($converter, $items): void {
     // The dataset above only proves the rows it lists. This reads the source of truth — a kind nothing

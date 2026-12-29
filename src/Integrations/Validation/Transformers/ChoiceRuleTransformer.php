@@ -9,7 +9,6 @@ use Docuccino\Core\Extensions\Contracts\RuleTransformer;
 use Docuccino\Core\Extensions\Contracts\SchemaContext;
 use Docuccino\Core\Extensions\Schema\EnumComponent;
 use Docuccino\Core\Extensions\Schema\EnumDecoration;
-use Docuccino\Core\Extensions\Schema\EnumReflection;
 use Docuccino\Core\Extensions\Validation\ValidationField;
 use Docuccino\Core\Extensions\Validation\ValidationRule;
 use Docuccino\Laravel\Integrations\Validation\ChoiceValues;
@@ -58,7 +57,7 @@ final class ChoiceRuleTransformer implements RuleTransformer
         }
 
         $types = $field->types();
-        $enum = ChoiceValues::of($rule, $types);
+        $enum = ChoiceValues::of($rule, $types, $context);
 
         if ($types === []) {
             $field->setType(is_int($enum[0] ?? null) ? 'integer' : 'string');
@@ -69,19 +68,21 @@ final class ChoiceRuleTransformer implements RuleTransformer
             return;
         }
 
+        $lookup = EnumComponent::types($context);
+
         // The enum's declaring file answers the values, the names and the prose, whichever way this
         // goes, so it keys the fragment: adding a case, or a #[CaseDescription], re-documents the
         // request that lists it.
-        $file = $rule->note === null ? null : EnumReflection::file($rule->note);
+        $file = $rule->note === null ? null : $lookup->enumFile($rule->note);
         if ($file !== null) {
             $context->dependsOn($file);
         }
 
-        $wholeEnum = $this->wholeEnum($enum, $rule->note);
+        $wholeEnum = $this->wholeEnum($enum, $rule->note, $context);
 
         // The component publishes the cases' own values, so a list cast to another type (`string` beside an
         // int-backed enum) publishes its own copy.
-        $reference = $wholeEnum === null || ($types !== [] && ! self::sameValues($enum, EnumReflection::values($wholeEnum)))
+        $reference = $wholeEnum === null || ($types !== [] && ! self::sameValues($enum, $lookup->enumValues($wholeEnum)))
             ? null
             : $this->reference($wholeEnum, $context);
         if ($reference !== null) {
@@ -118,13 +119,14 @@ final class ChoiceRuleTransformer implements RuleTransformer
      *
      * @param  list<bool|float|int|string>  $enum
      */
-    private function wholeEnum(array $enum, ?string $fqcn): ?string
+    private function wholeEnum(array $enum, ?string $fqcn, SchemaContext $context): ?string
     {
-        if ($fqcn === null || ! enum_exists($fqcn)) {
+        $lookup = EnumComponent::types($context);
+        if ($fqcn === null || ! $lookup->isEnum($fqcn)) {
             return null;
         }
 
-        $cases = array_map(strval(...), EnumReflection::values($fqcn));
+        $cases = array_map(strval(...), $lookup->enumValues($fqcn));
         $stated = array_map(strval(...), $enum);
 
         sort($cases);
@@ -198,12 +200,12 @@ final class ChoiceRuleTransformer implements RuleTransformer
      */
     private function decorate(array $enum, ?string $note, ValidationField $field, SchemaContext $context): array
     {
-        [$descriptions, $unreadable] = $note === null ? [[], []] : EnumReflection::descriptions($note);
+        [$descriptions, $unreadable] = $note === null ? [[], []] : EnumComponent::types($context)->enumDescriptions($note);
 
         $decorated = EnumDecoration::apply(
             ['enum' => $enum],
             $context->representation()->enumNaming,
-            self::names(array_map(static fn (bool|float|int|string $value): string => is_bool($value) ? var_export($value, true) : (string) $value, $enum), $note),
+            self::names(array_map(static fn (bool|float|int|string $value): string => is_bool($value) ? var_export($value, true) : (string) $value, $enum), $note, $context),
             $descriptions,
         );
 
@@ -226,11 +228,12 @@ final class ChoiceRuleTransformer implements RuleTransformer
      * @param  list<string>  $strings
      * @return list<string>
      */
-    public static function names(array $strings, ?string $note): array
+    public static function names(array $strings, ?string $note, SchemaContext $context): array
     {
-        if ($note !== null && enum_exists($note)) {
-            $cases = array_map(strval(...), EnumReflection::values($note));
-            $byValue = array_combine($cases, EnumReflection::names($note));
+        $lookup = EnumComponent::types($context);
+        if ($note !== null && $lookup->isEnum($note)) {
+            $cases = array_map(strval(...), $lookup->enumValues($note));
+            $byValue = array_combine($cases, $lookup->enumNames($note));
 
             $mapped = [];
             foreach ($strings as $value) {

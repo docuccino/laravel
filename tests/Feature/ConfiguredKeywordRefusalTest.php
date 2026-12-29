@@ -147,7 +147,7 @@ beforeEach(function (): void {
 it('exercises every keyword setting the catalogue reads', function (): void {
     // The dataset below only proves the rows it lists, so the list is held to the catalogue rather than
     // trusted: a keyword setting added with no row here would otherwise pass this file in silence.
-    expect(array_keys(keywordSettingRows()))->toBe(array_keys(ConfiguredKeywords::catalogue()));
+    expect(array_keys(keywordSettingRows()))->toBe(array_keys(ConfiguredKeywords::catalogue(ViewerConfig::KEYWORDS)));
 });
 
 it('answers the shipped default and reports it, the same way, for every keyword setting', function (
@@ -225,7 +225,7 @@ it('says nothing about the keywords the shipped configuration ships with', funct
 /** And nothing about the keywords written out in full, every one of them, in every accepted spelling. */
 it('says nothing about a configuration whose keywords are keywords', function (): void {
     foreach (keywordSettingRows() as $path => [, $configure]) {
-        foreach (ConfiguredKeywords::catalogue()[$path][0] as $keyword) {
+        foreach (ConfiguredKeywords::catalogue(ViewerConfig::KEYWORDS)[$path][0] as $keyword) {
             $configure($keyword);
 
             expect(keywordRefusals())->toBe([], $path.' refused its own accepted value '.$keyword);

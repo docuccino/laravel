@@ -33,7 +33,7 @@ final class NotInRuleTransformer implements RuleTransformer
     {
         // Read in the type the other rules declare, as `in` is; an entry no value of that type equals
         // excludes nothing.
-        $values = ChoiceValues::of($rule, $field->types());
+        $values = ChoiceValues::of($rule, $field->types(), $context);
         if ($values === []) {
             return;
         }

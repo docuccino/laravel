@@ -4,15 +4,11 @@ declare(strict_types=1);
 
 namespace Docuccino\Laravel\Integrations\Validation;
 
-use Illuminate\Foundation\Http\Middleware\TrimStrings;
-use Illuminate\Support\Str;
-use ReflectionProperty;
-
 /**
  * What Laravel's default middleware does to a blank request string: `TrimStrings` clears it with
  * `Str::trim()` and `ConvertEmptyStringsToNull` turns the empty result into null before any rule runs, so
  * a nullable field no refusing rule holds to account takes it as the null. The one place that says which
- * strings, at which keys, and which rules refuse.
+ * strings and which rules refuse; the untrimmed keys are handed in.
  */
 final class BlankString
 {
@@ -40,9 +36,6 @@ final class BlankString
      */
     public const array REFUSED_BY = ['accepted', 'declined', 'filled', 'missing', 'required'];
 
-    /** @var list<string>|null */
-    private static ?array $untrimmed = null;
-
     /** Whether `$rule` refuses a blank on its own. */
     public static function refusedBy(string $rule): bool
     {
@@ -50,30 +43,13 @@ final class BlankString
     }
 
     /**
-     * The strings read as null at a field path: every blank, or only the empty string at a key the
-     * framework's own `TrimStrings` leaves untrimmed (`password` and its kin). A list an application
-     * configures itself is not read, so its keys are treated as trimmed.
-     */
-    public static function at(string $path): string
-    {
-        $untrimmed = self::untrimmed();
-
-        return $untrimmed !== [] && Str::is($untrimmed, $path) ? self::EMPTY : self::PATTERN;
-    }
-
-    /**
-     * The keys the installed `TrimStrings` skips by default.
+     * The strings read as null at a field path: every blank, or only the empty string at one of the
+     * `$untrimmed` keys, each a whole path ({@see ValidationIntegration::untrimmed()}).
      *
-     * @return list<string>
+     * @param  list<string>  $untrimmed
      */
-    public static function untrimmed(): array
+    public static function at(string $path, array $untrimmed): string
     {
-        if (self::$untrimmed !== null) {
-            return self::$untrimmed;
-        }
-
-        $except = property_exists(TrimStrings::class, 'except') ? (new ReflectionProperty(TrimStrings::class, 'except'))->getDefaultValue() : [];
-
-        return self::$untrimmed = is_array($except) ? array_values(array_filter($except, is_string(...))) : [];
+        return in_array($path, $untrimmed, true) ? self::EMPTY : self::PATTERN;
     }
 }
