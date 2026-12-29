@@ -36,7 +36,7 @@ it('emits the flagship QB list document byte-identical to its committed golden',
     // parameters (QB integration) and the {data,links,meta} envelope (resource integration, D3).
     $raw['integrations'] = ['query_builder' => ['pagination_terminals' => ['paginateList']]];
 
-    $config = app(DocumentConfigFactory::class)->make('qb-list', $raw, 'skeleton');
+    $config = app(DocumentConfigFactory::class)->make('qb-list', $raw);
     $emitted = (new UirEmitter)->emit(app(DocumentGenerator::class)->generate($config, app(TypeEngine::class))->document);
 
     assertGolden('workbench-qb-list.uir.json', $emitted);

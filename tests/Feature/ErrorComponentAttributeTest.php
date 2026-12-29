@@ -684,8 +684,7 @@ it('documents a route whose exception mistyped the attribute, and prints no path
     // `#[ErrorComponent(5)]` is a one-character typo, and constructing the attribute to find out throws a
     // `TypeError` whose message names the absolute path of the file it was written on. Reading the
     // arguments instead keeps the route buildable: the class simply named nothing, which is what a
-    // malformed argument says. A build that let the throw out would collapse the route to a skeleton and
-    // put this machine's paths into the emitted document.
+    // malformed argument says. A build that let the throw out would cost the document the whole route.
     $result = declaringBuild([
         'first' => [MistypedNameException::class, 409],
         'second' => [MistypedNameException::class, 409],

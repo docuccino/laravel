@@ -4,15 +4,10 @@ declare(strict_types=1);
 
 use Docuccino\Core\Diff\ChangeKind;
 use Docuccino\Core\Diff\DocumentDiffer;
-use Docuccino\Core\Draft\OperationDraft;
 use Docuccino\Core\Emit\EmitOptions;
 use Docuccino\Core\Emit\Formats;
 use Docuccino\Core\Emit\UirEmitter;
-use Docuccino\Core\Extensions\Context\RouteContext;
-use Docuccino\Core\Extensions\Contracts\OperationExtension;
-use Docuccino\Core\Extensions\Contracts\OperationPhase;
 use Docuccino\Core\SpecValidation\OpenApiMetaSchema;
-use Docuccino\Laravel\Facades\Docuccino;
 use Docuccino\Laravel\Tests\Fixtures\RouteConstraints\ConstraintController;
 use Docuccino\Laravel\Tests\Fixtures\RouteConstraints\DeclaredIdController;
 use Docuccino\Laravel\Tests\Fixtures\RouteConstraints\OptionalSegmentController;
@@ -101,21 +96,6 @@ it('names every form alike whichever site sets the operationId', function (calla
     'a declared #[OperationId]' => [static fn (Router $router) => $router->get('api/zz-pages/{page?}', [DeclaredIdController::class, 'show'])->name('pages.show'), null, [
         '/api/zz-pages' => 'pages.fetch.without-page', '/api/zz-pages/{page}' => 'pages.fetch',
     ]],
-    'the skeleton a failed build publishes' => [static function (Router $router): void {
-        $router->get('api/zz-pages/{page?}', [OptionalSegmentController::class, 'page'])->name('pages.show');
-        Docuccino::extend(new class implements OperationExtension
-        {
-            public function phase(): OperationPhase
-            {
-                return OperationPhase::Finalize;
-            }
-
-            public function handle(OperationDraft $operation, RouteContext $context): void
-            {
-                throw new RuntimeException('boom');
-            }
-        });
-    }, null, ['/api/zz-pages' => 'pages.show.without-page', '/api/zz-pages/{page}' => 'pages.show']],
     'a minted id' => [static fn (Router $router) => $router->get('api/zz-pages/{page?}', [OptionalSegmentController::class, 'page']), null, [
         '/api/zz-pages' => 'get.api.zz-pages', '/api/zz-pages/{page}' => 'get.api.zz-pages.@page',
     ]],

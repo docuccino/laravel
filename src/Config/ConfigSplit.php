@@ -71,6 +71,7 @@ final class ConfigSplit
 
         return array_values(array_filter([
             self::migration($build, $stale),
+            self::removed(),
             ...self::viewerReport($build),
         ]));
     }
@@ -107,9 +108,8 @@ final class ConfigSplit
      *
      * The depth each branch stops at is {@see FRAMEWORK_KEYS}: `enabled` is the framework's outright,
      * `cache` and a document bag are shared and so are read one level in, and everything else is judged
-     * whole. A path counts only where the shipped `docuccino.yaml` declares it, which every key the
-     * framework file used to hold still is: a renamed or removed setting sat inside a section that
-     * remains.
+     * whole. A path counts only where the shipped `docuccino.yaml` declares it: a setting removed since
+     * has nowhere to be moved to.
      *
      * @return list<array{path: list<string>, value: mixed}>
      */
@@ -224,6 +224,20 @@ final class ConfigSplit
                 ConfigFile::NAME,
             ),
         );
+    }
+
+    /**
+     * `on_route_error`, which the framework's file could hold and no file can now. Not a stale key: those
+     * are what an author is told to write into `docuccino.yaml`.
+     */
+    private static function removed(): ?Diagnostic
+    {
+        return config()->has('docuccino.on_route_error') ? new Diagnostic(
+            severity: Severity::Warning,
+            code: self::STALE_KEYS,
+            message: 'config/docuccino.php sets on_route_error, which is no longer a setting: a route that fails to build is always left out of the document and reported.',
+            help: 'Delete it from config/docuccino.php.',
+        ) : null;
     }
 
     /**

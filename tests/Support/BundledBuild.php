@@ -115,14 +115,14 @@ final class BundledBuild
     /** The bundle, beside the settings of the document it is for. */
     public static function read(string $json, string $key): FactsBundle
     {
-        return FactsBundle::read($json, app(DocumentConfigFactory::class)->make($key, documentSettings($key), 'skeleton')->documentSecurity());
+        return FactsBundle::read($json, app(DocumentConfigFactory::class)->make($key, documentSettings($key))->documentSecurity());
     }
 
-    /** The document a bundle in any state makes, under either setting for a route that fails. */
-    public static function publish(FactsBundle $bundle, string $key, string $onRouteError = 'skeleton'): string
+    /** The document a bundle in any state makes. */
+    public static function publish(FactsBundle $bundle, string $key): string
     {
         self::standIn($bundle);
-        $config = app(DocumentConfigFactory::class)->make($key, documentSettings($key), $onRouteError);
+        $config = app(DocumentConfigFactory::class)->make($key, documentSettings($key));
 
         return (new UirEmitter)->emit(app(DocumentGenerator::class)->generate($config, app(TypeEngine::class), assembling: BundledTypes::assembling())->document);
     }

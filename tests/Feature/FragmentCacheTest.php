@@ -477,7 +477,7 @@ it('keys auth config whether or not an auth package is installed', function (): 
         $raw['integrations'][$integration]['enabled'] = false;
     }
 
-    $extensions = DefaultExtensions::all(app(DocumentConfigFactory::class)->make('default', $raw, 'skeleton'));
+    $extensions = DefaultExtensions::all(app(DocumentConfigFactory::class)->make('default', $raw));
 
     expect($extensions)->toContain(AuthConfigDigestContributor::class)
         ->and($extensions)->not->toContain(SanctumDigestContributor::class);
@@ -490,9 +490,9 @@ it('gates each integration environment-digest contributor with its integration',
     $raw = documentSettings();
     $factory = app(DocumentConfigFactory::class);
 
-    $enabled = DefaultExtensions::all($factory->make('default', $raw, 'skeleton'));
+    $enabled = DefaultExtensions::all($factory->make('default', $raw));
     $raw['integrations']['spatie_data']['enabled'] = false;
-    $disabled = DefaultExtensions::all($factory->make('default', $raw, 'skeleton'));
+    $disabled = DefaultExtensions::all($factory->make('default', $raw));
 
     expect($enabled)->toContain(SpatieDataDigestContributor::class)
         ->and($disabled)->not->toContain(SpatieDataDigestContributor::class);
@@ -524,7 +524,7 @@ it('invalidates every fragment when one extension INSTANCE is reconfigured', fun
     $build = static function (string $title) use ($engine): void {
         /** @var array<string, mixed> $raw */
         $raw = documentSettings();
-        $config = app(DocumentConfigFactory::class)->make('default', $raw, 'skeleton');
+        $config = app(DocumentConfigFactory::class)->make('default', $raw);
         app(DocumentGenerator::class)->generate($config, $engine, [new ConfiguredMarker($title)]);
     };
 

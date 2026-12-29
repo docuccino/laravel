@@ -146,8 +146,8 @@ it('reads the set the shipped configuration states for every keyword setting it 
 
     expect($wrong)->toBe([], 'settings whose accepted set disagrees with the file that declares it')
         // Anti-vacuity: a comment scan that stopped matching would agree with an empty catalogue.
-        ->and(count($catalogue))->toBeGreaterThanOrEqual(9)
-        ->and(count($shipped))->toBeGreaterThanOrEqual(9);
+        ->and(count($catalogue))->toBeGreaterThanOrEqual(8)
+        ->and(count($shipped))->toBeGreaterThanOrEqual(8);
 });
 
 it('answers the default the shipped configuration shows beside every keyword setting', function (): void {
@@ -294,11 +294,6 @@ function keywordBranchSites(): array
             DocumentConfig::ERROR_RESPONSES,
             ['php/laravel/src/Extensions/ErrorResponsesExtension.php', 'php/laravel/src/Extensions/ImplicitResponsesExtension.php'],
             ['$context->document->errorResponses'],
-        ],
-        'on_route_error' => [
-            DocumentConfig::ON_ROUTE_ERRORS,
-            ['php/laravel/src/Pipeline/DocumentGenerator.php'],
-            ['$document->onRouteError'],
         ],
         'viewer.source' => [
             ViewerConfig::SOURCES,

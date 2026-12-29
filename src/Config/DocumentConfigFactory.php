@@ -31,7 +31,7 @@ final readonly class DocumentConfigFactory
     /**
      * @param  array<string, mixed>  $config
      */
-    public function make(string $key, array $config, string $onRouteError): DocumentConfig
+    public function make(string $key, array $config): DocumentConfig
     {
         // The choke point for path handling: relativise before anything reads the bag, so the emitted
         // `configHash` describes what paths mean rather than this machine's layout.
@@ -81,7 +81,6 @@ final readonly class DocumentConfigFactory
                 Hydrate::stringList($config['overlays'] ?? []),
                 static fn (string $pattern): bool => ConfinedPath::holdable($pattern) !== null,
             )),
-            onRouteError: $onRouteError,
             security: $security,
             tags: $tags,
             representation: Hydrate::map($config['representation'] ?? []),

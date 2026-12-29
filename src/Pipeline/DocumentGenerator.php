@@ -27,7 +27,6 @@ use Docuccino\Core\Identity\OperationIdentities;
 use Docuccino\Core\Inference\ReportsBootFailure;
 use Docuccino\Core\Inference\TypeEngine;
 use Docuccino\Core\Overlay\OverlayDocument;
-use Docuccino\Core\Patch\Contribution;
 use Docuccino\Core\Pipeline\Assembler;
 use Docuccino\Core\Pipeline\BuildWorkers;
 use Docuccino\Core\Pipeline\FragmentCache;
@@ -38,7 +37,6 @@ use Docuccino\Core\Provenance\MessagePaths;
 use Docuccino\Core\Provenance\RootRelativeSourcePathResolver;
 use Docuccino\Core\SpecValidation\Finding;
 use Docuccino\Core\SpecValidation\Validator;
-use Docuccino\Core\Support\RouteOperationId;
 use Docuccino\Laravel\Engine\LazyTypeEngine;
 use Docuccino\Laravel\Integrations\Validation\UnreadRuleNotices;
 use Docuccino\Laravel\Registry\ConfigDiagnostics;
@@ -58,8 +56,8 @@ use Throwable;
 /**
  * The document pipeline (design §5): resolve extensions late, discover routes, build each operation
  * in phased isolation, stamp identities on the way out of the fragment cache, assemble, apply
- * overlays/transformers, validate against the bundled UIR schema. A broken route yields a skeleton
- * (or is omitted) plus an error diagnostic — never a dead build. {@see DocumentBuilder} is the config-facade callers use to feed it.
+ * overlays/transformers, validate against the bundled UIR schema. A broken route is left out and
+ * reported, never a dead build. {@see DocumentBuilder} is what callers use to feed it.
  *
  * @internal
  */
@@ -88,6 +86,7 @@ final class DocumentGenerator
         // project root the ladder still runs, so the fallback degrades rather than publishing a path.
         private readonly MessagePaths $messagePaths = new MessagePaths(new RootRelativeSourcePathResolver('')),
         ?BuildWorkers $workers = null,
+        private readonly BuildFailure $failure = new BuildFailure(new RootRelativeSourcePathResolver('')),
     ) {
         $this->cache = $cache ?? FragmentCache::disabled();
         $this->workers = $workers ?? BuildWorkers::none();
@@ -682,7 +681,9 @@ final class DocumentGenerator
             if ($context === null) {
                 $components->restore($snapshot);
 
-                return $this->onFailure($descriptor, $document, $documentId, $path, $method, 'action could not be reflected', $bag);
+                $bag->add($this->routeFailed($descriptor, $method, $this->contextBuilder->problem($descriptor)));
+
+                return null;
             }
 
             $operation = $keepsFacts ? OperationDraft::keepingFacts() : new OperationDraft;
@@ -712,7 +713,9 @@ final class DocumentGenerator
         } catch (Throwable $exception) {
             $components->restore($snapshot);
 
-            return $this->onFailure($descriptor, $document, $documentId, $path, $method, $exception->getMessage(), $bag);
+            $bag->add($this->routeFailed($descriptor, $method, $exception));
+
+            return null;
         }
     }
 
@@ -804,9 +807,9 @@ final class DocumentGenerator
             $bag->add(new Diagnostic(
                 severity: Severity::Error,
                 code: 'webhook.build-failed',
-                message: sprintf('Failed to document the webhook "%s": %s', $webhook->name, $this->messagePaths->relative($exception->getMessage())),
+                message: sprintf('The webhook "%s" was left out of the document, because it failed to build: %s', $webhook->name, $this->reason($exception)),
                 routeSignature: $webhook->signature(),
-                help: 'The webhook is not in the document.',
+                help: $this->failure->help($exception, 'the webhook class '.$webhook->class),
             ));
 
             return null;
@@ -1005,52 +1008,38 @@ final class DocumentGenerator
         return $fragment->withRenamedComponents($schemas, $responses, $securitySchemes);
     }
 
-    private function onFailure(
-        RouteDescriptor $descriptor,
-        DocumentConfig $document,
-        string $documentId,
-        string $path,
-        string $method,
-        string $reason,
-        DiagnosticCollector $bag,
-    ): ?OperationFragment {
+    /**
+     * A route that would not build is left out, whatever had been worked out about it: an operation
+     * publishing less than the build knows says something false, and with no `security` it says anybody
+     * may call it. The same goes for a webhook.
+     */
+    private function routeFailed(RouteDescriptor $descriptor, string $method, Throwable|string $failure): Diagnostic
+    {
         $signature = $descriptor->signature($method);
 
-        $bag->add(new Diagnostic(
+        return new Diagnostic(
             severity: Severity::Error,
             code: 'route.build-failed',
-            // The reason is usually a thrown message, which is where a machine path gets in; the
-            // signature is ours, so it is composed around the scrubbed half, never through it.
-            message: sprintf('Failed to document %s: %s', $signature, $this->messagePaths->relative($reason)),
+            // The signature is composed around the scrubbed reason, never through it: it reads like a path.
+            message: sprintf('%s was left out of the document, because it failed to build: %s', $signature, $this->reason($failure)),
             routeSignature: $signature,
-            help: $document->onRouteError === 'omit' ? 'Route omitted from the document.' : 'A skeleton operation was emitted in its place.',
-        ));
-
-        if ($document->onRouteError === 'omit') {
-            return null;
-        }
-
-        $operation = new OperationDraft;
-        $operation->setDescription('Documentation could not be generated for this route.', Contribution::fallback());
-        // A skeleton is still an operation a client generator will name a method after, so it owes an
-        // operationId like any other. The strategies that read the ACTION cannot answer here — the
-        // action is what could not be read — so this is the route's own name, or the mint that stands
-        // in for one, and never the empty field that leaves the generator to invent a name.
-        $operation->setOperationId(
-            RouteOperationId::forRoute($descriptor, $method, $descriptor->name === '' ? null : $descriptor->name),
-            Contribution::fallback(),
-        );
-
-        return $this->stamped(
-            new OperationFragment($path, $method, $operation->freeze(), $signature),
-            $this->identity->operationId($documentId, $method, $path, $descriptor->domain),
+            help: $this->failure->help($failure, match ($descriptor->action) {
+                null, '' => 'this route',
+                'Closure' => 'the closure of this route',
+                default => ltrim($descriptor->action, '\\'),
+            }),
         );
     }
 
+    /** What was thrown, or found missing, in words that may be published. */
+    private function reason(Throwable|string $failure): string
+    {
+        return $this->messagePaths->relative(is_string($failure) ? $failure : (trim($failure->getMessage()) ?: $failure::class));
+    }
+
     /**
-     * The fragment with its identity tree on it. A stored fragment carries none, so every path that
-     * hands one on — cold, warm, and the skeleton a failed route leaves behind — comes through here,
-     * and warm ids are cold ids by construction.
+     * The fragment with its identity tree on it. A stored fragment carries none, and cold and warm
+     * both come through here, so warm ids are cold ids by construction.
      */
     private function stamped(OperationFragment $fragment, string $operationId): OperationFragment
     {

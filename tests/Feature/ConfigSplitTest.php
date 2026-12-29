@@ -36,7 +36,7 @@ function configSplitDiagnostics(string $code): array
 it('refuses to build an application whose settings are all still in the framework config', function (): void {
     BuildSettings::none();
     config()->set('docuccino.documents.default.routes.include', ['api/*']);
-    config()->set('docuccino.on_route_error', 'omit');
+    config()->set('docuccino.lint.tags.enabled', true);
 
     $errors = configSplitDiagnostics('config.not-migrated');
 
@@ -47,7 +47,7 @@ it('refuses to build an application whose settings are all still in the framewor
         ->and($errors[0]->message)->toContain('There is no docuccino.yaml')
         ->and($errors[0]->message)->toContain('2 settings the build no longer reads')
         ->and($errors[0]->message)->toContain('documents.default.routes')
-        ->and($errors[0]->message)->toContain('on_route_error')
+        ->and($errors[0]->message)->toContain('lint')
         // The remedy is the move itself, named as a move: `docuccino:install` publishes a file with
         // none of these in it, so pointing at it here would answer with the wrong document.
         ->and($errors[0]->help)->toContain('Write the settings you still want into docuccino.yaml')
@@ -84,6 +84,17 @@ it('warns that build settings beside a configuration file were ignored', functio
         ->and($warnings[0]->message)->toContain('1 setting the build does not read')
         ->and($warnings[0]->message)->toContain('lint')
         ->and($warnings[0]->help)->toContain('Nothing there is merged over docuccino.yaml');
+});
+
+it('says a removed setting is gone, and never to move it', function (): void {
+    config()->set('docuccino.on_route_error', 'omit');
+
+    $warnings = configSplitDiagnostics('config.stale-php-keys');
+
+    expect($warnings)->toHaveCount(1)
+        ->and($warnings[0]->message)->toContain('sets on_route_error, which is no longer a setting')
+        ->and($warnings[0]->help)->toBe('Delete it from config/docuccino.php.')
+        ->and(ConfigSplit::staleKeys())->toBe([]);
 });
 
 it('really does not read them', function (): void {

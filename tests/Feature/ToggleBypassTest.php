@@ -38,7 +38,7 @@ function resolvedWith(string $integration, bool $enabled): ResolvedExtensions
     $raw = documentSettings();
     $raw['integrations'][$integration]['enabled'] = $enabled;
 
-    $document = app(DocumentConfigFactory::class)->make('default', $raw, 'skeleton');
+    $document = app(DocumentConfigFactory::class)->make('default', $raw);
 
     return app(ExtensionRegistry::class)->resolve(app(), DefaultExtensions::all($document), []);
 }

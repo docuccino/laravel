@@ -64,7 +64,7 @@ function readPath(array $config, string $key): mixed
  */
 function documentFrom(array $raw, string $basePath = '/checkout/one'): DocumentConfig
 {
-    return (new DocumentConfigFactory($basePath, app()))->make('default', $raw, 'skeleton');
+    return (new DocumentConfigFactory($basePath, app()))->make('default', $raw);
 }
 
 /** Path-like keys that SHAPE the document, so they are digested by `hash()`. */

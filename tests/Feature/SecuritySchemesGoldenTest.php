@@ -33,7 +33,7 @@ it('emits a secured document byte-identical to its committed golden', function (
         'document' => [['oauth2' => ['forms:read']], ['apiKey' => []]],
     ];
 
-    $config = app(DocumentConfigFactory::class)->make('secured', $raw, 'skeleton');
+    $config = app(DocumentConfigFactory::class)->make('secured', $raw);
     $emitted = (new UirEmitter)->emit(app(DocumentGenerator::class)->generate($config, app(TypeEngine::class))->document);
 
     assertGolden('workbench-secured.uir.json', $emitted);

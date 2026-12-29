@@ -30,7 +30,7 @@ function describeRoutes(callable $routes): array
     $router = app('router');
     $routes($router);
 
-    $config = app(DocumentConfigFactory::class)->make('default', documentSettings(), 'skeleton');
+    $config = app(DocumentConfigFactory::class)->make('default', documentSettings());
 
     return (function () use ($config) {
         $result = app(DocumentGenerator::class)->generate($config, app(TypeEngine::class));
@@ -76,7 +76,7 @@ it('emits the same bytes whether the described file is CRLF or LF', function ():
     $router = app('router');
     $router->get('api/described', [DescribedController::class, 'index']);
 
-    $config = app(DocumentConfigFactory::class)->make('default', documentSettings(), 'skeleton');
+    $config = app(DocumentConfigFactory::class)->make('default', documentSettings());
 
     $emit = static function () use ($config): string {
         $document = app(DocumentGenerator::class)->generate($config, app(TypeEngine::class))->document;

@@ -47,7 +47,7 @@ function routeFilterSettings(mixed $filter = null): array
 function resolvedRouteFilter(mixed $filter = null): ?RouteFilter
 {
     return app(DocumentConfigFactory::class)
-        ->make('default', routeFilterSettings($filter), 'skeleton')
+        ->make('default', routeFilterSettings($filter))
         ->routeFilter;
 }
 
@@ -69,7 +69,7 @@ it('narrows the document with a filter the container built', function (): void {
 });
 
 it('documents every wildcard-admitted route when the key is unset', function (): void {
-    $config = app(DocumentConfigFactory::class)->make('default', documentSettings(), 'skeleton');
+    $config = app(DocumentConfigFactory::class)->make('default', documentSettings());
 
     expect($config->routeFilter)->toBeNull()
         // And says nothing about it: a document that narrows nothing is the shipped shape, so a

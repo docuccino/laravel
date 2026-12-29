@@ -9,6 +9,7 @@ use Docuccino\Laravel\Routing\ResolvedRouteIndex;
 use Docuccino\Laravel\Routing\RouteReflector;
 use Docuccino\Laravel\Routing\VendorRoutePolicy;
 use Docuccino\Laravel\Support\UnknownDocumentPins;
+use Docuccino\Laravel\Tests\Fixtures\BuildFailure\OrphanController;
 use Illuminate\Routing\Router;
 use Workbench\App\Http\Controllers\FormController;
 
@@ -18,9 +19,9 @@ use Workbench\App\Http\Controllers\FormController;
  * include_vendor opt-in restores it, and a closure route is never affected. (The pure per-input
  * decision — incl. application controllers — is dataset-covered in VendorRoutePolicyTest.)
  */
-function resolveUris(bool $includeVendor): array
+function resolveUris(bool $includeVendor, ?string $vendorDir = null): array
 {
-    $vendorDir = dirname((string) (new ReflectionClass(FormController::class))->getFileName());
+    $vendorDir ??= dirname((string) (new ReflectionClass(FormController::class))->getFileName());
 
     $resolver = new LaravelRouteResolver(
         app(Router::class),
@@ -56,4 +57,11 @@ it('opts vendor-controller routes back in with include_vendor', function (): voi
 
     expect($uris)->toContain('/api/forms')
         ->and($uris)->toContain('/api/ping');
+});
+
+it('excludes a vendor controller that will not load, which nobody here could fix', function (): void {
+    app('router')->get('api/zz-orphan', [OrphanController::class, 'index']);
+
+    expect(resolveUris(false, dirname(__DIR__).'/Fixtures/BuildFailure'))->not->toContain('/api/zz-orphan')
+        ->and(resolveUris(true, dirname(__DIR__).'/Fixtures/BuildFailure'))->toContain('/api/zz-orphan');
 });

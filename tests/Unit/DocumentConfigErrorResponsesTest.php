@@ -27,7 +27,7 @@ function resolvedErrorResponses(mixed $value): string
     $raw = documentSettings();
     $raw['error_responses'] = $value;
 
-    return app(DocumentConfigFactory::class)->make('default', $raw, 'skeleton')->errorResponses;
+    return app(DocumentConfigFactory::class)->make('default', $raw)->errorResponses;
 }
 
 /**
@@ -40,7 +40,7 @@ function errorResponsesDiagnosticCodes(mixed $value): array
     /** @var array<string, mixed> $raw */
     $raw = documentSettings();
     $raw['error_responses'] = $value;
-    $document = app(DocumentConfigFactory::class)->make('default', $raw, 'skeleton');
+    $document = app(DocumentConfigFactory::class)->make('default', $raw);
 
     return array_values(array_map(
         static fn (Diagnostic $diagnostic): string => $diagnostic->code,
@@ -79,7 +79,7 @@ it('reads an absent error_responses key as the opt-out, and says nothing about i
     /** @var array<string, mixed> $raw */
     $raw = documentSettings();
     unset($raw['error_responses']);
-    $document = app(DocumentConfigFactory::class)->make('default', $raw, 'skeleton');
+    $document = app(DocumentConfigFactory::class)->make('default', $raw);
 
     expect($document->errorResponses)->toBe('none')
         ->and(array_filter(
@@ -93,7 +93,7 @@ it('warns rather than informs, because the value it names decides every error in
     $raw = documentSettings();
     $raw['error_responses'] = null;
     $diagnostics = array_values(array_filter(
-        ConfigDiagnostics::for(app(DocumentConfigFactory::class)->make('default', $raw, 'skeleton')),
+        ConfigDiagnostics::for(app(DocumentConfigFactory::class)->make('default', $raw)),
         static fn (Diagnostic $diagnostic): bool => $diagnostic->code === 'config.unknown-value',
     ));
 

@@ -42,7 +42,7 @@ function buildDocument(string $key): array
 {
     /** @var array<string, mixed> $raw */
     $raw = documentSettings($key);
-    $config = app(DocumentConfigFactory::class)->make($key, $raw, 'skeleton');
+    $config = app(DocumentConfigFactory::class)->make($key, $raw);
 
     return app(DocumentGenerator::class)->generate($config, app(TypeEngine::class))->document->toArray();
 }

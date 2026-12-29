@@ -261,12 +261,6 @@
         }
       }
     },
-    "/api/broken": {
-      "get": {
-        "operationId": "get.api.broken",
-        "description": "Documentation could not be generated for this route."
-      }
-    },
     "/api/checkout": {
       "post": {
         "operationId": "post.api.checkout",

@@ -279,13 +279,6 @@
         "x-docuccino-id": "op:v1:bh5vqy5mc5kn7iy5"
       }
     },
-    "/api/broken": {
-      "get": {
-        "operationId": "get.api.broken",
-        "description": "Documentation could not be generated for this route.",
-        "x-docuccino-id": "op:v1:2azekbsdeq3iabv6"
-      }
-    },
     "/api/checkout": {
       "post": {
         "operationId": "post.api.checkout",

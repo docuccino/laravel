@@ -76,7 +76,7 @@ function requestHeadersDocument(array $settings = [], bool $golden = false): arr
     $raw['info'] = ['title' => 'Request Headers API', 'version' => '1.0.0'];
     $raw['routes'] = ['include' => ['api/orders', 'api/traced/*', 'api/pinned', 'api/quiet', 'api/notes/*', 'api/tenant-notes']];
 
-    $config = app(DocumentConfigFactory::class)->make('request-headers', $raw, 'skeleton');
+    $config = app(DocumentConfigFactory::class)->make('request-headers', $raw);
     $emitted = (new UirEmitter)->emit(app(DocumentGenerator::class)->generate($config, app(TypeEngine::class))->document);
 
     if ($golden) {

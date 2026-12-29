@@ -19,9 +19,9 @@ use Docuccino\Core\Support\Hydrate;
  * The shape is {@see ConfiguredFlags}' exactly, for the same reason: a keyword is read where it is
  * needed — in a policy value object, in a config factory, inside a viewer request — and most of those
  * places have nowhere to put a diagnostic. So the paths, their sets and their defaults are stated
- * once, {@see forDocument()} reports the document-scoped ones through the build's config pass and
- * {@see forInstall()} the rest. Nothing here restates a set: every one is the constant the reader
- * itself uses, so a set that grows in the reader grows in the message.
+ * once and {@see forDocument()} reports them through the build's config pass. Nothing here restates a
+ * set: every one is the constant the reader itself uses, so a set that grows in the reader grows in
+ * the message.
  *
  * A refusal is a WARNING, on the same terms as {@see ConfiguredFlags}': the build did not merely
  * ignore a setting nobody reads, it DISCARDED an instruction someone wrote — how nullability is
@@ -43,7 +43,10 @@ final class ConfiguredKeywords
      * the message lists. A code per producer would make an author who wants to accept the family list
      * every one of them, and would mint another code for every keyword setting added after — which is
      * how the same fact came to be reported at two severities under two names with no reason for the
-     * difference. `engine.mode` keeps its own code, for the reason {@see INSTALL_KEYWORDS} gives.
+     * difference.
+     *
+     * `engine.mode` is not in this catalogue: `DOCUCCINO_ENGINE` can supply it, so its own
+     * `engine.mode-unknown` names the variable instead of a line in `docuccino.yaml`.
      */
     public const string CODE = 'config.unknown-value';
 
@@ -69,25 +72,8 @@ final class ConfiguredKeywords
     ];
 
     /**
-     * Keyword settings outside every document in `docuccino.yaml`, as dotted path => [set, default].
-     *
-     * `engine.mode` is not here on purpose. Every setting in this catalogue falls back to the default
-     * the shipped file shows beside it, and its refusal can therefore be produced by one reader that
-     * knows the key, the set and that default. `engine.mode` does not: it falls back to whatever will
-     * still analyse rather than to the documented default, it is reported only where an engine is
-     * installed to analyse with, and `DOCUCCINO_ENGINE` can supply the value — so a message telling its
-     * author to go and fix a key in `docuccino.yaml` would name a file the value need not be in. It
-     * keeps `engine.mode-unknown`, whose help names the variable instead.
-     *
-     * @var array<string, KeywordSetting>
-     */
-    private const array INSTALL_KEYWORDS = [
-        'on_route_error' => [DocumentConfig::ON_ROUTE_ERRORS, DocumentConfig::ON_ROUTE_ERROR_DEFAULT],
-    ];
-
-    /**
-     * Every keyword setting there is, as dotted path => [set, default] — the document ones under
-     * `documents.*`, so a caller reading the catalogue sees the paths an author writes.
+     * Every keyword setting there is, as dotted path => [set, default], under `documents.*` so a caller
+     * reading the catalogue sees the paths an author writes.
      *
      * Public because the guards over this family have to enumerate it, and a guard that enumerated it
      * by hand would be silent about the setting somebody forgot to add.
@@ -107,7 +93,7 @@ final class ConfiguredKeywords
             $catalogue['documents.*.viewer.'.$leaf] = $setting;
         }
 
-        return [...$catalogue, ...self::INSTALL_KEYWORDS];
+        return $catalogue;
     }
 
     /**
@@ -134,25 +120,6 @@ final class ConfiguredKeywords
 
         foreach ($viewer as $leaf => [$accepted, $default]) {
             $diagnostic = self::report(['viewer' => $document->viewer], 'viewer.'.$leaf, $default, $accepted);
-            if ($diagnostic !== null) {
-                $diagnostics[] = $diagnostic;
-            }
-        }
-
-        return $diagnostics;
-    }
-
-    /**
-     * The keyword settings outside any document, reported once per build.
-     *
-     * @param  array<string, mixed>  $config  the whole parsed file
-     * @return list<Diagnostic>
-     */
-    public static function forInstall(array $config): array
-    {
-        $diagnostics = [];
-        foreach (self::INSTALL_KEYWORDS as $path => [$accepted, $default]) {
-            $diagnostic = self::report($config, $path, $default, $accepted);
             if ($diagnostic !== null) {
                 $diagnostics[] = $diagnostic;
             }

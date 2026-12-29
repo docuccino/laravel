@@ -51,7 +51,7 @@ beforeEach(function (): void {
 
 it('subtracts a route\'s middleware through the application\'s alias map, not the framework\'s', function (): void {
     $document = app(DocumentConfigFactory::class)
-        ->make('default', documentSettings(), 'skeleton');
+        ->make('default', documentSettings());
 
     $middleware = [];
     foreach (app(LaravelRouteResolver::class)->resolve($document) as $descriptor) {

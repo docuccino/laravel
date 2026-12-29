@@ -122,7 +122,7 @@ it('publishes the security requirement for a route authenticated under either al
  */
 it('keys a route fragment on the files its middleware classes declare', function (): void {
     $document = app(DocumentConfigFactory::class)
-        ->make('default', documentSettings(), 'skeleton');
+        ->make('default', documentSettings());
 
     $context = app(RouteContextBuilder::class)->build(
         new RouteDescriptor(['GET', 'HEAD'], '/api/app-aliased/own-authenticator', middleware: [ApplicationAuthenticate::using('web')]),

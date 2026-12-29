@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Docuccino\Core\Diagnostics\Severity;
 use Docuccino\Core\Draft\OperationDraft;
 use Docuccino\Core\Extensions\Context\DocumentContext;
 use Docuccino\Core\Extensions\Context\RouteContext;
@@ -111,46 +112,74 @@ it('fails validation when a transformer corrupts the document into a schema viol
     $this->artisan('docuccino:validate')->assertFailed();
 });
 
-it('isolates an engine exception to a skeleton while siblings document normally', function (): void {
-    $engine = new ThrowingTypeEngine(
-        WorkbenchEngine::make(),
-        'Workbench\\App\\Http\\Controllers\\FormController::index',
-    );
-    app()->instance(TypeEngine::class, $engine);
+it('never publishes a protected route that failed to build as one anybody may call', function (): void {
+    app('router')->get('api/zz-guarded', [FormController::class, 'show'])->middleware('auth:web');
+    app('router')->get('api/zz-guarded-broken', [FormController::class, 'index'])->middleware('auth:web');
+    app()->instance(TypeEngine::class, new ThrowingTypeEngine(WorkbenchEngine::make(), FormController::class.'::index'));
 
-    $config = app(DocumentConfigFactory::class)->make('default', documentSettings(), 'skeleton');
-    $result = app(DocumentGenerator::class)->generate($config, $engine);
-    $document = $result->document->toArray();
+    // OpenAPI reads an operation with no `security`, in a document with none, as one that needs none.
+    $document = generateDocument(static function (array $raw): array {
+        $raw['security'] = [
+            'schemes' => ['bearer' => ['type' => 'http', 'scheme' => 'bearer']],
+            'default' => [['bearer' => []]],
+            'auth_middleware' => 'auth:*',
+        ];
 
-    // The exploding route is present as a skeleton...
-    expect($document['paths']['/api/forms']['get']['description'] ?? null)
-        ->toBe('Documentation could not be generated for this route.')
-        // ...carrying an operationId, because a client generator names a method after a skeleton the
-        // same way it does after any other operation — and the strategies that read the ACTION cannot
-        // answer for a route whose action is exactly what could not be read...
-        ->and($document['paths']['/api/forms']['get']['operationId'] ?? null)->toBe('get.api.forms')
-        // ...its sibling documents its real response...
-        ->and($document['paths']['/api/forms/{form}']['get']['responses'])->toHaveKey('200')
-        // ...and an error diagnostic names the failed route.
-        ->and(array_filter(
-            $result->diagnostics,
-            static fn ($d): bool => $d->code === 'route.build-failed' && $d->routeSignature === 'GET /api/forms',
-        ))->not->toBeEmpty();
+        return $raw;
+    })->document->toArray();
+
+    expect($document)->not->toHaveKey('security')
+        ->and($document['paths']['/api/zz-guarded']['get']['security'] ?? null)->toBe([['bearer' => []]])
+        ->and($document['paths'])->not->toHaveKey('/api/zz-guarded-broken');
 });
 
-/** And the route's own name still outranks the mint on a skeleton, exactly as it does elsewhere. */
-it('names a skeleton after the route where the route was named', function (): void {
-    app('router')->get('api/named-broken', [FormController::class, 'index'])->name('forms.named-broken');
-
-    $engine = new ThrowingTypeEngine(WorkbenchEngine::make(), 'Workbench\\App\\Http\\Controllers\\FormController::index');
+it('leaves a route out when the engine throws while its siblings document normally', function (): void {
+    $engine = new ThrowingTypeEngine(WorkbenchEngine::make(), FormController::class.'::index');
     app()->instance(TypeEngine::class, $engine);
 
-    $config = app(DocumentConfigFactory::class)->make('default', documentSettings(), 'skeleton');
-    $document = app(DocumentGenerator::class)->generate($config, $engine)->document->toArray();
+    $result = app(DocumentGenerator::class)->generate(app(DocumentConfigFactory::class)->make('default', documentSettings()), $engine);
+    $paths = $result->document->toArray()['paths'];
 
-    expect($document['paths']['/api/named-broken']['get']['description'] ?? null)
-        ->toBe('Documentation could not be generated for this route.')
-        ->and($document['paths']['/api/named-broken']['get']['operationId'] ?? null)->toBe('forms.named-broken');
+    expect($paths)->not->toHaveKey('/api/forms')
+        ->and($paths['/api/forms/{form}']['get']['responses'])->toHaveKey('200')
+        ->and(array_filter(
+            $result->diagnostics,
+            static fn ($d): bool => $d->code === 'route.build-failed' && $d->severity === Severity::Error && $d->routeSignature === 'GET /api/forms',
+        ))->toHaveCount(1);
+});
+
+it('leaves out only the method that failed, not the path the other one documents', function (): void {
+    app('router')->get('api/zz-shared', [FormController::class, 'index']);
+    app('router')->post('api/zz-shared', [FormController::class, 'show']);
+    app()->instance(TypeEngine::class, new ThrowingTypeEngine(WorkbenchEngine::make(), FormController::class.'::index'));
+
+    expect(array_keys(generateDocument()->document->toArray()['paths']['/api/zz-shared']))->toBe(['post']);
+});
+
+it('publishes no reference to a route that was left out', function (): void {
+    // A page naming two operations: one that failed and one that did not.
+    $pages = sys_get_temp_dir().'/docuccino-left-out-'.uniqid();
+    mkdir($pages);
+    file_put_contents($pages.'/index.md', "# Forms\n\n::operation{id=\"GET /api/forms\"}\n\n::operation{id=\"POST /api/widgets\"}\n");
+    app()->instance(TypeEngine::class, new ThrowingTypeEngine(WorkbenchEngine::make(), FormController::class.'::index'));
+
+    try {
+        $result = generateDocument(static function (array $raw) use ($pages): array {
+            $raw['content'] = ['dir' => $pages];
+
+            return $raw;
+        });
+    } finally {
+        unlink($pages.'/index.md');
+        rmdir($pages);
+    }
+
+    $document = $result->document->toArray();
+    preg_match_all('/::operation\{([^\n]*)\}/', (string) json_encode($document, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), $written);
+
+    expect(diagnosticsCoded($result->diagnostics, 'document.schema-invalid'))->toBe([])
+        ->and(diagnosticsCoded($result->diagnostics, 'content.unresolved-directive'))->toHaveCount(1)
+        ->and(substr_count(implode($written[1]), 'ref='))->toBe(1);
 });
 
 it('rolls back components registered by a route that then throws (A3)', function (): void {

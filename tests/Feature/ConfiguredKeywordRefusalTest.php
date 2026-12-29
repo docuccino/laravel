@@ -112,13 +112,6 @@ function keywordSettingRows(): array
             },
             static fn (DocumentConfig $config): string => ViewerConfig::source($config->viewer),
         ],
-        'on_route_error' => [
-            'on_route_error',
-            static function (mixed $value): void {
-                setBuild('on_route_error', $value);
-            },
-            static fn (DocumentConfig $config): string => $config->onRouteError,
-        ],
     ];
 }
 
@@ -208,7 +201,7 @@ it('refuses every shape a mistyped keyword arrives in, and says which it was', f
 it('reports every refused keyword, not just the first', function (): void {
     setBuild('documents.default.versioning', 'smever');
     setBuild('documents.default.representation.filters', 'deepobject');
-    setBuild('on_route_error', 'ommit');
+    setBuild('documents.default.tags.default_strategy', 'contoller');
 
     expect(keywordRefusals())->toHaveCount(3);
 });
@@ -246,7 +239,6 @@ it('says nothing about a keyword setting no document writes', function (): void 
         $settings['documents']['default']['tags']['default_strategy'],
         $settings['documents']['default']['representation'],
         $settings['documents']['default']['versioning'],
-        $settings['on_route_error'],
     );
     BuildSettings::replace($settings);
 
@@ -254,7 +246,6 @@ it('says nothing about a keyword setting no document writes', function (): void 
 
     expect(keywordRefusals())->toBe([])
         ->and($config->versioning)->toBe(DocumentConfig::VERSIONING_DEFAULT)
-        ->and($config->onRouteError)->toBe(DocumentConfig::ON_ROUTE_ERROR_DEFAULT)
         ->and($config->tagDefaultStrategy())->toBe(DocumentConfig::TAG_STRATEGY_DEFAULT)
         // The one setting whose absent reading is NOT its refused reading: a document that never
         // mentions error_responses publishes none, where one that names something unreadable gets the

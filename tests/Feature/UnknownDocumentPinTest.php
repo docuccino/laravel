@@ -128,7 +128,7 @@ function pinMessages(string $key): array
 
     /** @var array<string, mixed> $raw */
     $raw = documentSettings($key);
-    $config = app(DocumentConfigFactory::class)->make($key, $raw, 'skeleton');
+    $config = app(DocumentConfigFactory::class)->make($key, $raw);
     $result = app(DocumentGenerator::class)->generate($config, app(TypeEngine::class));
 
     return array_map(

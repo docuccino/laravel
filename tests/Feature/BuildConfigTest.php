@@ -220,7 +220,7 @@ it('reads what it asks about off the shipped file, by shape', function (): void 
         ->not->toContain('documents.*.export.targets')
         ->not->toContain('documents.*.tags.definitions')
         ->not->toContain('documents.*.routes.include')
-        ->not->toContain('on_route_error');
+        ->not->toContain('cache.enabled');
 
     $types = DeclaredSettings::valueTypes();
 
@@ -278,7 +278,7 @@ it('leaves a closed-set keyword to the reader that names the set, and asks the r
     $keywords = array_keys(ConfiguredKeywords::catalogue(ViewerConfig::KEYWORDS));
     $declared = array_intersect($keywords, DeclaredSettings::shipped());
 
-    expect(count($declared))->toBeGreaterThanOrEqual(8)
+    expect(count($declared))->toBeGreaterThanOrEqual(7)
         // And no key is claimed by two tables at once, which would make which one wins an accident.
         ->and(array_intersect($keywords, array_keys(ConfiguredShapes::UNSHAPED)))->toBe([]);
 
@@ -349,36 +349,6 @@ it('refuses a documents section written as a list rather than inventing document
     expect(app(BuildConfig::class)->documents())->toBe([])
         ->and(app(BuildConfig::class)->values()->diagnostics()[0]->message)
         ->toContain('documents is a list, where the setting takes a map of settings');
-});
-
-/**
- * `on_route_error` names one of two behaviours, so it is read as the closed set it is rather than as
- * text that happens to be compared against two words. That is why a wrong-typed value is reported by
- * the keyword catalogue and not by the typed reader: the setting's defect is never "this is not text",
- * it is "this is not one of skeleton and omit" — and the advice a reader can act on is the two values,
- * where "quote it" would leave a quoted typo behaving exactly as the unquoted one did. Reported ONCE,
- * for the same reason: two readers refusing one key is two pieces of advice about one line.
- */
-it('reads on_route_error off the file as a keyword, and refuses anything else once', function (): void {
-    BuildSettings::set('on_route_error', 'omit');
-    expect(app(DocumentBuilder::class)->config('default')->onRouteError)->toBe('omit');
-
-    BuildSettings::set('on_route_error', true);
-
-    $refusals = diagnosticsCoded(
-        app(DocumentBuilder::class)->build('default', WorkbenchEngine::make())->diagnostics,
-        'config.unknown-value',
-    );
-
-    expect(app(DocumentBuilder::class)->config('default')->onRouteError)->toBe('skeleton')
-        ->and($refusals)->toHaveCount(1)
-        ->and($refusals[0]->message)->toBe(
-            'on_route_error is the boolean true, which is none of the values it takes'
-            .' — it is read as "skeleton", its default.',
-        )
-        ->and($refusals[0]->help)->toBe('Write one of: "skeleton", "omit".')
-        // And the typed reader keeps out of it, so the author is sent to one line with one answer.
-        ->and(diagnosticsCoded(app(BuildConfig::class)->values()->diagnostics(), 'config.value-type'))->toBe([]);
 });
 
 // --- The two environment levers -------------------------------------------------------------------

@@ -25,7 +25,7 @@ it('records each resolved route in the shared index for O(1) reuse by the builde
     expect(app(ResolvedRouteIndex::class))->toBe($index);
 
     $document = app(DocumentConfigFactory::class)
-        ->make('default', documentSettings(), 'skeleton');
+        ->make('default', documentSettings());
 
     $descriptors = iterator_to_array(app(LaravelRouteResolver::class)->resolve($document), false);
 
@@ -51,7 +51,7 @@ it('locates the route for the host the descriptor names when the index missed', 
     app('router')->domain('b.example.com')->get('api/zz-locate', [AdminReportController::class, 'index']);
 
     $document = app(DocumentConfigFactory::class)
-        ->make('default', documentSettings(), 'skeleton');
+        ->make('default', documentSettings());
 
     $context = app(RouteContextBuilder::class)->build(
         new RouteDescriptor(['GET', 'HEAD'], '/api/zz-locate', domain: $domain),
@@ -73,9 +73,9 @@ it('locates the route for the host the descriptor names when the index missed', 
     'the second host' => ['b.example.com', AdminReportController::class],
     'the first host' => ['a.example.com', ApiReportController::class],
     // A resolver that reports no host has said nothing to choose by, so it still gets a route rather
-    // than a skeleton — degraded, but an answer, and the same one every build.
+    // than nothing — degraded, but an answer, and the same one every build.
     'no host reported' => [null, ApiReportController::class],
-    // …but a descriptor that DOES name a host and finds no route on it degrades to a skeleton. Handing
+    // …but a descriptor that DOES name a host and finds no route on it gets nothing. Handing
     // it a sibling bound elsewhere would document that sibling's middleware, bindings and action under
     // a host it does not answer on: a confident, wrong answer where none was available.
     'a host no route carries' => ['nowhere.example.com', null],

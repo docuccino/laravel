@@ -91,7 +91,7 @@ it('still reports the state of inference on a warm build that never wakes the en
     expect(diagnosticsCoded($cold->diagnostics, $code))->toHaveCount(1)
         ->and(diagnosticsCoded($warm->diagnostics, $code))->toHaveCount(1)
         // Proof the warm run really was warm: a booted engine would have thrown, and every route
-        // would have come back a skeleton.
+        // would have been left out.
         ->and((new UirEmitter)->emit($warm->document))->toBe((new UirEmitter)->emit($cold->document));
 })->with([
     'engine absent' => ['in-process', false, 'engine.not-installed'],

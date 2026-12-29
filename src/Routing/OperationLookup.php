@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Docuccino\Laravel\Routing;
 
+use Docuccino\Core\Diagnostics\Diagnostic;
 use Docuccino\Core\Document\PathItem;
 use Docuccino\Core\Support\Hydrate;
 use Illuminate\Routing\Route;
@@ -66,6 +67,52 @@ final readonly class OperationLookup
         usort($operations, static fn (OperationMatch $a, OperationMatch $b): int => [$a->path, $a->method, $a->document] <=> [$b->path, $b->method, $b->document]);
 
         return $operations;
+    }
+
+    /**
+     * The operation a build failure left out, as `GET /api/forms/{form}`: the document's own spelling,
+     * where a diagnostic's signature has the route's host and optional segments. Null for any other
+     * diagnostic.
+     */
+    public static function failed(Diagnostic $diagnostic): ?string
+    {
+        $signature = (string) $diagnostic->routeSignature;
+
+        return match ($diagnostic->code) {
+            'route.build-failed' => strstr($signature, ' ', true).' '.OasPath::of((string) strstr($signature, '/')),
+            'webhook.build-failed' => $signature,
+            default => null,
+        };
+    }
+
+    /**
+     * The operations one build left out because they would not build, less any another route answers for,
+     * so a reader asking for one finds it.
+     *
+     * @param  list<Diagnostic>  $diagnostics
+     * @param  list<OperationMatch>  $published
+     * @return list<OperationMatch>
+     */
+    public function leftOut(string $key, array $diagnostics, array $published): array
+    {
+        $taken = array_map(static fn (OperationMatch $match): string => $match->signature(), $published);
+        $routes = $this->routeIndex();
+
+        $operations = [];
+        foreach ($diagnostics as $diagnostic) {
+            $signature = $diagnostic->code === 'route.build-failed' ? (string) self::failed($diagnostic) : '';
+            if ($signature === '' || in_array($signature, $taken, true)) {
+                continue;
+            }
+
+            [$method, $path] = explode(' ', $signature, 2);
+            $method = strtolower($method);
+            $known = $routes[$method.' '.$path] ?? ['name' => [], 'action' => []];
+            // Two hosts can fail at one path, and they are one row to a reader.
+            $operations[$signature] = new OperationMatch($key, $path, $method, name: self::only($known['name']), action: self::only($known['action']));
+        }
+
+        return array_values($operations);
     }
 
     /**

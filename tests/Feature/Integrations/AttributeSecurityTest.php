@@ -22,7 +22,7 @@ function attributeSecurityDocument(callable $mutate): array
     $raw = documentSettings();
     $raw = $mutate($raw);
 
-    $config = app(DocumentConfigFactory::class)->make('default', $raw, 'skeleton');
+    $config = app(DocumentConfigFactory::class)->make('default', $raw);
 
     return app(DocumentGenerator::class)->generate($config, app(TypeEngine::class))->document->toArray();
 }

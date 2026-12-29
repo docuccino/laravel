@@ -288,10 +288,6 @@ engine:
   # Windows always builds in one. The document is the same whatever the count.
   # workers: 4
 
-# What a route whose analysis fails leaves behind: 'skeleton' keeps the path with a diagnostic,
-# 'omit' drops it from the document.
-on_route_error: 'skeleton' # skeleton | omit
-
 cache:
   # The per-operation fragment cache: incremental rebuilds. `docuccino:watch` turns it on for the
   # builds it drives by setting DOCUCCINO_FRAGMENT_CACHE, which overrides this.

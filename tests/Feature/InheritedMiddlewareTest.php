@@ -65,7 +65,7 @@ function inheritedBuild(): GenerationResult
 {
     /** @var array<string, mixed> $raw */
     $raw = documentSettings('inherited');
-    $config = app(DocumentConfigFactory::class)->make('inherited', $raw, 'skeleton');
+    $config = app(DocumentConfigFactory::class)->make('inherited', $raw);
 
     return app(DocumentGenerator::class)->generate($config, app(TypeEngine::class));
 }

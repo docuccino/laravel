@@ -107,7 +107,7 @@ function environmentDigestSources(): array
  */
 function environmentDigestContributorsFor(array $raw): array
 {
-    $document = app(DocumentConfigFactory::class)->make('default', $raw, 'skeleton');
+    $document = app(DocumentConfigFactory::class)->make('default', $raw);
 
     $classes = [];
     foreach (DefaultExtensions::all($document) as $extension) {

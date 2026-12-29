@@ -21,6 +21,7 @@ use Docuccino\Laravel\Support\UnknownDocumentPins;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Routing\Route;
 use Illuminate\Routing\Router;
+use Throwable;
 
 /**
  * The built-in {@see RouteResolver}: turns the Laravel router into {@see RouteDescriptor}s (design
@@ -88,10 +89,11 @@ final class LaravelRouteResolver implements RouteResolver
         $served = new ServedForms($collection);
 
         foreach ($routes as $route) {
-            $descriptor = $this->describe($route, $aliases, $groups);
+            [$gathered, $excluded, $failure] = $this->gathered($route);
+            $descriptor = $this->describe($route, $gathered, $excluded, $failure !== null, $aliases, $groups);
 
             // Filters judge the ROUTE, so every form of one route is in a document or none is.
-            if (! $this->passesFilters($descriptor, $document)) {
+            if (! $this->passesFilters($descriptor, $document, $failure !== null)) {
                 continue;
             }
 
@@ -102,7 +104,7 @@ final class LaravelRouteResolver implements RouteResolver
             }
 
             // Vendor exclusion needs the resolved controller file, hence after reflection.
-            if ($this->excludedAsVendor($reflected, $document)) {
+            if ($this->excludedAsVendor($route, $reflected, $document)) {
                 continue;
             }
 
@@ -123,7 +125,7 @@ final class LaravelRouteResolver implements RouteResolver
                     ? $descriptor
                     : $descriptor->withForm('/'.ltrim($form['uri'], '/'), $form['methods'], $form['omitted']);
 
-                $this->index->put($described, $route, $reflected);
+                $this->index->put($described, $route, $reflected, $failure);
 
                 yield $described;
             }
@@ -210,13 +212,39 @@ final class LaravelRouteResolver implements RouteResolver
     }
 
     /**
+     * The route's middleware, what it goes without, and why the controller could not be asked for its own:
+     * that loads the class, and constructs an older-style one. Such a route has only what it was registered
+     * with, and is reported rather than built.
+     *
+     * @return array{list<string>, list<string>, Throwable|string|null}
+     */
+    private function gathered(Route $route): array
+    {
+        try {
+            return [
+                self::strings($route->gatherMiddleware()),
+                // Newer Laravel releases ask the controller for this too.
+                self::strings($route->excludedMiddleware()),
+                $this->reflector->missingController($route),
+            ];
+        } catch (Throwable $failure) {
+            // Laravel remembers it as a route with no middleware, which the next document would believe.
+            $route->flushController();
+
+            return [self::strings((array) $route->middleware()), self::strings((array) $route->getAction('excluded_middleware')), $failure];
+        }
+    }
+
+    /**
+     * @param  list<string>  $gathered
+     * @param  list<string>  $excluded
      * @param  array<string, string>  $aliases
      * @param  array<array-key, mixed>  $groups
      */
-    private function describe(Route $route, array $aliases, array $groups): RouteDescriptor
+    private function describe(Route $route, array $gathered, array $excluded, bool $failed, array $aliases, array $groups): RouteDescriptor
     {
-        $gathered = $this->expandAll(self::strings($route->gatherMiddleware()), $groups);
-        $excluded = $this->expandAll(self::strings($route->excludedMiddleware()), $groups);
+        $gathered = $this->expandAll($gathered, $groups);
+        $excluded = $this->expandAll($excluded, $groups);
 
         $bareCoversArguments = $this->bareCoversArguments();
         $middleware = self::middleware($gathered, $excluded, $aliases, $bareCoversArguments);
@@ -235,6 +263,8 @@ final class LaravelRouteResolver implements RouteResolver
             // and the application's own binders are the same shape again
             // ({@see RouteBindingResolution}).
             cacheInputs: [
+                // Never answered from a fragment stored while its middleware could be read.
+                ...($failed ? ['middleware-unread'] : []),
                 ...($route->allowsTrashedBindings() ? ['trashed'] : []),
                 ...RouteBindingFields::cacheInputs($route),
                 ...RouteConstraints::cacheInputs($route),
@@ -247,7 +277,7 @@ final class LaravelRouteResolver implements RouteResolver
         );
 
         $unmatched = MiddlewareResolution::unmatchedExclusions($gathered, $excluded, $aliases, $bareCoversArguments);
-        if ($unmatched !== []) {
+        if ($unmatched !== [] && ! $failed) {
             $this->record(MiddlewareAliases::unmatchedExclusion($descriptor->signature(), $unmatched));
         }
 
@@ -373,7 +403,8 @@ final class LaravelRouteResolver implements RouteResolver
         return array_values(array_filter($values, 'is_string'));
     }
 
-    private function passesFilters(RouteDescriptor $descriptor, DocumentConfig $document): bool
+    /** @param  bool  $unread  whether the route's middleware is only what it was registered with */
+    private function passesFilters(RouteDescriptor $descriptor, DocumentConfig $document, bool $unread): bool
     {
         if ($descriptor->primaryMethod() === 'head') {
             return false;
@@ -391,14 +422,16 @@ final class LaravelRouteResolver implements RouteResolver
 
         $filter = $document->routeFilter;
 
-        return $filter === null || $filter->includes($descriptor);
+        // A filter may go by the middleware, so it is not asked about a route nobody could read it off:
+        // its no would drop the route without a word.
+        return $filter === null || $unread || $filter->includes($descriptor);
     }
 
     /**
-     * Whether the default vendor exclusion drops this route. A closure or unreflectable action has no
-     * file to judge, so it's never excluded.
+     * Whether the default vendor exclusion drops this route. A closure has no controller
+     * to judge, so it's never excluded; one that will not load is judged by where composer finds it.
      */
-    private function excludedAsVendor(?ReflectedAction $reflected, DocumentConfig $document): bool
+    private function excludedAsVendor(Route $route, ?ReflectedAction $reflected, DocumentConfig $document): bool
     {
         if ($this->vendorPolicy === null) {
             return false;
@@ -406,7 +439,7 @@ final class LaravelRouteResolver implements RouteResolver
 
         $controllerFile = $reflected !== null && $reflected->controllerClass !== null
             ? $reflected->actionRef->file
-            : null;
+            : ($reflected === null ? $this->reflector->controllerFile($route) : null);
 
         return $this->vendorPolicy->excludesVendorRoute($controllerFile, $document->includeVendor);
     }
@@ -414,7 +447,7 @@ final class LaravelRouteResolver implements RouteResolver
     private function passesAttributes(?ReflectedAction $reflected, RouteDescriptor $descriptor, DocumentConfig $document): bool
     {
         if ($reflected === null) {
-            return true; // unreflectable actions still surface (as skeletons) downstream
+            return true; // unreflectable actions still surface downstream, where they are reported
         }
 
         $attributes = $this->attributes->collect($reflected);

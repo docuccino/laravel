@@ -64,7 +64,7 @@ function stubScoringRulesEngine(): StubTypeEngine
 function generateWith(TypeEngine $engine): array
 {
     $raw = documentSettings();
-    $config = app(DocumentConfigFactory::class)->make('default', is_array($raw) ? $raw : [], 'skeleton');
+    $config = app(DocumentConfigFactory::class)->make('default', is_array($raw) ? $raw : []);
 
     return app(DocumentGenerator::class)->generate($config, $engine)->document->toArray();
 }
@@ -211,7 +211,7 @@ it('stops asking about the container a declaration answered, and keeps asking ab
     app('router')->post('api/scoring', [NestedBodyParameterController::class, 'update']);
 
     $raw = documentSettings();
-    $config = app(DocumentConfigFactory::class)->make('default', is_array($raw) ? $raw : [], 'skeleton');
+    $config = app(DocumentConfigFactory::class)->make('default', is_array($raw) ? $raw : []);
     $result = app(DocumentGenerator::class)->generate($config, stubScoringRulesEngine());
 
     $undecided = array_values(array_filter(

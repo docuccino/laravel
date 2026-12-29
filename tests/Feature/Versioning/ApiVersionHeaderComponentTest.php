@@ -335,7 +335,7 @@ it('refuses a components.parameters name something else already holds, and says 
         'components' => ['parameters' => ['XApiVersion' => $incumbent]],
     ]);
 
-    $config = app(DocumentConfigFactory::class)->make('v2026-06-01', versionedFormDocuments()['v2026-06-01'], 'skeleton');
+    $config = app(DocumentConfigFactory::class)->make('v2026-06-01', versionedFormDocuments()['v2026-06-01']);
     $context = new DocumentContext($config, 'doc:v2026-06-01');
 
     (new ApiVersionTransformer(new VersionChangeCollector(base_path()), app(ApiVersionHeader::class)))->transform($draft, $context);
@@ -371,7 +371,7 @@ it('says nothing about a name it never needed', function (): void {
         'components' => ['parameters' => ['XApiVersion' => ['name' => 'X-Tenant', 'in' => 'header', 'schema' => ['type' => 'string']]]],
     ]);
 
-    $config = app(DocumentConfigFactory::class)->make('v2026-06-01', versionedFormDocuments()['v2026-06-01'], 'skeleton');
+    $config = app(DocumentConfigFactory::class)->make('v2026-06-01', versionedFormDocuments()['v2026-06-01']);
     $context = new DocumentContext($config, 'doc:v2026-06-01');
 
     (new ApiVersionTransformer(new VersionChangeCollector(base_path()), app(ApiVersionHeader::class)))->transform($draft, $context);

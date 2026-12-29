@@ -58,7 +58,7 @@ function permissionMiddlewareDocument(): array
 {
     /** @var array<string, mixed> $raw */
     $raw = documentSettings('permissions');
-    $config = app(DocumentConfigFactory::class)->make('permissions', $raw, 'skeleton');
+    $config = app(DocumentConfigFactory::class)->make('permissions', $raw);
 
     return app(DocumentGenerator::class)->generate($config, app(TypeEngine::class))->document->toArray();
 }

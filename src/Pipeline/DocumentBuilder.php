@@ -18,14 +18,12 @@ use Docuccino\Core\Overlay\OverlayDocument;
 use Docuccino\Core\Pipeline\GenerationResult;
 use Docuccino\Core\Provenance\MessagePaths;
 use Docuccino\Core\Provenance\RootRelativeSourcePathResolver;
-use Docuccino\Core\Support\ConfiguredKeyword;
 use Docuccino\Core\Support\ConfinedPath;
 use Docuccino\Core\Support\Hydrate;
 use Docuccino\Core\Support\YamlExpansion;
 use Docuccino\Laravel\Config\BuildConfig;
 use Docuccino\Laravel\Config\ConfiguredDocuments;
 use Docuccino\Laravel\Config\ConfiguredFlags;
-use Docuccino\Laravel\Config\ConfiguredKeywords;
 use Docuccino\Laravel\Config\DocumentConfigFactory;
 use Docuccino\Laravel\Engine\EngineConfigFile;
 use Docuccino\Laravel\Engine\EnginePackage;
@@ -81,7 +79,7 @@ final class DocumentBuilder
         $values->string('documents.'.$key.'.info.title', DocumentConfig::DEFAULT_TITLE);
         $values->string('documents.'.$key.'.info.version', DocumentConfig::DEFAULT_VERSION);
 
-        return $this->configs->make($key, $this->documents->raw($key), $this->onRouteError());
+        return $this->configs->make($key, $this->documents->raw($key));
     }
 
     /**
@@ -95,11 +93,10 @@ final class DocumentBuilder
         [$overlays, $overlayDiagnostics] = $this->overlays($config);
         [$extensions, $extensionDiagnostics] = ConfigExtensions::read();
         $preDiagnostics = [
-            // The switches outside every document — the master one, the fragment cache, the lint rules —
-            // and the keyword settings beside them. Reported here because they are read at container
-            // binds and inside a viewer request, where nothing can carry a report.
+            // The switches outside every document: the master one, the fragment cache, the lint rules.
+            // Reported here because they are read at container binds and inside a viewer request, where
+            // nothing can carry a report.
             ...ConfiguredFlags::forInstall(),
-            ...ConfiguredKeywords::forInstall($this->settings()->all()),
             ...$this->engineDiagnostics(),
             ...$this->cachePathDiagnostics(),
             ...$this->descriptionFileDiagnostics($config),
@@ -326,21 +323,6 @@ final class DocumentBuilder
             ),
             help: 'Generate from the project root in an environment the application boots in — the analyzer boots it the way an artisan command does — and check the engine package and its analyzer are installed at a supported version. Set DOCUCCINO_ENGINE=null to document without inference and silence this.',
         )];
-    }
-
-    /**
-     * `on_route_error`, read as the closed set it is. Through the keyword reader rather than the typed
-     * one, so a value it cannot use is reported ONCE, by the catalogue that knows the set, instead of
-     * twice by two readers with two different pieces of advice.
-     */
-    private function onRouteError(): string
-    {
-        return ConfiguredKeyword::read(
-            $this->settings()->all(),
-            'on_route_error',
-            DocumentConfig::ON_ROUTE_ERROR_DEFAULT,
-            DocumentConfig::ON_ROUTE_ERRORS,
-        )->keyword;
     }
 
     /**

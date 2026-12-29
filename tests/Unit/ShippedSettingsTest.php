@@ -50,7 +50,7 @@ it('parses, as the reader parses it', function (): void {
         // Enough of a file to be worth checking: a reader that silently stopped early would otherwise
         // satisfy every assertion below.
         ->and(array_keys($read->values))->toBe([
-            'documents', 'extensions', 'lint', 'diagnostics', 'engine', 'on_route_error', 'cache',
+            'documents', 'extensions', 'lint', 'diagnostics', 'engine', 'cache',
         ]);
 });
 

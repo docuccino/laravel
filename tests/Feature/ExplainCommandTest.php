@@ -374,3 +374,19 @@ it('stops on a disabled install', function (): void {
     expect($exit)->toBe(1)
         ->and(Artisan::output())->toContain('Docuccino is disabled');
 });
+
+it('gives the failure for an operation that was left out', function (string $query): void {
+    $exit = Artisan::call('docuccino:explain', ['route' => $query]);
+
+    expect($exit)->toBe(1)
+        ->and(Artisan::output())->toContain('GET /api/broken was left out of the document, because it failed to build')
+        ->toContain('BrokenController@ghost')
+        ->not->toContain('No operation matches');
+
+    Artisan::call('docuccino:explain', ['route' => $query, '--json' => true]);
+    $answer = json_decode(Artisan::output(), true);
+
+    expect($answer['status'])->toBe('build-failed')
+        ->and($answer['operation']['path'])->toBe('/api/broken')
+        ->and($answer['diagnostics'][0]['code'])->toBe('route.build-failed');
+})->with(['method and URI' => ['GET /api/broken'], 'a fragment' => ['broken']]);

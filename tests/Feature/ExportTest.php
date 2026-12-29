@@ -126,7 +126,7 @@ it('picks up an extension registered AFTER the app has booted (late-binding trap
     expect($document->info['title'] ?? null)->toBe('LATE-BOUND');
 });
 
-it('isolates a broken route to a skeleton without failing the build', function (): void {
+it('leaves a broken route out without failing the build', function (): void {
     bindStubEngine();
 
     $result = generateDocument();
@@ -136,8 +136,8 @@ it('isolates a broken route to a skeleton without failing the build', function (
     expect($paths)->toHaveKeys(['/api/forms', '/api/forms/{form}', '/api/widgets', '/api/ping']);
     // ...the excluded route is absent...
     expect($paths)->not->toHaveKey('/api/secret');
-    // ...and the broken route is present as a skeleton with an error diagnostic.
-    expect($paths)->toHaveKey('/api/broken');
+    // ...and so is the broken one, with an error diagnostic to say so.
+    expect($paths)->not->toHaveKey('/api/broken');
 
     $errors = array_values(array_filter(
         $result->diagnostics,

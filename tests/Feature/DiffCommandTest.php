@@ -9,12 +9,15 @@ use Docuccino\Core\Inference\ReturnSite;
 use Docuccino\Core\Inference\SourceLocation;
 use Docuccino\Core\Inference\TypeEngine;
 use Docuccino\Core\Support\JsonValue;
+use Docuccino\Laravel\Tests\Fixtures\BuildFailure\UnconstructableController;
 use Docuccino\Laravel\Tests\Fixtures\OverriddenResponse\OverriddenResponseController;
+use Docuccino\Laravel\Tests\Support\ThrowingTypeEngine;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Process;
 use Workbench\App\Data\FormData;
+use Workbench\App\Http\Controllers\FormController;
 
 /**
  * Feature coverage for docuccino:diff — self-diff is empty, a removed operation is breaking, the
@@ -454,3 +457,37 @@ it('reports no changes against an export of a build whose response type a declar
     'OpenAPI, ids kept' => [[]],
     'full, winners' => [['--format' => 'full']],
 ]);
+
+it('says a removed operation is one that failed to build', function (string $format, bool $said): void {
+    bindStubEngine();
+    $old = writeArtifact();
+    app()->instance(TypeEngine::class, new ThrowingTypeEngine(WorkbenchEngine::make(), FormController::class.'::index'));
+
+    Artisan::call('docuccino:diff', ['old' => $old, '--format' => $format]);
+    $output = Artisan::output();
+    unlink($old);
+
+    expect($output)->toContain('GET /api/forms')
+        ->and(str_contains($output, 'GET /api/forms was left out of the document, because it failed to build'))->toBe($said)
+        // Missing from both sides, so the diff has nothing to say of it.
+        ->and($output)->not->toContain('/api/broken');
+    if (! $said) {
+        expect(json_decode($output, true))->toBeArray();
+    }
+})->with(['for a reader' => ['terminal', true], 'for a program' => ['json', false]]);
+
+it('knows a left-out operation by the path it would have had', function (): void {
+    bindStubEngine();
+    $route = app('router')->domain('{tenant}.example.com')->get('api/zz-orders/{order?}', [UnconstructableController::class, 'index']);
+    app()->instance('tenant', true);
+    $old = writeArtifact();
+    app()->forgetInstance('tenant');
+    $route->flushController();
+
+    Artisan::call('docuccino:diff', ['old' => $old]);
+    $output = Artisan::output();
+    unlink($old);
+
+    expect($output)->toContain('GET {tenant}.example.com/api/zz-orders was left out of the document')
+        ->toContain('GET {tenant}.example.com/api/zz-orders/{order?} was left out of the document');
+});

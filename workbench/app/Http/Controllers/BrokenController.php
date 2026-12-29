@@ -8,7 +8,7 @@ use Illuminate\Http\JsonResponse;
 
 /**
  * A controller whose route points at a method that does not exist — exercising the per-route
- * skeleton path (the action cannot be reflected, so a skeleton operation is emitted).
+ * failure path (the action cannot be reflected, so the route is left out and reported).
  */
 final class BrokenController
 {

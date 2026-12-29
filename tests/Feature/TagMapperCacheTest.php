@@ -272,7 +272,7 @@ it('keeps the mapper out of every byte the document publishes', function (): voi
     bindStubEngine();
 
     $digest = static fn (): string => TagMapperKeying::stateDigest(
-        app(DocumentConfigFactory::class)->make('default', ['tags' => ['mapper' => 'tags.rebound-mapper']], 'skeleton'),
+        app(DocumentConfigFactory::class)->make('default', ['tags' => ['mapper' => 'tags.rebound-mapper']]),
     );
 
     app()->bind('tags.rebound-mapper', static fn (): TagMapper => new class implements TagMapper

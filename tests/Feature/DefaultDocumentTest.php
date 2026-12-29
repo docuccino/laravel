@@ -55,7 +55,7 @@ function emptyDocumentBagStates(): array
         'settings still in the framework config' => [function (): void {
             BuildSettings::none();
             config()->set('docuccino.documents.default.routes.include', ['api/*']);
-            config()->set('docuccino.on_route_error', 'omit');
+            config()->set('docuccino.lint.tags.enabled', true);
         }],
         // A file nothing can parse: a tab where YAML wants spaces.
         'a file that is not YAML' => [function (): void {
@@ -167,7 +167,7 @@ it('names the unmigrated framework config from the command, on the population th
     // builder with a hard-coded 'default' and so never went through the configured set at all.
     BuildSettings::none();
     config()->set('docuccino.documents.default.routes.include', ['api/*']);
-    config()->set('docuccino.on_route_error', 'omit');
+    config()->set('docuccino.lint.tags.enabled', true);
     bindStubEngine();
 
     $out = sys_get_temp_dir().'/docuccino-unmigrated-'.uniqid().'.json';

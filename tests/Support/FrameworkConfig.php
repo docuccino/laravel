@@ -70,7 +70,6 @@ final class FrameworkConfig
                 'project_paths' => ['app', 'modules'],
                 'neon' => 'phpstan.neon',
             ],
-            'on_route_error' => 'omit',
             'cache' => ['enabled' => true, 'store' => 'redis', 'path' => 'storage/docs/fragments'],
         ];
     }

@@ -217,7 +217,7 @@ it('does not fall through to tags.map for a tags.mapper it could not produce, wh
     // those was dropped, which is the one thing the message must not be able to lie about.
     $config = app(DocumentConfigFactory::class)->make('default', [
         'tags' => ['mapper' => $configured, 'map' => ['Forms' => 'Form Management']],
-    ], 'skeleton');
+    ]);
 
     expect($config->tagMapper)->toBeNull();
 })->with([
@@ -234,7 +234,7 @@ it('leaves tags untouched and emits no document tags by default', function (): v
 });
 
 it('is a PrefixTagMapper by default when a map is set', function (): void {
-    $config = app(DocumentConfigFactory::class)->make('default', ['tags' => ['map' => ['a' => 'b']]], 'skeleton');
+    $config = app(DocumentConfigFactory::class)->make('default', ['tags' => ['map' => ['a' => 'b']]]);
 
     expect($config->tagMapper)->toBeInstanceOf(PrefixTagMapper::class);
 });

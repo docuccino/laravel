@@ -51,6 +51,8 @@ it('names the key, and the one key it was probably meant to be', function (strin
         ->and($report[0]->message)->toStartWith($key.' names no setting')
         ->and($report[0]->help)->toContain($help);
 })->with([
+    // What an installed file still says after the setting it names was removed.
+    'a setting that is gone' => ["on_route_error: 'omit'\n", 'on_route_error', 'Delete it'],
     // A misspelling: the suggestion is drawn from the keys at the SAME place in the file.
     'a root key' => ["documnets:\n  default:\n    info: { title: 'X' }\n", 'documnets', 'Did you mean documents?'],
     'a lint rule' => ["lint:\n  desriptions:\n    enabled: true\n", 'lint.desriptions', 'Did you mean lint.descriptions?'],
@@ -336,7 +338,6 @@ it('derives the settings surface from the file this package ships', function ():
         ->and($declared)->toContain('lint.unpinned_redirect.allow')
         ->and($declared)->toContain('engine.memory_limit')
         // …and a live one, so the reader is not only reading comments.
-        ->and($declared)->toContain('on_route_error')
         ->and($declared)->toContain('cache.enabled');
 });
 

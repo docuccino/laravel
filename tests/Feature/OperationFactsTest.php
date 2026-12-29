@@ -186,8 +186,7 @@ it('runs the stand-in where the extension it replaces runs', function (): void {
     ));
 });
 
-/** The default for a route that fails publishes it as a skeleton, which would say nothing of who may call it. */
-it('leaves out what the bundle may not publish, whatever is set for a route that fails', function (string $setting, bool $cached): void {
+it('leaves out what the bundle may not publish', function (bool $cached): void {
     $bundle = json_decode(BundledBuild::collect('stated')[0]);
     $either = array_values(array_filter($bundle->operations, static fn (stdClass $each): bool => $each->path === '/api/stated/either' && $each->method === 'GET'));
     $either[0]->facts[] = (object) ['fact' => 'acme.new', 'affects' => 'security'];
@@ -195,11 +194,11 @@ it('leaves out what the bundle may not publish, whatever is set for a route that
     $read = FactsBundle::read((string) json_encode($bundle));
     if ($cached) {
         fragmentCacheDir('operation-facts');
-        BundledBuild::publish($read, 'stated', $setting);
+        BundledBuild::publish($read, 'stated');
     }
 
-    $paths = json_decode(BundledBuild::publish($read, 'stated', $setting), true)['paths'];
+    $paths = json_decode(BundledBuild::publish($read, 'stated'), true)['paths'];
     expect(array_keys($paths))->toBe(['/api/stated/docblock', '/api/stated/either', '/api/stated/everything', '/api/stated/filled', '/api/stated/reason'])
         ->and($paths['/api/stated/either'])->toHaveKey('post')
         ->and($paths['/api/stated/either'])->not->toHaveKey('get');
-})->with(['skeleton', 'omit'])->with(['built' => [false], 'cached' => [true]]);
+})->with(['built' => [false], 'cached' => [true]]);

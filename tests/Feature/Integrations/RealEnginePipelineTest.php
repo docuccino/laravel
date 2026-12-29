@@ -51,7 +51,7 @@ it('unwraps a real JsonResponse<payload> into the emitted response schema', func
 
     /** @var array<string, mixed> $raw */
     $raw = documentSettings();
-    $config = app(DocumentConfigFactory::class)->make('default', $raw, 'skeleton');
+    $config = app(DocumentConfigFactory::class)->make('default', $raw);
     $document = app(DocumentGenerator::class)->generate($config, $engine)->document->toArray();
 
     $schema = $document['paths']['/api/forms']['get']['responses']['200']['content']['application/json']['schema'] ?? null;

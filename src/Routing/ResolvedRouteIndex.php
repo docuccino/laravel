@@ -6,6 +6,7 @@ namespace Docuccino\Laravel\Routing;
 
 use Docuccino\Core\Extensions\Context\RouteDescriptor;
 use Illuminate\Routing\Route;
+use Throwable;
 
 /**
  * A side-channel from {@see LaravelRouteResolver}, which reflects every route while filtering, to
@@ -19,17 +20,22 @@ use Illuminate\Routing\Route;
 final class ResolvedRouteIndex
 {
     /**
-     * @var array<string, array{route: Route, reflected: ReflectedAction|null}>
+     * @var array<string, array{route: Route, reflected: ReflectedAction|null, failure: Throwable|string|null}>
      */
     private array $entries = [];
 
-    public function put(RouteDescriptor $descriptor, Route $route, ?ReflectedAction $reflected): void
+    /** @param  Throwable|string|null  $failure  why the route could not be read, which leaves nothing to build it from */
+    public function put(RouteDescriptor $descriptor, Route $route, ?ReflectedAction $reflected, Throwable|string|null $failure = null): void
     {
-        $this->entries[self::key($descriptor)] = ['route' => $route, 'reflected' => $reflected];
+        $this->entries[self::key($descriptor)] = [
+            'route' => $route,
+            'reflected' => $failure === null ? $reflected : null,
+            'failure' => $failure,
+        ];
     }
 
     /**
-     * @return array{route: Route, reflected: ReflectedAction|null}|null
+     * @return array{route: Route, reflected: ReflectedAction|null, failure: Throwable|string|null}|null
      */
     public function get(RouteDescriptor $descriptor): ?array
     {

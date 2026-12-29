@@ -80,7 +80,7 @@ function arrangeUnmigrated(): void
 {
     BuildSettings::none();
     config()->set('docuccino.documents.default.routes.include', ['api/*']);
-    config()->set('docuccino.on_route_error', 'omit');
+    config()->set('docuccino.lint.tags.enabled', true);
 }
 
 /**

@@ -179,7 +179,7 @@ it('serves source=artifact, re-emitting the full artifact as plain OpenAPI', fun
     file_put_contents($artifact, (new UirEmitter)->emit(
         UirDocument::fromArray(
             app(DocumentGenerator::class)->generate(
-                app(DocumentConfigFactory::class)->make('default', documentSettings(), 'skeleton'),
+                app(DocumentConfigFactory::class)->make('default', documentSettings()),
                 app(TypeEngine::class),
             )->document->toArray(),
         ),
@@ -304,7 +304,7 @@ it('serves an artifact the empty objects it holds, so the viewer and the export 
 
     $body = $this->get('/docs/api.json')->assertOk()->getContent();
 
-    $config = app(DocumentConfigFactory::class)->make('default', documentSettings(), 'skeleton');
+    $config = app(DocumentConfigFactory::class)->make('default', documentSettings());
 
     expect($body)->toContain('"example": {}')
         ->and($body)->not->toContain('"example": []')

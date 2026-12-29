@@ -123,7 +123,7 @@ it('creates a request body from attributes when none was inferred', function ():
 it('sorts the attribute body extension behind every built-in request-body recoverer', function (): void {
     /** @var array<string, mixed> $raw */
     $raw = documentSettings();
-    $document = app(DocumentConfigFactory::class)->make('default', $raw, 'skeleton');
+    $document = app(DocumentConfigFactory::class)->make('default', $raw);
     $resolved = app(ExtensionRegistry::class)->resolve(app(), DefaultExtensions::all($document), []);
 
     $order = array_map(

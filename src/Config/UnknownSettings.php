@@ -267,8 +267,8 @@ final class UnknownSettings
      *
      * Only where it is the ONE such path. `enabled` stands under a dozen bags, so naming the first of
      * them would send its reader somewhere arbitrary; every top-level bag a misindented block can fall
-     * into (`lint`, `cache`, `engine`, `extensions`, `diagnostics`, `on_route_error`) is unique, which
-     * is the population this answer is for.
+     * into (`lint`, `cache`, `engine`, `extensions`, `diagnostics`) is unique, which is
+     * the population this answer is for.
      *
      * And only where the answer is somewhere a block CAN be indented to. This sentence outranks the
      * spelling guess below it because it states a fact, so it may not be aimed at a field inside a

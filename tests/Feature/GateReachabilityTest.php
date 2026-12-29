@@ -624,7 +624,7 @@ it('contributes the gate registrations whatever a document turns off', function 
         $raw['integrations'][$integration]['enabled'] = false;
     }
 
-    $extensions = DefaultExtensions::all(app(DocumentConfigFactory::class)->make('default', $raw, 'skeleton'));
+    $extensions = DefaultExtensions::all(app(DocumentConfigFactory::class)->make('default', $raw));
 
     expect($extensions)->toContain(GatePoliciesDigestContributor::class);
 });

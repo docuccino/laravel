@@ -136,7 +136,7 @@ function unmigratedInstallRoot(): array
 
     BuildSettings::none();
     config()->set('docuccino.documents.default.routes.include', ['api/v7/*']);
-    config()->set('docuccino.on_route_error', 'omit');
+    config()->set('docuccino.lint.tags.enabled', true);
 
     return [$root.'/'.ConfigFile::NAME, $root];
 }
@@ -159,7 +159,7 @@ it('writes no docuccino.yaml over settings an application already has, and names
             // Every key named, since this is the list its author has to work from — at the depth the
             // split is decided at, which is one level into a document bag.
             ->toContain('documents.default.routes')
-            ->toContain('on_route_error')
+            ->toContain('lint')
             ->toContain('Write docuccino.yaml yourself')
             // The rest of setup still ran: the routes and the engine are worth reporting either way.
             ->toContain('Engine')

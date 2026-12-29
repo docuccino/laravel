@@ -52,7 +52,7 @@ function spellingDocument(): array
 {
     /** @var array<string, mixed> $raw */
     $raw = documentSettings('spelling');
-    $config = app(DocumentConfigFactory::class)->make('spelling', $raw, 'skeleton');
+    $config = app(DocumentConfigFactory::class)->make('spelling', $raw);
 
     return app(DocumentGenerator::class)->generate($config, app(TypeEngine::class))->document->toArray();
 }

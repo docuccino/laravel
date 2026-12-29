@@ -92,7 +92,7 @@ afterEach(function (): void {
 it('emits the Wave-D auth document byte-identical to its golden', function (): void {
     /** @var array<string, mixed> $raw */
     $raw = documentSettings('wave-d-auth');
-    $config = app(DocumentConfigFactory::class)->make('wave-d-auth', $raw, 'skeleton');
+    $config = app(DocumentConfigFactory::class)->make('wave-d-auth', $raw);
     $document = app(DocumentGenerator::class)->generate($config, app(TypeEngine::class))->document->toArray();
 
     assertGolden('workbench-auth.uir.json', (new UirEmitter)->emit(UirDocument::fromArray($document)));

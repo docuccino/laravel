@@ -22,7 +22,7 @@ beforeEach(function (): void {
             $raw['representation']['operation_id'] = $strategy;
         }
 
-        $config = app(DocumentConfigFactory::class)->make('default', $raw, 'skeleton');
+        $config = app(DocumentConfigFactory::class)->make('default', $raw);
 
         return app(DocumentGenerator::class)->generate($config, app(TypeEngine::class))->document->toArray();
     };
@@ -68,9 +68,9 @@ it('names every operation exactly once', function (): void {
         }
     }
 
-    expect($operations)->toHaveCount(31)
-        ->and($ids)->toHaveCount(31)
-        ->and(array_unique($ids))->toHaveCount(31);
+    expect($operations)->toHaveCount(30)
+        ->and($ids)->toHaveCount(30)
+        ->and(array_unique($ids))->toHaveCount(30);
 });
 
 /**

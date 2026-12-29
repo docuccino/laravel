@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Docuccino\Laravel\Commands;
 
+use Docuccino\Core\Diagnostics\Diagnostic;
 use Docuccino\Core\Diff\Changeset;
 use Docuccino\Core\Diff\ChangesetRenderer;
 use Docuccino\Core\Diff\DocumentDiffer;
@@ -14,6 +15,7 @@ use Docuccino\Core\Document\UirDocument;
 use Docuccino\Core\Inference\TypeEngine;
 use Docuccino\Core\Support\Hydrate;
 use Docuccino\Laravel\Pipeline\DocumentBuilder;
+use Docuccino\Laravel\Routing\OperationLookup;
 use Docuccino\Laravel\Support\TerminalText;
 use Illuminate\Console\Command;
 use Symfony\Component\Console\Output\OutputInterface;
@@ -77,7 +79,8 @@ final class DiffCommand extends Command
             return self::FAILURE;
         }
 
-        $new = $builder->build($key, $engine)->document;
+        $result = $builder->build($key, $engine);
+        $new = $result->document;
 
         try {
             $changeset = $this->differ->diff($old, $new);
@@ -93,7 +96,32 @@ final class DiffCommand extends Command
             return self::FAILURE;
         }
 
+        if ($this->option('format') !== 'json') {
+            $this->renderDiagnostics($key, self::leftOut($changeset, $result->diagnostics));
+        }
+
         return $verdict !== null && ! $verdict->satisfied ? self::FAILURE : self::SUCCESS;
+    }
+
+    /**
+     * The failures behind the operations this diff calls removed: nobody removed them, they would not build.
+     *
+     * @param  list<Diagnostic>  $diagnostics
+     * @return list<Diagnostic>
+     */
+    private static function leftOut(Changeset $changeset, array $diagnostics): array
+    {
+        $removed = [];
+        foreach ($changeset->changes as $change) {
+            if ($change->code === 'operation.removed') {
+                $removed[$change->path] = true;
+            }
+        }
+
+        return array_values(array_filter(
+            $diagnostics,
+            static fn (Diagnostic $diagnostic): bool => isset($removed[OperationLookup::failed($diagnostic) ?? '']),
+        ));
     }
 
     private function documentKey(DocumentBuilder $builder): ?string

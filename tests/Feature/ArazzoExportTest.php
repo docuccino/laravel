@@ -75,7 +75,7 @@ it('names the OpenAPI target the document configures, relative to the file that 
         'export' => ['targets' => $targets],
     ]]);
 
-    $config = app(DocumentConfigFactory::class)->make('default', documentSettings(), 'skeleton');
+    $config = app(DocumentConfigFactory::class)->make('default', documentSettings());
     $arazzo = new ExportTarget('arazzo', (string) array_column($targets, 'path', 'format')['arazzo']);
 
     expect(DocumentEmitOptions::canonical($config, $arazzo)->sourceUrl)->toBe($expected)
@@ -155,7 +155,7 @@ it('never names the machine that built the document', function (): void {
         ]],
     ]]);
 
-    $config = app(DocumentConfigFactory::class)->make('default', documentSettings(), 'skeleton');
+    $config = app(DocumentConfigFactory::class)->make('default', documentSettings());
     $url = DocumentEmitOptions::canonical($config, new ExportTarget('arazzo', 'docs/workflows.arazzo.json'))->sourceUrl;
 
     expect($url)->not->toContain(base_path())

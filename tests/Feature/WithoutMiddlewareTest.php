@@ -112,7 +112,7 @@ it('drops excluded middleware from the resolved route descriptor', function (): 
     // laravel/framework#62166, released in 13.39 and undone in 13.46 (#62765): a bare exclusion removes the middleware whatever its arguments.
     $bareCoversArguments = version_compare(app()->version(), '13.39.0', '>=') && version_compare(app()->version(), '13.46.0', '<');
     $document = app(DocumentConfigFactory::class)
-        ->make('default', documentSettings(), 'skeleton');
+        ->make('default', documentSettings());
 
     $middlewareByUri = [];
     foreach (app(LaravelRouteResolver::class)->resolve($document) as $descriptor) {

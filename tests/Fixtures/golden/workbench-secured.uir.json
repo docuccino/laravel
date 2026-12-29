@@ -907,25 +907,6 @@
         }
       }
     },
-    "/api/broken": {
-      "get": {
-        "x-docuccino": {
-          "id": "op:v1:gx3ghndsh436f2l6",
-          "provenance": [
-            {
-              "producer": "fallback",
-              "layer": "fallback",
-              "fields": [
-                "description",
-                "operationId"
-              ]
-            }
-          ]
-        },
-        "operationId": "get.api.broken",
-        "description": "Documentation could not be generated for this route."
-      }
-    },
     "/api/checkout": {
       "post": {
         "x-docuccino": {
@@ -5073,7 +5054,7 @@
     "document": {
       "id": "doc:secured",
       "configHash": "d89a86d522eb398c0a3d894b165ad3d553ea98b9606eab23fb4d7a6a100fb07f",
-      "contentHash": "5f55c5c4e4145820d477496ef1b5728c4e811fa4b3e93973e228572c33964429"
+      "contentHash": "699004f98b09bbc6ee7d8335288350b7a0f2f097f6117328e86fb206b1944e17"
     },
     "generator": {
       "name": "docuccino/laravel",

@@ -30,7 +30,8 @@ use Symfony\Component\Console\Output\OutputInterface;
  * artifact exported at `winners` or `none` has already thrown away the answer. Nothing is written and
  * no cache is touched: the run is a read of a document built in memory.
  *
- * Three outcomes, three exit codes: explained (0), nothing matched (1), several matched (2). Which
+ * Three outcomes, three exit codes: explained (0), nothing to explain because nothing matched or the
+ * operation would not build (1), several matched (2). Which
  * one a query gets is the {@see OperationLookup}'s call, and it never picks a match on the reader's
  * behalf. `--field` narrows the same way and answers on the same three codes.
  *
@@ -83,6 +84,7 @@ final class ExplainCommand extends Command
         $documents = [];
         $reported = [];
         $operations = [];
+        $leftOut = [];
 
         foreach ($keys as $key) {
             $result = $builder->build($key, $engine);
@@ -91,11 +93,13 @@ final class ExplainCommand extends Command
             // for a field nothing could read — an error response filed under a status no throw stated —
             // the reason is in what the BUILD reported, which the reader otherwise has to go and find.
             $reported[$key] = $result->diagnostics;
-            $operations = [...$operations, ...$lookup->operations($key, $documents[$key])];
+            $published = $lookup->operations($key, $documents[$key]);
+            $operations = [...$operations, ...$published];
+            $leftOut = [...$leftOut, ...$lookup->leftOut($key, $result->diagnostics, $published)];
         }
 
         $query = $this->query();
-        $matches = $lookup->match($operations, $query, $method);
+        $matches = $lookup->match([...$operations, ...$leftOut], $query, $method);
 
         if ($matches === []) {
             return $this->reportNothing($query, $operations);
@@ -106,6 +110,10 @@ final class ExplainCommand extends Command
         }
 
         $match = $matches[0];
+        if (in_array($match, $leftOut, true)) {
+            return $this->reportLeftOut($match, $reported[$match->document] ?? []);
+        }
+
         $nodes = $this->explainer->explain($documents[$match->document], $match->path, $match->method);
         $diagnostics = self::forOperation($reported[$match->document] ?? [], $match);
 
@@ -280,6 +288,35 @@ final class ExplainCommand extends Command
         ));
 
         return $exit;
+    }
+
+    /**
+     * The operation is not in the document because it would not build, so there is no trail: the failure
+     * is the answer.
+     *
+     * @param  list<Diagnostic>  $diagnostics
+     */
+    private function reportLeftOut(OperationMatch $match, array $diagnostics): int
+    {
+        $diagnostics = array_values(array_filter(
+            $diagnostics,
+            static fn (Diagnostic $diagnostic): bool => OperationLookup::failed($diagnostic) === $match->signature(),
+        ));
+
+        if ($this->option('json') === true) {
+            $this->json([
+                'status' => 'build-failed',
+                'operation' => $match->toArray(),
+                'diagnostics' => array_map(static fn (Diagnostic $diagnostic): array => $diagnostic->toArray(), $diagnostics),
+            ]);
+
+            return self::FAILURE;
+        }
+
+        $this->section($match->signature(), $this->meta($match));
+        $this->renderDiagnostics($match->signature(), $diagnostics);
+
+        return self::FAILURE;
     }
 
     /**

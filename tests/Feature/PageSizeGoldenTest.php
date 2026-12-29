@@ -85,7 +85,7 @@ it('emits the page-size document byte-identical to its committed golden', functi
     $raw['info'] = ['title' => 'Paged List API', 'version' => '1.0.0'];
     $raw['routes'] = ['include' => ['api/paged/*']];
 
-    $config = app(DocumentConfigFactory::class)->make('page-size', $raw, 'skeleton');
+    $config = app(DocumentConfigFactory::class)->make('page-size', $raw);
     $emitted = (new UirEmitter)->emit(app(DocumentGenerator::class)->generate($config, app(TypeEngine::class))->document);
 
     assertGolden('workbench-page-size.uir.json', $emitted);

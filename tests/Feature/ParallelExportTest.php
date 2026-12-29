@@ -128,7 +128,7 @@ it('reports a document its schema refuses the same when the check runs beside th
     $raw = documentSettings('default');
     $raw['security']['schemes'] = ['bearer' => ['type' => 'http', 'scheme' => 'bearer']];
     $raw['security']['default'] = [['bearer']];
-    $config = app(DocumentConfigFactory::class)->make('default', $raw, 'skeleton');
+    $config = app(DocumentConfigFactory::class)->make('default', $raw);
     $generate = static fn (BuildWorkers $workers, ?Closure $meanwhile): array => [
         app()->makeWith(DocumentGenerator::class, ['workers' => $workers])->generate($config, app(TypeEngine::class), meanwhile: $meanwhile),
     ];

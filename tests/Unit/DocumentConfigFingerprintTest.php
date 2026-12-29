@@ -19,7 +19,7 @@ function fingerprintForDescription(string $path): string
     $raw = documentSettings();
     $raw['info'] = ['title' => 'Fingerprint', 'version' => '1.0.0', 'description' => ['file' => $path]];
 
-    return app(DocumentConfigFactory::class)->make('default', $raw, 'skeleton')->hash();
+    return app(DocumentConfigFactory::class)->make('default', $raw)->hash();
 }
 
 it('moves the config fingerprint when the described file changes underneath it', function (): void {
@@ -51,7 +51,7 @@ it('carries the contents BESIDE the path, not instead of it', function (): void 
     /** @var array<string, mixed> $raw */
     $raw = documentSettings();
     $raw['info'] = ['title' => 'Fingerprint', 'version' => '1.0.0', 'description' => ['file' => $path]];
-    $config = app(DocumentConfigFactory::class)->make('default', $raw, 'skeleton');
+    $config = app(DocumentConfigFactory::class)->make('default', $raw);
 
     @unlink($path);
 
@@ -70,10 +70,10 @@ it('reads the same prose from a CRLF file as from an LF one', function (): void 
     $raw['info'] = ['title' => 'Fingerprint', 'version' => '1.0.0', 'description' => ['file' => $path]];
 
     file_put_contents($path, "First line.\r\n\r\nSecond line.\r\n");
-    $crlf = app(DocumentConfigFactory::class)->make('default', $raw, 'skeleton');
+    $crlf = app(DocumentConfigFactory::class)->make('default', $raw);
 
     file_put_contents($path, "First line.\n\nSecond line.\n");
-    $lf = app(DocumentConfigFactory::class)->make('default', $raw, 'skeleton');
+    $lf = app(DocumentConfigFactory::class)->make('default', $raw);
 
     @unlink($path);
 

@@ -21,7 +21,7 @@ function buildMultiMethod(): array
 {
     /** @var array<string, mixed> $raw */
     $raw = documentSettings();
-    $config = app(DocumentConfigFactory::class)->make('default', $raw, 'skeleton');
+    $config = app(DocumentConfigFactory::class)->make('default', $raw);
 
     return app(DocumentGenerator::class)->generate($config, app(TypeEngine::class))->document->toArray();
 }

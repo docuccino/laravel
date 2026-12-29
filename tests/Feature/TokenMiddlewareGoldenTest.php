@@ -62,7 +62,7 @@ function tokenMiddlewareDocument(): array
 {
     /** @var array<string, mixed> $raw */
     $raw = documentSettings('tokens');
-    $config = app(DocumentConfigFactory::class)->make('tokens', $raw, 'skeleton');
+    $config = app(DocumentConfigFactory::class)->make('tokens', $raw);
 
     return app(DocumentGenerator::class)->generate($config, app(TypeEngine::class))->document->toArray();
 }

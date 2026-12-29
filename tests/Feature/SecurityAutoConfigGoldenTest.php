@@ -58,7 +58,7 @@ function securedGolden(string $key, string $file): void
 {
     /** @var array<string, mixed> $raw */
     $raw = documentSettings($key);
-    $config = app(DocumentConfigFactory::class)->make($key, $raw, 'skeleton');
+    $config = app(DocumentConfigFactory::class)->make($key, $raw);
     $document = app(DocumentGenerator::class)->generate($config, app(TypeEngine::class))->document->toArray();
 
     assertGolden($file, (new UirEmitter)->emit(UirDocument::fromArray($document)));
@@ -76,14 +76,14 @@ it('lists only the bearer token publicly but both modes internally', function ()
     /** @var array<string, mixed> $publicRaw */
     $publicRaw = documentSettings('public');
     $public = app(DocumentGenerator::class)->generate(
-        app(DocumentConfigFactory::class)->make('public', $publicRaw, 'skeleton'),
+        app(DocumentConfigFactory::class)->make('public', $publicRaw),
         app(TypeEngine::class),
     )->document->toArray();
 
     /** @var array<string, mixed> $internalRaw */
     $internalRaw = documentSettings('internal');
     $internal = app(DocumentGenerator::class)->generate(
-        app(DocumentConfigFactory::class)->make('internal', $internalRaw, 'skeleton'),
+        app(DocumentConfigFactory::class)->make('internal', $internalRaw),
         app(TypeEngine::class),
     )->document->toArray();
 

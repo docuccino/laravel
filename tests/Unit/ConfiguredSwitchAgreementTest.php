@@ -79,7 +79,7 @@ function configuredSwitchSites(): array
         ],
         'routes.include_vendor' => [
             fn (mixed $v): bool => app(DocumentConfigFactory::class)
-                ->make('default', ['routes' => ['include_vendor' => $v]], 'skeleton')
+                ->make('default', ['routes' => ['include_vendor' => $v]])
                 ->includeVendor,
             false,
         ],
@@ -207,7 +207,7 @@ it('answers every configured switch its own default when nobody wrote the key', 
         ->and(switchDocument([])->integrationEnabled('eloquent', true))->toBeTrue()
         ->and(switchDocument([])->integrationEnabled('permission', false))->toBeFalse()
         ->and(switchDocument(['integrations' => ['eloquent' => []]])->integrationEnabled('eloquent', true))->toBeTrue()
-        ->and(app(DocumentConfigFactory::class)->make('default', [], 'skeleton')->includeVendor)->toBeFalse()
+        ->and(app(DocumentConfigFactory::class)->make('default', [])->includeVendor)->toBeFalse()
         ->and(switchFrontmatterHiddenAbsent())->toBeFalse();
 });
 
