@@ -10,18 +10,20 @@ use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
 use Docuccino\Core\Extensions\Ordering\ExtensionOrder;
 use Docuccino\Core\Extensions\Ordering\Priorities;
-use Docuccino\Core\Facts\Fact;
+use Docuccino\Core\Facts\ParameterFact;
 use Docuccino\Laravel\Facts\FactsWriter;
+use Docuccino\Laravel\Facts\TypeFacts;
 
 /**
- * Keeps what each operation recorded by the end of the parameters phase, which is what the stand-ins have to
- * write there: an `#[IgnoreParam]` takes its share away later, from their build too. It sees only the routes
- * this process builds, so the build has to be a cold one.
+ * Keeps what each operation recorded: its parameters as they stood at the end of the parameters phase, because
+ * an `#[IgnoreParam]` takes its share away later, from the stand-ins' build too; and, through
+ * {@see FactsCollectorEnd}, everything else as it stood at the end. It sees only the routes this process builds,
+ * so the build has to be a cold one.
  */
 #[ExtensionOrder(priority: Priorities::LAST)]
 final class FactsCollector implements OperationExtension
 {
-    /** @var list<array{RouteContext, list<Fact>}> */
+    /** @var list<array{RouteContext, OperationDraft, list<array<string, mixed>>}> */
     private array $operations = [];
 
     public function phase(): OperationPhase
@@ -31,11 +33,20 @@ final class FactsCollector implements OperationExtension
 
     public function handle(OperationDraft $operation, RouteContext $context): void
     {
-        $this->operations[] = [$context, $operation->facts()];
+        $this->operations[] = [$context, $operation, $operation->factData()];
     }
 
-    public function bundle(): string
+    /** The operation last handled, as it stands at its end. */
+    public function end(OperationDraft $operation): void
     {
-        return FactsWriter::write($this->operations);
+        $last = array_key_last($this->operations);
+        $others = array_values(array_filter($operation->factData(), static fn (array $fact): bool => $fact['fact'] !== ParameterFact::KIND));
+        $this->operations[$last][2] = [...$this->operations[$last][2], ...$others];
+    }
+
+    /** @param  array<string, array<string, mixed>>  $types  as {@see TypeFacts::of()} states them */
+    public function bundle(array $types = []): string
+    {
+        return WrittenBundle::checked(FactsWriter::write($this->operations, $types));
     }
 }

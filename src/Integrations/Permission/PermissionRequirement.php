@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 namespace Docuccino\Laravel\Integrations\Permission;
 
+use Docuccino\Core\Facts\AuthorizationFact;
+
 /**
  * One authorization requirement from a `spatie/laravel-permission` middleware: its type, the pipe-separated
- * any-of `values`, and the optional guard a `,guard` suffix names. Feeds the `x-permissions` member and the
- * description line.
+ * any-of `values`, and the optional guard a `,guard` suffix names. Feeds the operation's
+ * {@see AuthorizationFact} and its description line.
  *
  * `values` is a SET — the pipe list is any-of, so naming one entry twice names one alternative — and the
  * constructor is what guarantees it, so no producer can hand the document `["edit", "edit"]`.
+ *
+ * @phpstan-import-type Requirement from AuthorizationFact
  */
 final readonly class PermissionRequirement
 {
@@ -39,6 +43,21 @@ final readonly class PermissionRequirement
         }
 
         return $out;
+    }
+
+    /** @return Requirement */
+    public function asFact(): array
+    {
+        return [
+            'grant' => match ($this->type) {
+                'role' => 'role',
+                'role_or_permission' => 'roleOrPermission',
+                default => 'permission',
+            },
+            'match' => 'any',
+            'values' => $this->values,
+            'realm' => $this->guard,
+        ];
     }
 
     /**

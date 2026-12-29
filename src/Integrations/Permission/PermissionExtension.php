@@ -9,6 +9,7 @@ use Docuccino\Core\Draft\OperationDraft;
 use Docuccino\Core\Extensions\Context\RouteContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
+use Docuccino\Core\Facts\AuthorizationFact;
 use Docuccino\Core\Patch\Contribution;
 
 /**
@@ -41,11 +42,11 @@ final class PermissionExtension implements OperationExtension
             return;
         }
 
-        $contribution = Contribution::integration('permission', $context->actionSource());
-
-        $operation->set('x-permissions', array_map(static fn (PermissionRequirement $r): array => $r->toArray(), $requirements), $contribution);
-
-        $this->appendDescription($operation, $requirements, $contribution);
+        $operation->state(new AuthorizationFact(
+            array_map(static fn (PermissionRequirement $r): array => $r->asFact(), $requirements),
+            Contribution::integration('permission', $context->actionSource()),
+            $this->note($requirements),
+        ));
     }
 
     /**
@@ -79,10 +80,10 @@ final class PermissionExtension implements OperationExtension
      *
      * @param  list<PermissionRequirement>  $requirements
      */
-    private function appendDescription(OperationDraft $operation, array $requirements, Contribution $contribution): void
+    private function note(array $requirements): string
     {
         $sentences = array_unique(array_map(static fn (PermissionRequirement $r): string => $r->describe(), $requirements));
 
-        $operation->declareDescriptionNote(implode("\n\n", $sentences), $contribution);
+        return implode("\n\n", $sentences);
     }
 }

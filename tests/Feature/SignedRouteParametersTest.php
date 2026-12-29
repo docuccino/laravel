@@ -13,11 +13,8 @@ use Docuccino\Core\Inference\DType\ScalarT;
 use Docuccino\Core\Inference\ReturnSite;
 use Docuccino\Core\Inference\SourceLocation;
 use Docuccino\Core\Inference\TypeEngine;
-use Docuccino\Laravel\Config\DocumentConfigFactory;
 use Docuccino\Laravel\Extensions\SignedRouteParametersExtension;
 use Docuccino\Laravel\Integrations\JsonApiPaginate\JsonApiPaginateParametersExtension;
-use Docuccino\Laravel\Registry\DefaultExtensions;
-use Docuccino\Laravel\Registry\ExtensionRegistry;
 use Docuccino\Laravel\Tests\Support\BundledBuild;
 use Docuccino\Laravel\Tests\Support\BundledPaginationExtension;
 use Docuccino\Laravel\Tests\Support\BundledParametersExtension;
@@ -239,13 +236,13 @@ it('publishes the golden document from a bundle', function (): void {
 it('builds another document from another bundle', function (Closure $change): void {
     [$json, $direct] = BundledBuild::collect('signed');
     $bundle = json_decode($json);
-    $signed = array_filter($bundle->operations, static fn (stdClass $operation): bool => $operation->facts !== []);
+    $signed = array_filter($bundle->operations, static fn (stdClass $operation): bool => $operation->facts[0]->fact === 'parameter');
     array_walk($signed, static fn (stdClass $operation): mixed => $change($operation));
 
     expect(BundledBuild::from((string) json_encode($bundle), 'signed')[0])->not->toBe($direct[0]);
 })->with([
     'with no facts' => [fn (stdClass $operation) => $operation->facts = []],
-    'with one fact fewer' => [fn (stdClass $operation) => array_pop($operation->facts)],
+    'with one fact fewer' => [fn (stdClass $operation) => array_shift($operation->facts)],
     'with another name' => [fn (stdClass $operation) => $operation->facts[0]->name = 'sig'],
     'with another type' => [fn (stdClass $operation) => $operation->facts[1]->type->scalar = 'string'],
     'with another presence' => [fn (stdClass $operation) => $operation->facts[1]->presence = 'required'],
@@ -258,20 +255,14 @@ it('builds another document from another bundle', function (Closure $change): vo
 
 /** Extensions at one layer are first come, first served, so a stand-in run elsewhere would prove less. */
 it('runs each stand-in where the extension it replaces runs', function (): void {
-    $document = app(DocumentConfigFactory::class)->make('signed', documentSettings('signed'), 'skeleton');
-    $order = static fn (): array => array_map(
-        static fn (object $extension): string => $extension::class,
-        app(ExtensionRegistry::class)->resolve(app(), DefaultExtensions::all($document), [])->operationExtensionsFor(OperationPhase::Parameters),
-    );
-    $direct = $order();
-    BundledBuild::standIn(FactsBundle::read('{}'));
+    [$direct, $after] = operationExtensionsBesideStandIns('signed', OperationPhase::Parameters);
     $standIns = [
         SignedRouteParametersExtension::class => BundledParametersExtension::class,
         JsonApiPaginateParametersExtension::class => BundledPaginationExtension::class,
     ];
 
     expect($direct)->toContain(...array_keys($standIns))
-        ->and($order())->toBe(array_map(static fn (string $class): string => $standIns[$class] ?? $class, $direct));
+        ->and($after)->toBe(array_map(static fn (string $class): string => $standIns[$class] ?? $class, $direct));
 });
 
 it('gives each host and method of one path its own facts', function (): void {
@@ -322,7 +313,7 @@ it('writes a bundle the draft schema accepts', function (string $key): void {
     $schema = json_decode((string) file_get_contents(dirname(__DIR__, 4).'/docs/design/multi-language/facts.schema.json'));
 
     expect((new Validator)->validate(json_decode($json), $schema)->isValid())->toBeTrue()
-        ->and($json)->toContain('"packages":{},"types":{}');
+        ->and($json)->toContain('"packages":{}');
 })->with(['the signed links' => ['signed'], 'the workbench' => ['default']]);
 
 afterEach(function (): void {

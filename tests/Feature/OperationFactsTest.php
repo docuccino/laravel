@@ -1,0 +1,145 @@
+<?php
+
+declare(strict_types=1);
+
+use Docuccino\Core\Extensions\BuiltIn\AttributeOverridesExtension;
+use Docuccino\Core\Extensions\Contracts\OperationPhase;
+use Docuccino\Core\Facts\FactsBundle;
+use Docuccino\Core\Inference\TypeEngine;
+use Docuccino\Core\Pipeline\BuildWorkers;
+use Docuccino\Laravel\Tests\Fixtures\OperationFacts\StatedOperationController;
+use Docuccino\Laravel\Tests\Support\BundledBuild;
+use Docuccino\Laravel\Tests\Support\BundledOverridesExtension;
+use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
+use Illuminate\Routing\Router;
+
+/*
+ * What is said of an operation as a whole, written as a bundle and read back: the same document and the same
+ * diagnostics, whoever said each part and whatever it overruled.
+ */
+beforeEach(function (): void {
+    app()->instance(TypeEngine::class, WorkbenchEngine::make());
+
+    /** @var Router $router */
+    $router = app('router');
+    foreach (['everything', 'docblock', 'reason', 'nothing'] as $action) {
+        $router->get('api/stated/'.$action, [StatedOperationController::class, $action]);
+    }
+    $router->post('api/stated/filled', [StatedOperationController::class, 'filled'])->name('stated.filled');
+    $router->match(['GET', 'POST'], 'api/stated/either', [StatedOperationController::class, 'everything']);
+
+    setDocuments(['stated' => ['info' => ['title' => 'Stated', 'version' => '1.0.0'], 'routes' => ['include' => ['api/stated/*']]]]);
+});
+
+afterEach(function (): void {
+    removeFragmentCacheDirs('operation-facts');
+});
+
+it('says of each operation what its author said', function (): void {
+    $paths = json_decode(BundledBuild::from(BundledBuild::collect('stated')[0], 'stated')[0], true)['paths'];
+
+    expect($paths['/api/stated/everything']['get'])->toMatchArray([
+        'operationId' => 'listStated',
+        'summary' => 'Lists them.',
+        'description' => "Every one of them.\n\n- newest first\n\n**Deprecated:** Said in the attribute.",
+        'tags' => ['First', 'Second'],
+        'deprecated' => true,
+        'x-internal' => true,
+    ])->and($paths['/api/stated/docblock']['get'])->toMatchArray([
+        'summary' => 'Only a docblock.',
+        'description' => "With a description.\n\n**Deprecated:** Use the other.",
+        'deprecated' => true,
+    ])->and($paths['/api/stated/reason']['get']['description'])->toBe("The reason goes beneath this.\n\n**Deprecated:** It is slow.")
+        ->and($paths['/api/stated/filled']['post']['requestBody']['description'])->toBe('Send the whole of it.')
+        ->and($paths['/api/stated/filled']['post']['operationId'])->toBe('stated.filled')
+        ->and($paths['/api/stated/nothing']['get'])->not->toHaveKeys(['summary', 'description', 'deprecated', 'x-internal']);
+});
+
+it('builds the same document from its facts, cold, warm and in parallel', function (): void {
+    expectSameFromBundle('stated', 'operation-facts');
+});
+
+/** Without this the test above would pass on a stand-in that ignored what it was given. */
+it('builds another document from another bundle', function (Closure $change): void {
+    [$json, $direct] = BundledBuild::collect('stated');
+    $bundle = json_decode($json);
+    $operation = array_values(array_filter($bundle->operations, static fn (stdClass $each): bool => $each->path === '/api/stated/everything'))[0];
+    $before = serialize($operation);
+    $change($operation->facts);
+
+    expect(serialize($operation))->not->toBe($before)
+        ->and(BundledBuild::from((string) json_encode($bundle), 'stated')[0])->not->toBe($direct[0]);
+})->with([
+    'with no facts' => [function (array &$facts): void {
+        $facts = [];
+    }],
+    'with no docblock, which is all overruled' => [function (array &$facts): void {
+        array_shift($facts);
+    }],
+    'with another id' => [fn (array &$facts) => $facts[2]->operationId = 'other'],
+    'with a tag fewer' => [fn (array &$facts) => array_pop($facts[2]->tags)],
+    'with the other tag first' => [fn (array &$facts) => $facts[2]->tags = array_reverse($facts[2]->tags)],
+    'that is not internal' => [fn (array &$facts) => $facts[2]->internal = false],
+    'with another summary' => [fn (array &$facts) => $facts[3]->summary = 'Other.'],
+    'with another description' => [fn (array &$facts) => $facts[3]->description = 'Other.'],
+    'with its layers the other way up' => [function (array &$facts): void {
+        $facts[0]->layer = 'attribute';
+    }],
+]);
+
+/** Its facts say the same whether they were stated here, in a worker, or on an earlier run. */
+it('keeps the same facts for every operation, however it was built', function (): void {
+    $kept = static function (): array {
+        $directory = fragmentCacheDir('operation-facts');
+        generateDocument(key: 'stated');
+        $facts = [];
+        foreach (glob($directory.'/*.json') ?: [] as $file) {
+            $fragment = json_decode((string) file_get_contents($file), true)['fragment'];
+            $facts[$fragment['method'].' '.$fragment['path']] = $fragment['facts'];
+        }
+        ksort($facts);
+
+        return $facts;
+    };
+
+    $stated = array_column(array_map(
+        static fn (array $operation): array => [strtolower($operation['method']).' '.$operation['path'], $operation['facts']],
+        json_decode(BundledBuild::collect('stated')[0], true)['operations'],
+    ), 1, 0);
+    ksort($stated);
+
+    expect($stated)->toHaveCount(7)
+        ->and($kept())->toBe($stated);
+
+    if (BuildWorkers::forkable()) {
+        app()->instance(BuildWorkers::class, new BuildWorkers(static fn (): int => 3));
+        expect($kept())->toBe($stated);
+    }
+});
+
+it('runs the stand-in where the extension it replaces runs', function (): void {
+    [$direct, $after] = operationExtensionsBesideStandIns('stated', OperationPhase::Overrides);
+
+    expect($after)->toBe(array_map(
+        static fn (string $class): string => $class === AttributeOverridesExtension::class ? BundledOverridesExtension::class : $class,
+        $direct,
+    ));
+});
+
+/** The default for a route that fails publishes it as a skeleton, which would say nothing of who may call it. */
+it('leaves out what the bundle may not publish, whatever is set for a route that fails', function (string $setting, bool $cached): void {
+    $bundle = json_decode(BundledBuild::collect('stated')[0]);
+    $either = array_values(array_filter($bundle->operations, static fn (stdClass $each): bool => $each->path === '/api/stated/either' && $each->method === 'GET'));
+    $either[0]->facts[] = (object) ['fact' => 'acme.new', 'affects' => 'security'];
+    $bundle->operations = array_values(array_filter($bundle->operations, static fn (stdClass $each): bool => $each->path !== '/api/stated/nothing'));
+    $read = FactsBundle::read((string) json_encode($bundle));
+    if ($cached) {
+        fragmentCacheDir('operation-facts');
+        BundledBuild::publish($read, 'stated', $setting);
+    }
+
+    $paths = json_decode(BundledBuild::publish($read, 'stated', $setting), true)['paths'];
+    expect(array_keys($paths))->toBe(['/api/stated/docblock', '/api/stated/either', '/api/stated/everything', '/api/stated/filled', '/api/stated/reason'])
+        ->and($paths['/api/stated/either'])->toHaveKey('post')
+        ->and($paths['/api/stated/either'])->not->toHaveKey('get');
+})->with(['skeleton', 'omit'])->with(['built' => [false], 'cached' => [true]]);

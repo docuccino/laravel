@@ -14,12 +14,14 @@ use Docuccino\Core\Inference\ClassMetadata;
 use Docuccino\Core\Inference\DType\ScalarT;
 use Docuccino\Core\Inference\PropertyMetadata;
 use Docuccino\Core\Inference\TypeEngine;
+use Docuccino\Core\Pipeline\GenerationResult;
 use Docuccino\Laravel\Tests\Fixtures\Webhooks\Collision\AlphaClaim;
 use Docuccino\Laravel\Tests\Fixtures\Webhooks\Collision\BetaClaim;
 use Docuccino\Laravel\Tests\Fixtures\Webhooks\Locality\Anchor\Anchor;
 use Docuccino\Laravel\Tests\Fixtures\Webhooks\Locality\Neighbour\Neighbour;
 use Docuccino\Laravel\Tests\Fixtures\Webhooks\Malformed\Reported;
 use Docuccino\Laravel\Tests\Fixtures\Webhooks\Pinned\InternalOnly;
+use Docuccino\Laravel\Tests\Support\BundledBuild;
 use Docuccino\Laravel\Tests\Support\ThrowingTypeEngine;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
 
@@ -380,4 +382,12 @@ it('trusts an absolute webhook directory the way it trusts an absolute content d
     } finally {
         rmdir($dir);
     }
+});
+
+it('publishes the same from a bundle', function (): void {
+    bindStubEngine();
+    // As the package ships it: where it cannot be read the finder says so, and a bundle does not carry that yet.
+    config()->set('json-api-paginate', require dirname(__DIR__, 4).'/vendor/spatie/laravel-json-api-paginate/config/json-api-paginate.php');
+
+    BundledBuild::expectGolden('workbench-webhooks.uir.json', static fn (): GenerationResult => generateDocument(withWorkbenchWebhooks()));
 });

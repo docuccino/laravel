@@ -10,6 +10,7 @@ use Docuccino\Core\Inference\DType\ClassT;
 use Docuccino\Core\Inference\ReturnSite;
 use Docuccino\Core\Inference\SourceLocation;
 use Docuccino\Core\Inference\TypeEngine;
+use Docuccino\Core\Pipeline\GenerationResult;
 use Docuccino\Inference\PhpStan\Metadata\ClassMetadataFactory;
 use Docuccino\Laravel\Tests\Fixtures\TaggedUnion\Attachment;
 use Docuccino\Laravel\Tests\Fixtures\TaggedUnion\FileAttachment;
@@ -22,6 +23,7 @@ use Docuccino\Laravel\Tests\Fixtures\TaggedUnion\NoteController;
 use Docuccino\Laravel\Tests\Fixtures\TaggedUnion\PinnedLinkData;
 use Docuccino\Laravel\Tests\Fixtures\TaggedUnion\Tag;
 use Docuccino\Laravel\Tests\Fixtures\TaggedUnion\TagController;
+use Docuccino\Laravel\Tests\Support\BundledBuild;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
 use Illuminate\Routing\Router;
 
@@ -157,4 +159,8 @@ it('weighs a reached class by the keys its own mapper publishes', function (): v
     expect($document['paths']['/api/zz-tags']['post']['requestBody']['content']['application/json']['schema']['properties']['tag'])
         ->toBe(['$ref' => '#/components/schemas/Tag'])
         ->and(array_keys($document['components']['schemas']))->not->toContain('TagRequest', 'LabelDataRequest');
+});
+
+it('publishes the same from a bundle', function () use ($engine, $routes): void {
+    BundledBuild::expectGolden('sealed-union-per-side.uir.json', static fn (): GenerationResult => localityBuild($routes('store', 'attachment', 'note', 'pinned'), $engine));
 });

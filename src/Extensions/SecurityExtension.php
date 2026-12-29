@@ -9,6 +9,7 @@ use Docuccino\Core\Draft\OperationDraft;
 use Docuccino\Core\Extensions\Context\RouteContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
+use Docuccino\Core\Facts\SecurityFact;
 use Docuccino\Core\Patch\Contribution;
 use Docuccino\Laravel\Support\AuthMiddlewareDetector;
 use Docuccino\Laravel\Support\MiddlewareClasses;
@@ -34,14 +35,14 @@ final class SecurityExtension implements OperationExtension
     public function handle(OperationDraft $operation, RouteContext $context): void
     {
         if ($context->attributes->has(Unauthenticated::class)) {
-            $operation->setSecurity([], Contribution::attribute($context->actionSource()));
+            $operation->state(new SecurityFact([], Contribution::attribute($context->actionSource())));
 
             return;
         }
 
         $requirement = $context->document->defaultSecurity();
         if ($requirement !== null && $requirement !== [] && AuthMiddlewareDetector::matches($context, $this->middleware)) {
-            $operation->setSecurity($requirement, Contribution::integration('security'));
+            $operation->state(new SecurityFact($requirement, Contribution::integration('security')));
         }
     }
 }

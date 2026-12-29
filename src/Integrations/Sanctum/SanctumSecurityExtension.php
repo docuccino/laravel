@@ -10,6 +10,7 @@ use Docuccino\Core\Draft\OperationDraft;
 use Docuccino\Core\Extensions\Context\RouteContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
+use Docuccino\Core\Facts\SecurityFact;
 use Docuccino\Core\Patch\Contribution;
 use Docuccino\Laravel\Integrations\Support\AuthGuardDrivers;
 use Illuminate\Contracts\Config\Repository as ConfigRepository;
@@ -75,7 +76,7 @@ final class SanctumSecurityExtension implements OperationExtension
             $requirement[] = [$name => []];
         }
 
-        $operation->setSecurity($requirement, $contribution);
+        $operation->state(new SecurityFact($requirement, $contribution));
     }
 
     /**

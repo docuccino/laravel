@@ -10,6 +10,7 @@ use Docuccino\Core\Draft\OperationDraft;
 use Docuccino\Core\Extensions\Context\RouteContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
+use Docuccino\Core\Facts\SecurityFact;
 use Docuccino\Core\Patch\Contribution;
 use Docuccino\Laravel\Integrations\Support\AuthGuardDrivers;
 use Docuccino\Laravel\Support\MachineDependentValue;
@@ -72,7 +73,7 @@ final class PassportSecurityExtension implements OperationExtension
 
         $name = $context->components->registerSecurityScheme('passport', $scheme);
 
-        $operation->setSecurity($requirements->toSecurity($name), Contribution::integration('passport', $context->actionSource()));
+        $operation->state(new SecurityFact($requirements->toSecurity($name), Contribution::integration('passport', $context->actionSource())));
     }
 
     private function protects(RouteContext $context, ScopeRequirements $requirements): bool

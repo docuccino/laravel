@@ -11,6 +11,7 @@ use Docuccino\Core\Extensions\Context\OperationContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
 use Docuccino\Core\Extensions\Ordering\ExtensionOrder;
+use Docuccino\Core\Facts\SecurityFact;
 use Docuccino\Core\Patch\Contribution;
 
 /**
@@ -43,7 +44,7 @@ final class AttributeSecurityExtension implements OperationExtension
         $contribution = Contribution::attribute($context->actionSource());
 
         if (! $optional) {
-            $operation->setSecurity($declared, $contribution);
+            $operation->state(new SecurityFact($declared, $contribution));
 
             return;
         }
@@ -51,7 +52,7 @@ final class AttributeSecurityExtension implements OperationExtension
         // Anonymous OR the authenticated alternative — a declared `#[Security]` list if there is one,
         // else whatever a lower layer inferred from middleware.
         $base = $declared ?? $this->inferredSecurity($operation);
-        $operation->setSecurity($this->withAnonymous($base), $contribution);
+        $operation->state(new SecurityFact($this->withAnonymous($base), $contribution));
     }
 
     /**

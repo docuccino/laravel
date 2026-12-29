@@ -99,6 +99,7 @@ final class DocumentGenerator
      * @param  (Closure(UirDocument): void)|null  $meanwhile  what the caller does with the finished document
      *                                                        while it is checked against its schema: handed
      *                                                        it once, before that check has answered
+     * @param  (Closure(list<OperationFragment>, ComponentRegistry): list<OperationFragment>)|null  $assembling  answers with what to assemble, for a facts bundle
      */
     public function generate(
         DocumentConfig $document,
@@ -106,6 +107,7 @@ final class DocumentGenerator
         array $configExtensions = [],
         array $overlays = [],
         ?Closure $meanwhile = null,
+        ?Closure $assembling = null,
     ): GenerationResult {
         $resolved = $this->registry->resolve($this->container, DefaultExtensions::all($document), $configExtensions);
 
@@ -228,6 +230,10 @@ final class DocumentGenerator
             if ($scratch !== null) {
                 BuildWorkers::remove($scratch);
             }
+        }
+
+        if ($assembling !== null) {
+            $fragments = $assembling($fragments, $components);
         }
 
         $assembly = $this->assembler->assemble(
@@ -687,7 +693,7 @@ final class DocumentGenerator
             $diagnostics = [...$diagnostics, ...$components->takeDiagnosticsSince($snapshot)];
 
             // …and so does what it found for the whole document to report, for the same reason.
-            $fragment = new OperationFragment($path, $method, $frozen, $signature, $diagnostics, $referencedSchemas, $referencedSchemaIds, $referencedResponses, $context->actionRef->class, $referencedSchemaBases, $referencedSecuritySchemes, $referencedResponseBases, $referencedSchemeBases, $context->notes()->all(), facts: $operation->facts());
+            $fragment = new OperationFragment($path, $method, $frozen, $signature, $diagnostics, $referencedSchemas, $referencedSchemaIds, $referencedResponses, $context->actionRef->class, $referencedSchemaBases, $referencedSecuritySchemes, $referencedResponseBases, $referencedSchemeBases, $context->notes()->all(), facts: $operation->factData());
             // Trace-derived dependency files widen the key, so a deep chain invalidates when any file
             // it walked changes (design §10 seam). A reader that found an output-shaping input no file
             // hash can express refuses the store outright, and this route rebuilds every build
@@ -779,7 +785,7 @@ final class DocumentGenerator
                 componentResponseBases: $referencedResponseBases,
                 componentSecuritySchemeBases: $referencedSchemeBases,
                 webhook: true,
-                facts: $operation->facts(),
+                facts: $operation->factData(),
             );
 
             if (! self::degraded($engine) && ! $dependencies->cachingRefused()) {

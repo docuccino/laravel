@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Docuccino\Core\Emit\OpenApi30DownlevelEmitter;
 use Docuccino\Core\Emit\UirEmitter;
 use Docuccino\Core\Inference\TypeEngine;
+use Docuccino\Core\Pipeline\GenerationResult;
 use Docuccino\Laravel\Tests\Fixtures\TaggedRules\InlineNoticeController;
 use Docuccino\Laravel\Tests\Fixtures\TaggedRules\ShipmentController;
 use Docuccino\Laravel\Tests\Fixtures\TaggedRules\StoreDialledNoticeRequest;
@@ -13,6 +14,7 @@ use Docuccino\Laravel\Tests\Fixtures\TaggedRules\StoreNoticeRequest;
 use Docuccino\Laravel\Tests\Fixtures\TaggedRules\StoreRoutedNoticeRequest;
 use Docuccino\Laravel\Tests\Fixtures\TaggedRules\StoreShipmentRequest;
 use Docuccino\Laravel\Tests\Fixtures\TaggedRules\StoreTrackedShipmentRequest;
+use Docuccino\Laravel\Tests\Support\BundledBuild;
 use Docuccino\Laravel\Tests\Support\TraceScript;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
 use Illuminate\Routing\Router;
@@ -209,3 +211,7 @@ it('publishes the merged body where the key a partition is read off is copied fr
         ->and(array_keys($schemas))->not->toContain($request.'Email', $request.'Sms')
         ->and($inline['properties']['address']['description'])->toBe('Required when channel is email.');
 })->with(['the tag' => ['notifyRouted'], 'a member the tag switches' => ['notifyDialled']]);
+
+it('publishes the same from a bundle', function () use ($engine, $routes): void {
+    BundledBuild::expectGolden('tagged-rules.uir.json', static fn (): GenerationResult => localityBuild($routes, $engine));
+});

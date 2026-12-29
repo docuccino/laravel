@@ -65,7 +65,7 @@ it('builds another document from another bundle', function (Closure $change): vo
     expect(BundledBuild::from((string) json_encode($bundle))[0])->not->toBe($direct[0]);
 })->with([
     'with no facts' => [fn (stdClass $operation) => $operation->facts = []],
-    'with one fact fewer' => [fn (stdClass $operation) => array_pop($operation->facts)],
+    'with one fact fewer' => [fn (stdClass $operation) => array_shift($operation->facts)],
     'with another default' => [fn (stdClass $operation) => $operation->facts[1]->default = 0],
     'with no default' => [function (stdClass $operation): void {
         unset($operation->facts[1]->default);

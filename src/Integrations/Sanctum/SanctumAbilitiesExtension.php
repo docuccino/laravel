@@ -10,6 +10,7 @@ use Docuccino\Core\Draft\OperationDraft;
 use Docuccino\Core\Extensions\Context\RouteContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
+use Docuccino\Core\Facts\AuthorizationFact;
 use Docuccino\Core\Patch\Contribution;
 
 /**
@@ -42,11 +43,11 @@ final class SanctumAbilitiesExtension implements OperationExtension
             return;
         }
 
-        $contribution = Contribution::integration('sanctum-abilities', $context->actionSource());
-
-        $operation->set('x-abilities', array_map(static fn (AbilityRequirement $r): array => $r->toArray(), $requirements), $contribution);
-
-        $this->appendDescription($operation, $requirements, $contribution);
+        $operation->state(new AuthorizationFact(
+            array_map(static fn (AbilityRequirement $r): array => $r->asFact(), $requirements),
+            Contribution::integration('sanctum-abilities', $context->actionSource()),
+            $this->note($requirements),
+        ));
     }
 
     /**
@@ -85,10 +86,10 @@ final class SanctumAbilitiesExtension implements OperationExtension
      *
      * @param  list<AbilityRequirement>  $requirements
      */
-    private function appendDescription(OperationDraft $operation, array $requirements, Contribution $contribution): void
+    private function note(array $requirements): string
     {
         $sentences = array_unique(array_map(static fn (AbilityRequirement $r): string => $r->describe(), $requirements));
 
-        $operation->declareDescriptionNote(implode("\n\n", $sentences), $contribution);
+        return implode("\n\n", $sentences);
     }
 }

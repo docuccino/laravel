@@ -11,9 +11,11 @@ use Docuccino\Core\Inference\PropertyMetadata;
 use Docuccino\Core\Inference\ReturnSite;
 use Docuccino\Core\Inference\SourceLocation;
 use Docuccino\Core\Inference\TypeEngine;
+use Docuccino\Core\Pipeline\GenerationResult;
 use Docuccino\Laravel\Tests\Fixtures\Pagination\PagesController;
 use Docuccino\Laravel\Tests\Fixtures\SpatieData\AuthorData;
 use Docuccino\Laravel\Tests\Fixtures\SpatieData\PaginatedCollectionController;
+use Docuccino\Laravel\Tests\Support\BundledBuild;
 use Docuccino\Laravel\Tests\Support\PaginationEngine;
 use Docuccino\Laravel\Tests\Support\TraceScript;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
@@ -59,15 +61,17 @@ $engine = static fn (): TypeEngine => WorkbenchEngine::make(
     ],
 );
 
-it('emits every paginated shape byte-identically to its committed golden', function () use ($engine): void {
+$routes = static function (Router $router): void {
+    $router->get('api/zz-simple-articles', [PagesController::class, 'simpleArticles']);
+    $router->get('api/zz-cursor-articles', [PagesController::class, 'cursorArticles']);
+    $router->get('api/zz-data-authors', [PaginatedCollectionController::class, 'index']);
+    $router->get('api/zz-data-author-feed', [PaginatedCollectionController::class, 'feed']);
+};
+
+it('emits every paginated shape byte-identically to its committed golden', function () use ($engine, $routes): void {
     bootLaravelData('data');
 
-    $result = localityBuild(static function (Router $router): void {
-        $router->get('api/zz-simple-articles', [PagesController::class, 'simpleArticles']);
-        $router->get('api/zz-cursor-articles', [PagesController::class, 'cursorArticles']);
-        $router->get('api/zz-data-authors', [PaginatedCollectionController::class, 'index']);
-        $router->get('api/zz-data-author-feed', [PaginatedCollectionController::class, 'feed']);
-    }, $engine);
+    $result = localityBuild($routes, $engine);
 
     assertGolden('pagination-shapes.uir.json', (new UirEmitter)->emit($result->document));
 
@@ -105,4 +109,10 @@ it('emits every paginated shape byte-identically to its committed golden', funct
     // document says about one is the author's to write and this change never puts words there.
     expect($schemas['AuthorData'])->not->toHaveKey('description')
         ->and($schemas['ArticleResource'])->not->toHaveKey('description');
+});
+
+it('publishes the same from a bundle', function () use ($engine, $routes): void {
+    bootLaravelData('data');
+
+    BundledBuild::expectGolden('pagination-shapes.uir.json', static fn (): GenerationResult => localityBuild($routes, $engine));
 });

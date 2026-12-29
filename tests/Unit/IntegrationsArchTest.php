@@ -2,7 +2,9 @@
 
 declare(strict_types=1);
 
+use Docuccino\Core\Facts\AuthorizationFact;
 use Docuccino\Core\Facts\ParameterFact;
+use Docuccino\Core\Facts\SecurityFact;
 
 /**
  * The dogfooding rule as a LIST: built-in integrations under `Docuccino\Laravel\Integrations\*` may
@@ -213,9 +215,9 @@ function publicExtensionSurface(): array
  */
 function internalsIntegrationsMayUse(): array
 {
-    return [
-        ParameterFact::class => 'An integration states what it found as a fact, and the shape of one is still a draft, so it cannot be promised to anyone yet.',
-    ];
+    $why = 'An integration states what it found as a fact, and the shape of one is still a draft, so it cannot be promised to anyone yet.';
+
+    return [AuthorizationFact::class => $why, ParameterFact::class => $why, SecurityFact::class => $why];
 }
 
 /** Whether core marks a class `@internal`, the one reading both lists are held to. */
