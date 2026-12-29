@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace Docuccino\Laravel\Integrations\Support;
 
 use Docuccino\Core\Draft\OperationDraft;
+use Docuccino\Core\Draft\ParameterDraft;
 use Docuccino\Core\Draft\SchemaDraft;
 use Docuccino\Core\Extensions\Context\OperationContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
-use Docuccino\Core\Facts\ParameterFact;
 use Docuccino\Core\Patch\Contribution;
 use Docuccino\Core\Patch\Remove;
 
@@ -21,9 +21,9 @@ use Docuccino\Core\Patch\Remove;
  * key is absent, so the value is never clamped: it leaves the schema and is stated beneath the
  * description instead.
  *
- * A producer says so in its fact ({@see ParameterFact::$defaultUnchecked}), or where it states none records the
- * fallback here ({@see record()}), since this pass runs at `Finalize`, once every producer of a bound has
- * written it.
+ * A producer that states a fact says so there, which leaves it on the parameter
+ * ({@see ParameterDraft::uncheckedDefaults()}), and any other records the fallback here ({@see record()}), since
+ * this pass runs at `Finalize`, once every producer of a bound has written it.
  */
 final class PageSizeDefaultExtension implements OperationExtension
 {
@@ -46,13 +46,15 @@ final class PageSizeDefaultExtension implements OperationExtension
 
     public function handle(OperationDraft $operation, OperationContext $context): void
     {
-        foreach (self::fallbacks($operation, $context) as $key => $defaults) {
-            if (count($defaults) !== 1 || ! $operation->hasParameter('query', (string) $key)) {
+        foreach ($operation->parameterKeys() as $key) {
+            [$in, $name] = explode(':', $key, 2);
+            $parameter = $operation->parameter($in, $name);
+            $defaults = $in === 'query' ? self::fallbacks($parameter, $context) : [];
+            if (count($defaults) !== 1) {
                 continue;
             }
 
             $default = (int) $defaults[0];
-            $parameter = $operation->parameter('query', (string) $key);
             $schema = $parameter->schema();
 
             // A default some higher layer wrote is that author's to keep, so only the producers' own is read.
@@ -69,20 +71,15 @@ final class PageSizeDefaultExtension implements OperationExtension
     }
 
     /**
-     * Every fallback the producers gave, by parameter.
+     * Every fallback the producers gave the parameter.
      *
-     * @return array<array-key, list<string>>
+     * @return list<string>
      */
-    private static function fallbacks(OperationDraft $operation, OperationContext $context): array
+    private static function fallbacks(ParameterDraft $parameter, OperationContext $context): array
     {
-        $fallbacks = $context->notes()->all()[self::CHANNEL] ?? [];
-        foreach ($operation->facts() as $fact) {
-            if ($fact instanceof ParameterFact && $fact->in === 'query' && $fact->defaultUnchecked && is_int($fact->default)) {
-                $fallbacks[$fact->name] = array_values(array_unique([...$fallbacks[$fact->name] ?? [], (string) $fact->default]));
-            }
-        }
+        $recorded = $context->notes()->all()[self::CHANNEL][$parameter->name] ?? [];
 
-        return $fallbacks;
+        return array_values(array_unique([...$recorded, ...array_map(strval(...), $parameter->uncheckedDefaults())]));
     }
 
     /** Whether the bounds and value list the schema finally carries admit the default. */

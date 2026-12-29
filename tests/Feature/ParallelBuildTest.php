@@ -12,6 +12,7 @@ use Docuccino\Laravel\Commands\MemoryLimitOption;
 use Docuccino\Laravel\Engine\EnginePackage;
 use Docuccino\Laravel\Engine\LazyTypeEngine;
 use Docuccino\Laravel\Tests\Fixtures\TagNames\Api\ReportController;
+use Docuccino\Laravel\Tests\Support\BundledBuild;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
 use Illuminate\Contracts\Console\Kernel as ConsoleKernel;
 use Illuminate\Foundation\Console\Kernel as FoundationConsoleKernel;
@@ -133,7 +134,7 @@ it('keeps the facts of every operation, whichever process built it', function ()
     foreach ([1, 3] as $workers) {
         setBuild('cache.enabled', true);
         setBuild('cache.path', $this->scratch.'/facts-'.$workers);
-        buildWith($workers, WorkbenchEngine::make());
+        BundledBuild::types(static fn (): GenerationResult => buildWith($workers, WorkbenchEngine::make()));
 
         foreach (glob($this->scratch.'/facts-'.$workers.'/*.json') ?: [] as $file) {
             $fragment = json_decode((string) file_get_contents($file), true)['fragment'];

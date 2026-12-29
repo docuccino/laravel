@@ -99,7 +99,7 @@ final class DocumentGenerator
      * @param  (Closure(UirDocument): void)|null  $meanwhile  what the caller does with the finished document
      *                                                        while it is checked against its schema: handed
      *                                                        it once, before that check has answered
-     * @param  (Closure(list<OperationFragment>, ComponentRegistry): list<OperationFragment>)|null  $assembling  answers with what to assemble, for a facts bundle
+     * @param  (Closure(list<OperationFragment>, ComponentRegistry): list<OperationFragment>)|null  $assembling  answers with what to assemble, for a facts bundle. Being there is what has each fragment keep its facts
      */
     public function generate(
         DocumentConfig $document,
@@ -162,7 +162,9 @@ final class DocumentGenerator
         $fragmentHash = $document->fragmentHash()
             .'|tags:'.TagMapperKeying::stateDigest($document)
             .'|env:'.$this->environmentDigest($resolved)
-            .'|build:'.$this->fingerprint->digest($engine);
+            .'|build:'.$this->fingerprint->digest($engine)
+            // Kept apart, so a fragment stored without its facts is never found where they are asked for.
+            .($assembling === null ? '' : '|facts');
         $extensionClasses = $resolved->cacheSignature();
         $documentScope = FragmentCache::documentScope($document, $documentId, $resolved);
 
@@ -183,7 +185,7 @@ final class DocumentGenerator
 
         try {
             $descriptors = $this->descriptors($resolved, $document, $bag);
-            $cache = $this->handOut($descriptors, $document, $documentId, $documentScope, $engine, $resolved, $components, $bag, $fragmentHash, $extensionClasses, $cache, $scratch, $prefetched);
+            $cache = $this->handOut($descriptors, $document, $documentId, $documentScope, $engine, $resolved, $components, $bag, $fragmentHash, $extensionClasses, $cache, $scratch, $prefetched, $assembling !== null);
 
             foreach ($descriptors as $descriptor) {
                 if ($descriptor->fallback) {
@@ -194,7 +196,7 @@ final class DocumentGenerator
 
                 // A route registered for several verbs documents one operation per method.
                 foreach ($descriptor->documentableMethods() as $method) {
-                    $fragment = $this->processRoute($descriptor, $method, $document, $documentId, $documentScope, $engine, $resolved, $components, $bag, $fragmentHash, $extensionClasses, $cache, $prefetched);
+                    $fragment = $this->processRoute($descriptor, $method, $document, $documentId, $documentScope, $engine, $resolved, $components, $bag, $fragmentHash, $extensionClasses, $cache, $assembling !== null, $prefetched);
                     if ($fragment !== null) {
                         $fragments[] = $fragment;
                         $built[] = [$descriptor, $method, $fragment];
@@ -503,6 +505,7 @@ final class DocumentGenerator
         FragmentCache $cache,
         ?string &$scratch,
         array &$prefetched,
+        bool $keepsFacts,
     ): FragmentCache {
         // A build that may not fork at all — outside a console build, or with no pcntl — has nothing to count.
         if (! $this->workers->mayFork()) {
@@ -562,9 +565,9 @@ final class DocumentGenerator
         ksort($units, SORT_STRING);
         uasort($units, static fn (array $a, array $b): int => count($b) <=> count($a));
 
-        $this->workers->run($count, array_values($units), function (array $job) use ($document, $documentId, $documentScope, $engine, $resolved, $components, $bag, $fragmentHash, $extensionClasses, $target): void {
+        $this->workers->run($count, array_values($units), function (array $job) use ($document, $documentId, $documentScope, $engine, $resolved, $components, $bag, $fragmentHash, $extensionClasses, $target, $keepsFacts): void {
             [$descriptor, $method] = $job;
-            $this->processRoute($descriptor, $method, $document, $documentId, $documentScope, $engine, $resolved, $components, $bag, $fragmentHash, $extensionClasses, $target);
+            $this->processRoute($descriptor, $method, $document, $documentId, $documentScope, $engine, $resolved, $components, $bag, $fragmentHash, $extensionClasses, $target, $keepsFacts);
         }, $scratch);
 
         return $target;
@@ -643,6 +646,7 @@ final class DocumentGenerator
         string $fragmentHash,
         array $extensionClasses,
         FragmentCache $cache,
+        bool $keepsFacts,
         array $prefetched = [],
     ): ?OperationFragment {
         $path = OasPath::of($descriptor->uri);
@@ -681,7 +685,7 @@ final class DocumentGenerator
                 return $this->onFailure($descriptor, $document, $documentId, $path, $method, 'action could not be reflected', $bag);
             }
 
-            $operation = new OperationDraft;
+            $operation = $keepsFacts ? OperationDraft::keepingFacts() : new OperationDraft;
             $this->pipeline->run($operation, $context, $resolved);
             $diagnostics = $this->analysisDiagnostics($context, $signature);
 
@@ -785,7 +789,6 @@ final class DocumentGenerator
                 componentResponseBases: $referencedResponseBases,
                 componentSecuritySchemeBases: $referencedSchemeBases,
                 webhook: true,
-                facts: $operation->factData(),
             );
 
             if (! self::degraded($engine) && ! $dependencies->cachingRefused()) {

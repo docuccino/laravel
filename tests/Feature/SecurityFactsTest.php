@@ -9,6 +9,7 @@ use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
 use Docuccino\Core\Facts\FactsBundle;
 use Docuccino\Core\Inference\TypeEngine;
+use Docuccino\Core\Pipeline\GenerationResult;
 use Docuccino\Laravel\Facades\Docuccino;
 use Docuccino\Laravel\Integrations\FormRequest\CopiedInputParameters;
 use Docuccino\Laravel\Tests\Fixtures\OperationFacts\StatedAccessController;
@@ -277,9 +278,9 @@ it('writes a bundle of one document', function (): void {
     $collector = new FactsCollector;
     Docuccino::extend($collector);
     Docuccino::extend(new FactsCollectorEnd($collector));
-    generateDocument(key: 'found');
+    BundledBuild::types(static fn (): GenerationResult => generateDocument(key: 'found'));
     $one = $collector->bundle();
-    generateDocument(key: 'configured');
+    BundledBuild::types(static fn (): GenerationResult => generateDocument(key: 'configured'));
 
     expect(array_keys(json_decode($one, true)['securitySchemes']))->not->toContain('main')
         ->and(array_keys(json_decode(BundledBuild::collect('configured')[0], true)['securitySchemes'] ?? []))->not->toContain('sanctumToken')

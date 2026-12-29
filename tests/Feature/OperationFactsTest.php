@@ -2,11 +2,17 @@
 
 declare(strict_types=1);
 
+use Docuccino\Core\Emit\UirEmitter;
 use Docuccino\Core\Extensions\BuiltIn\AttributeOverridesExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
 use Docuccino\Core\Facts\FactsBundle;
 use Docuccino\Core\Inference\TypeEngine;
 use Docuccino\Core\Pipeline\BuildWorkers;
+use Docuccino\Core\Pipeline\GenerationResult;
+use Docuccino\Core\Pipeline\OperationFragment;
+use Docuccino\Laravel\Config\BuildConfig;
+use Docuccino\Laravel\Config\DocumentConfigFactory;
+use Docuccino\Laravel\Pipeline\DocumentGenerator;
 use Docuccino\Laravel\Tests\Fixtures\OperationFacts\StatedOperationController;
 use Docuccino\Laravel\Tests\Support\BundledBuild;
 use Docuccino\Laravel\Tests\Support\BundledOverridesExtension;
@@ -90,10 +96,9 @@ it('builds another document from another bundle', function (Closure $change): vo
 /** Its facts say the same whether they were stated here, in a worker, or on an earlier run. */
 it('keeps the same facts for every operation, however it was built', function (): void {
     $kept = static function (): array {
-        $directory = fragmentCacheDir('operation-facts');
-        generateDocument(key: 'stated');
+        BundledBuild::types(static fn (): GenerationResult => generateDocument(key: 'stated'));
         $facts = [];
-        foreach (glob($directory.'/*.json') ?: [] as $file) {
+        foreach (glob(app(BuildConfig::class)->cache()['path'].'/*.json') ?: [] as $file) {
             $fragment = json_decode((string) file_get_contents($file), true)['fragment'];
             $facts[$fragment['method'].' '.$fragment['path']] = $fragment['facts'];
         }
@@ -108,14 +113,69 @@ it('keeps the same facts for every operation, however it was built', function ()
     ), 1, 0);
     ksort($stated);
 
+    fragmentCacheDir('operation-facts');
     expect($stated)->toHaveCount(7)
         ->and($kept())->toBe($stated);
 
-    if (BuildWorkers::forkable()) {
-        app()->instance(BuildWorkers::class, new BuildWorkers(static fn (): int => 3));
-        expect($kept())->toBe($stated);
-    }
+    expectSameInWorkers('operation-facts', $kept, $stated);
 });
+
+/** The two share one store, and neither may answer for the other. */
+it('keeps facts only for the build that asks for them, whichever came first', function (string $key, int $workers, array $order): void {
+    if ($workers > 1 && ! BuildWorkers::forkable()) {
+        $this->markTestSkipped('Forking needs the pcntl and posix extensions.');
+    }
+    $build = static function (bool $asked) use ($key): array {
+        $kept = [];
+        $keep = static function (array $fragments) use (&$kept): array {
+            // A webhook states no facts, so it has none to keep.
+            foreach (array_filter($fragments, static fn (OperationFragment $fragment): bool => ! $fragment->webhook) as $fragment) {
+                $kept[$fragment->routeSignature] = $fragment->facts;
+            }
+
+            return $fragments;
+        };
+        $config = app(DocumentConfigFactory::class)->make($key, documentSettings($key), 'skeleton');
+        $result = app(DocumentGenerator::class)->generate($config, app(TypeEngine::class), assembling: $asked ? $keep : null);
+
+        // Nor has a route that could not be built, which is never stored either.
+        foreach ($result->diagnostics as $diagnostic) {
+            if ($diagnostic->code === 'route.build-failed') {
+                unset($kept[$diagnostic->routeSignature]);
+            }
+        }
+
+        return [[(new UirEmitter)->emit($result->document), diagnosticRecords($result->diagnostics)], $kept];
+    };
+    [$expected, $facts] = $build(true);
+    expect($facts)->not->toBe([])->each->toBeArray()->not->toBe([]);
+
+    $started = [];
+    $directory = fragmentCacheDir('operation-facts');
+    $stored = [];
+    foreach ($order as $asked) {
+        [[$published, $kept], $started[]] = inWorkers($workers, static fn (): array => $build($asked));
+        expect($published)->toBe($expected)
+            ->and($kept)->toBe($asked ? $facts : []);
+
+        $entries = array_map(static fn (string $file): array => json_decode((string) file_get_contents($file), true)['fragment'], glob($directory.'/*.json') ?: []);
+        $entries = array_filter($entries, static fn (array $fragment): bool => ! $fragment['webhook']);
+        $stored[] = array_count_values(array_map(static fn (array $fragment): string => array_key_exists('facts', $fragment) ? 'with' : 'without', $entries));
+    }
+
+    // An entry of each operation for each kind of build, written by its first and read by the rest.
+    $all = count($facts);
+    $first = $order[0] ? ['with' => $all] : ['without' => $all];
+    expect($stored[0])->toBe($first)
+        ->and($stored[1])->toBe($first)
+        ->and($stored[2])->toEqual(['with' => $all, 'without' => $all])
+        ->and($stored[3])->toBe($stored[2])
+        // The last build is warm, so what it starts is not for operations; only the first of each kind starts more.
+        ->and(array_map(static fn (int $each): int => $each - $started[4], $started))->toBe($workers > 1 ? [$workers, 0, $workers, 0, 0] : [0, 0, 0, 0, 0]);
+})->with(['here' => ['stated', 1], 'in workers' => ['default', 3]])->with([
+    'without them first' => [[false, false, true, true, false]],
+    'with them first' => [[true, true, false, false, true]],
+]);
 
 it('runs the stand-in where the extension it replaces runs', function (): void {
     [$direct, $after] = operationExtensionsBesideStandIns('stated', OperationPhase::Overrides);

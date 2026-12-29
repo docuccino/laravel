@@ -11,6 +11,7 @@ use Docuccino\Core\Inference\DType\ClassT;
 use Docuccino\Core\Inference\ReturnSite;
 use Docuccino\Core\Inference\SourceLocation;
 use Docuccino\Core\Inference\TypeEngine;
+use Docuccino\Core\Pipeline\GenerationResult;
 use Docuccino\Laravel\Facades\Docuccino;
 use Docuccino\Laravel\Tests\Fixtures\ApiResources\ArticleJsonApiResource;
 use Docuccino\Laravel\Tests\Fixtures\ApiResources\ArticleResource;
@@ -230,7 +231,7 @@ it('keeps what was found first over a rule found later, and its default where th
 /** What is taken away is gone from the facts, so stating them again in order makes the same parameters. */
 it('makes the same parameters from the facts an operation is left with', function (): void {
     $directory = fragmentCacheDir('parameter-facts');
-    generateDocument(key: 'declared');
+    BundledBuild::types(static fn (): GenerationResult => generateDocument(key: 'declared'));
     $replayed = [];
     foreach (glob($directory.'/*.json') ?: [] as $file) {
         $fragment = json_decode((string) file_get_contents($file), true)['fragment'];

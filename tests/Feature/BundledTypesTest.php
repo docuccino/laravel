@@ -5,7 +5,6 @@ declare(strict_types=1);
 use Docuccino\Core\Extensions\Schema\ComponentRegistry;
 use Docuccino\Core\Facts\FactsBundle;
 use Docuccino\Core\Facts\ValueReader;
-use Docuccino\Core\Pipeline\BuildWorkers;
 use Docuccino\Core\Pipeline\GenerationResult;
 use Docuccino\Laravel\Facts\FactsWriter;
 use Docuccino\Laravel\Facts\TypeFacts;
@@ -66,11 +65,7 @@ it('writes the same types whatever built them, and whatever order they were met 
         // Warm for all but one route, and the slots of the others move with it.
         ->and($types(reversed: true))->toBe($cold);
 
-    if (BuildWorkers::forkable()) {
-        fragmentCacheDir('bundled-types');
-        app()->instance(BuildWorkers::class, new BuildWorkers(static fn (): int => 3));
-        expect($types())->toBe($cold);
-    }
+    expectSameInWorkers('bundled-types', $types, $cold);
 });
 
 /** An anonymous class is named by its path, which is another on every machine. */

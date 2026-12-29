@@ -15,6 +15,7 @@ use Docuccino\Core\Inference\DType\ScalarT;
 use Docuccino\Core\Inference\ReturnSite;
 use Docuccino\Core\Inference\SourceLocation;
 use Docuccino\Core\Inference\TypeEngine;
+use Docuccino\Core\Pipeline\GenerationResult;
 use Docuccino\Laravel\Extensions\AttributeParametersExtension;
 use Docuccino\Laravel\Extensions\PathParametersExtension;
 use Docuccino\Laravel\Integrations\QueryBuilder\QueryBuilderParametersExtension;
@@ -207,7 +208,7 @@ it('serves a warm build equal to the cold one and re-reads the route whose alias
 /** What an action takes away is gone from its facts too, or a document built from them would have it back. */
 it('keeps the facts each operation publishes, and none it ignores', function (): void {
     $directory = fragmentCacheDir('signed-fragments');
-    generateDocument(key: 'signed');
+    BundledBuild::types(static fn (): GenerationResult => generateDocument(key: 'signed'));
 
     $names = [];
     foreach (glob($directory.'/*.json') ?: [] as $file) {
