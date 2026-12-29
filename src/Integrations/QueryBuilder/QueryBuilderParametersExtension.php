@@ -516,7 +516,7 @@ final class QueryBuilderParametersExtension implements OperationExtension
         }
         if (! $facts->partial('fields')) {
             foreach (QueryBuilderParameters::fieldValues($facts->fields) as $type => $columns) {
-                $lists[$type === '' ? $this->config->fields : $this->config->fieldsKey($type)] = $columns;
+                $lists[$type === '' ? $this->config->fields : $this->config->fieldsKey((string) $type)] = $columns;
             }
         }
 

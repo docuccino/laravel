@@ -30,7 +30,7 @@ final class UntypedFilters
      * Query parameter ⇒ the filters published under it, sorted by {@see RouteNotes::all()} so the report
      * never depends on the order the chain declared them.
      *
-     * @return array<string, list<string>>
+     * @return array<array-key, list<string>>
      */
     public static function recorded(OperationContext $context): array
     {

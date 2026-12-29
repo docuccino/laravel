@@ -37,7 +37,7 @@ final class QueryBuilderUntypedFilterExtension implements OperationExtension
     {
         foreach (UntypedFilters::recorded($context) as $parameter => $filters) {
             foreach ($filters as $filter) {
-                $schema = $this->publishedSchema($operation, $context, $parameter, $filter);
+                $schema = $this->publishedSchema($operation, $context, (string) $parameter, $filter);
 
                 if ($schema === null || ! $schema->saysNothingAboutTheInstance()) {
                     continue;
@@ -50,7 +50,7 @@ final class QueryBuilderUntypedFilterExtension implements OperationExtension
                     routeSignature: $context->route()->signature(),
                     help: sprintf(
                         'Add #[QueryParameter(name: \'%s\', type: \'string\')] to the action to give "%s" a documented type — or, for a custom filter class, #[QueryParameter(type: \'string\')] on the class, which types it on every route that registers it.',
-                        $this->declarationName($context, $parameter, $filter),
+                        $this->declarationName($context, (string) $parameter, $filter),
                         $filter,
                     ),
                 ));

@@ -696,7 +696,7 @@ final class QueryBuilderParameters
         }
 
         foreach (array_keys($suffixes) as $suffix) {
-            if (str_ends_with($include->name, $suffix)) {
+            if (str_ends_with($include->name, (string) $suffix)) {
                 return [['name' => $include->name, 'source' => 'entry', 'base' => $include->name]];
             }
         }
@@ -754,6 +754,7 @@ final class QueryBuilderParameters
             $properties = [];
             $notes = [];
             foreach ($groups as $type => $columns) {
+                $type = (string) $type;
                 $key = $type === '' ? '_' : $type;
                 $prose = sprintf('Fields to return: %s.', implode(', ', $columns));
                 [$schema, $prose] = self::listSchema($columns, $prose, $config, $policy->enumNaming, self::fieldDescriptions($facts, $type, $columns, $describer), $facts->partial('fields'));
@@ -774,6 +775,7 @@ final class QueryBuilderParameters
 
         $specs = [];
         foreach ($groups as $type => $columns) {
+            $type = (string) $type;
             $specs[] = self::commaListSpec(
                 $type === '' ? $config->fields : $config->fieldsKey($type),
                 $columns,
@@ -795,7 +797,7 @@ final class QueryBuilderParameters
      * the same member names to report collisions; this is the one derivation of the groups.
      *
      * @param  list<QbEntry>  $fields
-     * @return array<string, list<string>>
+     * @return array<array-key, list<string>> by table, which PHP makes an integer where it is all digits
      */
     public static function fieldValues(array $fields): array
     {
