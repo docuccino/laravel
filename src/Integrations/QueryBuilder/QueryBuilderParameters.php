@@ -112,10 +112,15 @@ final class QueryBuilderParameters
             return [];
         }
 
+        $filters = [];
+        foreach ($facts->filters as $filter) {
+            $filters[$filter->name] = self::either($filters[$filter->name] ?? $filter, $filter);
+        }
+
         if ($policy->filtersDeepObject()) {
             $properties = [];
             $notes = [];
-            foreach ($facts->filters as $filter) {
+            foreach ($filters as $filter) {
                 $filterConfig = $config->forFilter($filter);
                 $properties[$filter->name] = $this->filterProperty($filter, $policy, $filterConfig);
                 $note = self::filterNotes($filter, $policy, $filterConfig);
@@ -135,7 +140,7 @@ final class QueryBuilderParameters
         }
 
         $specs = [];
-        foreach ($facts->filters as $filter) {
+        foreach ($filters as $filter) {
             // A filter's own delimiter decides how its values split, so it is read under that one.
             $filterConfig = $config->forFilter($filter);
             [$schema, $style, $explode] = $this->filterSchema($filter, $policy, $filterConfig);
@@ -151,6 +156,22 @@ final class QueryBuilderParameters
         }
 
         return $specs;
+    }
+
+    /**
+     * One entry for two filters of a name, which may stand in branches of the action or both be applied. Where they
+     * differ it says only that it filters: what one of them says could refuse a value the other takes.
+     */
+    private static function either(QbEntry $first, QbEntry $second): QbEntry
+    {
+        if ((array) $first === (array) $second) {
+            return $first;
+        }
+
+        $untyped = static fn (QbEntry $entry): bool => $entry->columnSchema === [] || self::typesNothing($entry);
+
+        // No kind of the package, so the sentence is the one for a kind that is not known.
+        return new QbEntry($first->name, 'either', columnSchema: $untyped($first) || $untyped($second) ? [] : ['type' => 'string']);
     }
 
     /**

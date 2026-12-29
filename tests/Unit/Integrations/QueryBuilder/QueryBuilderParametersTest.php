@@ -2,7 +2,10 @@
 
 declare(strict_types=1);
 
+use Docuccino\Core\Draft\OperationDraft;
 use Docuccino\Core\Extensions\Context\RepresentationPolicy;
+use Docuccino\Core\Extensions\Validation\DeepObjectMembers;
+use Docuccino\Core\Patch\Contribution;
 use Docuccino\Laravel\Integrations\QueryBuilder\QbEntry;
 use Docuccino\Laravel\Integrations\QueryBuilder\QueryBuilderConfig;
 use Docuccino\Laravel\Integrations\QueryBuilder\QueryBuilderFacts;
@@ -1371,4 +1374,140 @@ it('publishes a repeated allow-list value once, in the enum, the names and the p
         ['Id', 'Title'],
         'Fields to return: id, title.',
     ],
+]);
+
+/**
+ * Which of two filters of a name answers a request is not known, so what only one of them says would refuse a value
+ * the other takes. The two layouts publish one endpoint and owe the same answer.
+ */
+it('describes a filter registered twice as no more than a filter where the two differ, in both layouts', function (array $filters, array $schema, string $description): void {
+    $facts = factsWith(static function (QueryBuilderFacts $f) use ($filters): void {
+        $f->filters = [...$filters, new QbEntry('other', 'exact')];
+    });
+    $published = static function (RepresentationPolicy $policy) use ($facts): array {
+        $operation = new OperationDraft;
+        foreach ((new QueryBuilderParameters)->build($facts, $policy) as $spec) {
+            $spec->applyTo($operation->parameter('query', $spec->name), Contribution::integration('query-builder'));
+        }
+        // What is written over a description keeps the notes beneath it, so they show whose they are.
+        (new DeepObjectMembers($operation))->schemaFor('filter[status]')?->set('description', 'Of the author.', Contribution::attribute());
+        if ($operation->hasParameter('query', 'filter[status]')) {
+            $operation->parameter('query', 'filter[status]')->setDescription('Of the author.', Contribution::attribute());
+        }
+
+        return paramsByName(json_decode((string) json_encode($operation->freeze()->toArray()), true));
+    };
+
+    $flat = $published(bracketedPolicy());
+    $object = $published(deepObjectPolicy())['filter']['schema']['properties'];
+    $member = array_diff_key($object['status'], ['description' => true, 'x-docuccino' => true]);
+
+    expect(array_keys($flat))->toEqualCanonicalizing(['filter[other]', 'filter[status]'])
+        ->and(array_keys($object))->toEqualCanonicalizing(['other', 'status'])
+        ->and(array_diff_key($flat['filter[status]']['schema'], ['x-docuccino' => true]))->toEqual($schema)
+        ->and($member)->toEqual($schema)
+        ->and($flat['filter[status]']['description'])->toBe($description)
+        ->and($object['status']['description'])->toBe($description);
+})->with([
+    'a number, then text' => [
+        [new QbEntry('status', 'exact', columnSchema: ['type' => 'integer']), new QbEntry('status', 'partial', hasDefault: true, default: 'a')],
+        ['type' => 'string'],
+        'Of the author.',
+    ],
+    'text, then a number' => [
+        [new QbEntry('status', 'partial', hasDefault: true, default: 'a'), new QbEntry('status', 'exact', columnSchema: ['type' => 'integer'])],
+        ['type' => 'string'],
+        'Of the author.',
+    ],
+    'the same but for the column, though the note and the default are shared' => [
+        [new QbEntry('status', 'exact', internal: 'a', nullable: true, hasDefault: true, default: 'x'), new QbEntry('status', 'exact', internal: 'b', nullable: true, hasDefault: true, default: 'x')],
+        ['type' => 'string'],
+        'Of the author.',
+    ],
+    'a note on the first alone' => [
+        [new QbEntry('status', 'exact', nullable: true), new QbEntry('status', 'exact')],
+        ['type' => 'string'],
+        'Of the author.',
+    ],
+    'a note on the second alone' => [
+        [new QbEntry('status', 'exact'), new QbEntry('status', 'exact', nullable: true)],
+        ['type' => 'string'],
+        'Of the author.',
+    ],
+    'the same twice' => [
+        [new QbEntry('status', 'exact', nullable: true, hasDefault: true, default: 'x'), new QbEntry('status', 'exact', nullable: true, hasDefault: true, default: 'x')],
+        ['type' => 'string', 'default' => 'x'],
+        "Of the author.\n\nAn empty value matches rows that have no value.",
+    ],
+    'the same list twice' => [
+        [new QbEntry('status', 'exact', columnSchema: enumColumnSchema(), enumTyped: true), new QbEntry('status', 'exact', columnSchema: enumColumnSchema(), enumTyped: true)],
+        ['type' => 'array', 'items' => enumColumnSchema()],
+        "Of the author.\n\nAccepts a comma-separated list of values (matched as `whereIn`).",
+    ],
+    'two lists, split at something else' => [
+        [new QbEntry('status', 'exact', columnSchema: enumColumnSchema(), enumTyped: true), new QbEntry('status', 'exact', columnSchema: enumColumnSchema(), enumTyped: true, delimiter: '|')],
+        ['type' => 'string'],
+        'Of the author.',
+    ],
+    'a list, and one value of it' => [
+        [new QbEntry('status', 'exact', columnSchema: enumColumnSchema(), enumTyped: true), new QbEntry('status', 'scope', columnSchema: enumColumnSchema())],
+        ['type' => 'string'],
+        'Of the author.',
+    ],
+    'one value of two lists' => [
+        [new QbEntry('status', 'scope', columnSchema: enumColumnSchema()), new QbEntry('status', 'scope', columnSchema: ['type' => 'string', 'enum' => ['draft']])],
+        ['type' => 'string'],
+        'Of the author.',
+    ],
+    'numbers of different limits' => [
+        [new QbEntry('status', 'scope', columnSchema: ['type' => 'integer', 'minimum' => 1, 'maximum' => 5]), new QbEntry('status', 'scope', columnSchema: ['type' => 'integer', 'minimum' => 1, 'maximum' => 9])],
+        ['type' => 'string'],
+        'Of the author.',
+    ],
+    'text, and what the code of the application takes' => [
+        [new QbEntry('status', 'partial'), new QbEntry('status', 'callback')],
+        [],
+        'Of the author.',
+    ],
+    'that, then text twice more' => [
+        [new QbEntry('status', 'callback'), new QbEntry('status', 'partial'), new QbEntry('status', 'exact')],
+        [],
+        'Of the author.',
+    ],
+    'a value that is the same to `==` alone' => [
+        [new QbEntry('status', 'exact', hasDefault: true, default: '1'), new QbEntry('status', 'exact', hasDefault: true, default: true)],
+        ['type' => 'string'],
+        'Of the author.',
+    ],
+]);
+
+/** A configured sentence is about one kind, so it says nothing of the two together either. */
+it('says how a filter registered twice matches only where the two are the same', function (array $filters, string $description): void {
+    $facts = factsWith(static function (QueryBuilderFacts $f) use ($filters): void {
+        $f->filters = $filters;
+    });
+
+    $config = (new QueryBuilderConfig)->withFilterDescriptions(['callback' => 'Runs our own code.']);
+
+    expect(specsByName((new QueryBuilderParameters)->build($facts, bracketedPolicy(), $config))['filter[status]']->description)->toBe($description);
+})->with([
+    'the same twice' => [[new QbEntry('status', 'exact', comment: 'Its state.'), new QbEntry('status', 'exact', comment: 'Its state.')], 'Its state.'],
+    'two matches' => [[new QbEntry('status', 'exact'), new QbEntry('status', 'partial')], 'Filters the result set by `status`.'],
+    'one of our own' => [[new QbEntry('status', 'exact'), new QbEntry('status', 'callback')], 'Filters the result set by `status`.'],
+    'a comment on one' => [[new QbEntry('status', 'exact', comment: 'Its state.'), new QbEntry('status', 'exact')], 'Filters the result set by `status`.'],
+]);
+
+/** Spatie looks a sort or an include up by its name and takes the first. */
+it('describes a sort or an include registered twice by the first', function (string $bucket, string $kind, string $parameter): void {
+    $facts = factsWith(static function (QueryBuilderFacts $f) use ($bucket, $kind): void {
+        $f->{$bucket} = [new QbEntry('author', $kind, comment: 'The first.'), new QbEntry('author', $kind, comment: 'The second.')];
+    });
+
+    foreach ([bracketedPolicy(), deepObjectPolicy()] as $policy) {
+        $spec = specsByName((new QueryBuilderParameters)->build($facts, $policy))[$parameter];
+        expect($spec->schema['items']['x-enumDescriptions']['author'])->toBe('The first.');
+    }
+})->with([
+    'a sort' => ['sorts', 'field', 'sort'],
+    'an include' => ['includes', 'relationship', 'include'],
 ]);
