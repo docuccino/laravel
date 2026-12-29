@@ -7,7 +7,10 @@ use Docuccino\Attributes\HeaderParameter;
 use Docuccino\Attributes\PathParameter;
 use Docuccino\Attributes\QueryParameter;
 use Docuccino\Core\Draft\OperationDraft;
+use Docuccino\Core\Inference\ActionRef;
 use Docuccino\Core\Patch\Contribution;
+use Docuccino\Laravel\Routing\AttributeCollector;
+use Docuccino\Laravel\Routing\ReflectedAction;
 
 /*
  * The `required` argument the query, header and cookie attributes carry is three-valued: the absent
@@ -115,4 +118,48 @@ it('settles each deepObject child separately in one pass', function (): void {
     ], deepObjectFilterContainer(...));
 
     expect($params['filter']['schema']['required'])->toBe(['since']);
+});
+
+/*
+ * A type declared for an object replaces the members it had. What is declared of a member after that is about
+ * the object as it now is, so it is published as if nothing had been said of the old members.
+ */
+it('keeps what a nested member is stated to be when its object is declared again', function (string $before, string $type, string $after, bool $required): void {
+    $params = attributeParameters([
+        new QueryParameter(name: $before, required: true),
+        new QueryParameter(name: 'filter', type: $type),
+        new QueryParameter(name: $after, required: $required),
+    ], deepObjectFilterContainer(...));
+
+    // Down to the object the member is in: `a` for `filter[a][c]`, and `b` below it for `filter[a][b][e]`.
+    preg_match_all('/\[(\w+)]/', $after, $matches);
+    $member = array_pop($matches[1]);
+    $object = $params['filter']['schema'];
+    foreach ($matches[1] as $name) {
+        $object = $object['properties'][$name];
+    }
+
+    expect(array_keys($object['properties']))->toBe([$member])
+        ->and($object['required'] ?? [])->toBe($required ? [$member] : []);
+})->with([
+    'a sibling' => ['filter[a][b]', 'array{x: int}', 'filter[a][c]'],
+    'the same member' => ['filter[a][b]', 'array{x: int}', 'filter[a][b]'],
+    'a level deeper' => ['filter[a][b][d]', 'array{x: int}', 'filter[a][b][e]'],
+    'an object declared as text' => ['filter[a][b]', 'string', 'filter[a][c]'],
+])->with(['required' => true, 'not required' => false]);
+
+it('keeps what a class says of a nested member when its action declares the object again', function (): void {
+    $controller = new #[QueryParameter('filter[a][c]', required: true)] #[QueryParameter('filter[a][d]', required: false)] class
+    {
+        #[QueryParameter('filter[a][b]', required: false)]
+        #[QueryParameter('filter', type: 'array{x?: int}')]
+        public function index(): void {}
+    };
+    $action = new ReflectedAction(new ActionRef('', $controller::class, 'index'), new ReflectionMethod($controller, 'index'), $controller::class);
+
+    $filter = attributeParameters((new AttributeCollector)->collect($action)->all(QueryParameter::class), deepObjectFilterContainer(...))['filter'];
+
+    // A request has to carry the member, so it has to carry the object too.
+    expect($filter['schema']['properties']['a']['required'])->toBe(['c'])
+        ->and($filter['required'])->toBeTrue();
 });
