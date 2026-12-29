@@ -15,6 +15,10 @@ use Docuccino\Core\Tests\Support\StubTypeEngine;
 use Docuccino\Core\TypeGrammar\TypeStringParser;
 use Docuccino\Laravel\Extensions\AttributeParametersExtension;
 use Docuccino\Laravel\Integrations\QueryBuilder\QueryBuilderParametersExtension;
+use Docuccino\Laravel\Tests\Fixtures\DeclaredImports\Casts\Date;
+use Docuccino\Laravel\Tests\Fixtures\DeclaredImports\Casts\NeighbourFilter;
+use Docuccino\Laravel\Tests\Fixtures\DeclaredImports\ImportingFilter;
+use Docuccino\Laravel\Tests\Fixtures\DeclaredImports\NamingFilter;
 use Docuccino\Laravel\Tests\Support\TraceScript;
 
 /**
@@ -148,6 +152,37 @@ it('applies format from a class attribute on a directly registered custom filter
         ->and($byName['filter[pub]']['schema']['format'])->toBe('uuid')
         ->and($byName['filter[pub]']['description'])->toBe('A uuid public identifier.');
 });
+
+it('reads a short name in a filter class attribute as the filter class file does', function (): void {
+    [$byName, $dependencyFiles] = runFactoryClassAttribute(
+        'QueryBuilder::for(\\Workbench\\App\\Models\\Gadget::class)->allowedFilters(['
+            ."AllowedFilter::custom('tone', \\Docuccino\\Laravel\\Tests\\Fixtures\\DeclaredImports\\ToneFilter::class),"
+            .'])->paginate()',
+    );
+
+    // `Palette` is an alias only that file has, so its cases are published or nothing is. The stub engine
+    // knows a case by its name alone.
+    expect($byName['filter[tone]']['schema']['enum'] ?? null)->toBe(['Warm', 'Cool'])
+        ->and(array_map('basename', $dependencyFiles))->toContain('ToneFilter.php', 'Tone.php');
+});
+
+it('keeps a cast word a cast beside an enum of that name in another case', function (string $filter, array $schema): void {
+    // Loaded first: from here PHP answers for it under any case, on every disk.
+    expect(enum_exists(Date::class))->toBeTrue();
+
+    [$byName] = runFactoryClassAttribute(
+        'QueryBuilder::for(\\Workbench\\App\\Models\\Gadget::class)->allowedFilters(['
+            ."AllowedFilter::custom('day', \\{$filter}::class),"
+            .'])->paginate()',
+    );
+
+    expect(array_intersect_key($byName['filter[day]']['schema'], ['type' => 1, 'format' => 1, 'enum' => 1]))->toBe($schema);
+})->with([
+    'a neighbour' => [NeighbourFilter::class, ['type' => 'string', 'format' => 'date']],
+    'an import' => [ImportingFilter::class, ['type' => 'string', 'format' => 'date']],
+    // Named in its own case, the enum is what was meant.
+    'the enum itself' => [NamingFilter::class, ['type' => 'string', 'enum' => ['Today']]],
+]);
 
 /**
  * The class attribute speaks for EVERY call site, so what one entry says about itself is narrower and

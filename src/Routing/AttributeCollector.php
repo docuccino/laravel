@@ -98,8 +98,9 @@ final class AttributeCollector
         }
 
         [$instances, $diagnostics] = UnreadableAttribute::instantiate($declarations, $this->messagePaths->relative($site), $routeSignature);
+        $file = $reflection->getFileName();
         foreach ($instances as $instance) {
-            $set->add($instance, $inherited);
+            $set->add($instance, $inherited, $file === false ? null : $file);
         }
         foreach ($diagnostics as $diagnostic) {
             $onUnreadable?->__invoke($diagnostic);

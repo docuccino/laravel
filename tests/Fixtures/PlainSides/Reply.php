@@ -24,7 +24,7 @@ final readonly class Reply
         #[Example('from-the-attribute')]
         #[Mock(faker: 'sentence')]
         public string $text,
-        public ?Reply $answers,
+        public ?self $answers,
         /** Who said it. */
         #[Description(5)]
         public string $author,

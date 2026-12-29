@@ -97,7 +97,8 @@ function typeStringParserNamed(PhpToken $token): bool
 
 /**
  * Whether the receiver ending at $index is a `TypeStringParser`: a known local (`$types->…`), a known
- * property of `$this` (`$this->types->…`), or one built on the spot (`(new TypeStringParser)->…`).
+ * property of `$this` (`$this->types->…`), one built on the spot (`(new TypeStringParser)->…`), or any of those
+ * bound to a file first (`$types->forFile($file)->…`).
  *
  * @param  list<PhpToken>  $tokens
  * @param  array<string, true>  $holders
@@ -118,6 +119,23 @@ function typeStringParserReceives(array $tokens, int $index, array $holders): bo
         && ($tokens[$index - 1] ?? null)?->is([T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR]) === true
         && ($tokens[$index - 2]->text ?? null) === '$this') {
         return isset($holders[$receiver->text]);
+    }
+
+    // `->forFile(…)` hands back a parser, so what it was called on decides.
+    if ($receiver->text === ')') {
+        $open = $index;
+        for ($depth = 1; $depth > 0 && $open > 0;) {
+            $open--;
+            $depth += match ($tokens[$open]->text) {
+                ')' => 1,
+                '(' => -1,
+                default => 0,
+            };
+        }
+
+        if (($tokens[$open - 1]->text ?? null) === 'forFile') {
+            return typeStringParserReceives($tokens, $open - 3, $holders);
+        }
     }
 
     // `(new TypeStringParser)` — the constructor, parenthesised so the call can chain off it.
@@ -181,6 +199,9 @@ it('sees a parser call however the parser is held, and only those', function ():
                 ScopeParser::parse($type);
                 $given->parseDeclared($type);
                 $bound->parseDeclared($type);
+                $this->types->forFile($this->fileOf($type))->parse($type);
+                (new TypeStringParser)->forFile(null)->parseDeclared($type);
+                $this->scopes->forFile($type)->parse($type);
             }
 
             private function parse(string $type): void {}
@@ -189,7 +210,7 @@ it('sees a parser call however the parser is held, and only those', function ():
 
     // Every line that reads a type string with the inferred grammar through a parser this file holds —
     // and nothing else: the declared calls, the middleware parser sharing the method name, the class's
-    // own `parse()`, a static call, and the advice string are all somebody else's business.
-    expect(typeStringParserCallLines($source, 'parse'))->toBe([18, 19, 20, 21, 22, 25])
-        ->and(typeStringParserCallLines($source, 'parseDeclared'))->toBe([28, 32, 33]);
+    // own `parse()`, a static call, another class's `forFile()`, and the advice string are all somebody else's business.
+    expect(typeStringParserCallLines($source, 'parse'))->toBe([18, 19, 20, 21, 22, 25, 34])
+        ->and(typeStringParserCallLines($source, 'parseDeclared'))->toBe([28, 32, 33, 35]);
 });

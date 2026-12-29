@@ -36,10 +36,10 @@ it('resolves a short-name #[Response] type through the controller ImportContext 
 });
 
 /**
- * Only the response side reads the controller's imports today. A parameter or a body field is read as written, so its
- * short name is a class nobody can load and it publishes the vague object rather than somebody else's enum.
+ * One file, one meaning: the name this controller imports is the same enum in every attribute on the action, so a client
+ * is told the values it may send as well as the ones it is sent.
  */
-it('resolves a short name in a response header, and in no parameter or body field', function (): void {
+it('resolves a short name in a response header, a parameter and a body field alike', function (): void {
     bindStubEngine();
 
     /** @var Router $router */
@@ -54,9 +54,11 @@ it('resolves a short name in a response header, and in no parameter or body fiel
         $parameters[$parameter['in']] = $parameter['schema'];
     }
 
-    expect($operation['responses']['200']['headers']['X-Channel']['schema'])->toBe(['$ref' => '#/components/schemas/FormChannel'])
-        ->and($parameters)->toBe(['path' => ['type' => 'object'], 'query' => ['type' => 'object'], 'header' => ['type' => 'object'], 'cookie' => ['type' => 'object']])
-        ->and($operation['requestBody']['content']['application/json']['schema']['properties']['body'])->toBe(['type' => 'object']);
+    $enum = ['$ref' => '#/components/schemas/FormChannel'];
+
+    expect($operation['responses']['200']['headers']['X-Channel']['schema'])->toBe($enum)
+        ->and($parameters)->toBe(['path' => $enum, 'query' => $enum, 'header' => $enum, 'cookie' => $enum])
+        ->and($operation['requestBody']['content']['application/json']['schema']['properties']['body'])->toBe($enum);
 });
 
 it('resolves a webhook\'s short names through the file that declares it', function (): void {

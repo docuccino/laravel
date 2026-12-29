@@ -15,6 +15,7 @@ use Docuccino\Core\Extensions\Context\OperationContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
 use Docuccino\Core\Extensions\Validation\DeepObjectMembers;
+use Docuccino\Core\Inference\DType\DType;
 use Docuccino\Core\Patch\Contribution;
 use Docuccino\Core\TypeGrammar\DeclaredTypeParser;
 use Docuccino\Laravel\Support\UnmatchedDeclaration;
@@ -62,12 +63,12 @@ final class AttributeParametersExtension implements OperationExtension
             $property = $members->schemaFor($attribute->name);
             if ($property === null) {
                 $parameter = $operation->parameter('query', $attribute->name);
-                $this->apply($parameter, $context, $attribute->type, $attribute->description, $attribute->format, $attribute->required, $attribute->default, $attribute->example);
+                $this->apply($parameter, $context, $this->declaredType($attribute, $context), $attribute->description, $attribute->format, $attribute->required, $attribute->default, $attribute->example);
 
                 continue;
             }
 
-            $this->applyToProperty($property, $context, $attribute->type, $attribute->description, $attribute->format, $attribute->default, $attribute->example);
+            $this->applyToProperty($property, $context, $this->declaredType($attribute, $context), $attribute->description, $attribute->format, $attribute->default, $attribute->example);
             $members->stateRequired($attribute->name, $attribute->required);
         }
         $members->flush(Contribution::attribute($context->actionSource()));
@@ -79,12 +80,12 @@ final class AttributeParametersExtension implements OperationExtension
 
         foreach ($context->attributes()->all(HeaderParameter::class) as $attribute) {
             $parameter = $operation->parameter('header', $attribute->name);
-            $this->apply($parameter, $context, $attribute->type, $attribute->description, $attribute->format, $attribute->required, null, $attribute->example);
+            $this->apply($parameter, $context, $this->declaredType($attribute, $context), $attribute->description, $attribute->format, $attribute->required, null, $attribute->example);
         }
 
         foreach ($context->attributes()->all(CookieParameter::class) as $attribute) {
             $parameter = $operation->parameter('cookie', $attribute->name);
-            $this->apply($parameter, $context, $attribute->type, $attribute->description, $attribute->format, $attribute->required, null, $attribute->example);
+            $this->apply($parameter, $context, $this->declaredType($attribute, $context), $attribute->description, $attribute->format, $attribute->required, null, $attribute->example);
         }
 
         $this->applyPathParameters($operation, $context);
@@ -136,14 +137,22 @@ final class AttributeParametersExtension implements OperationExtension
             }
 
             $parameter = $operation->parameter('path', $attribute->name);
-            $this->apply($parameter, $context, $attribute->type, $attribute->description, $attribute->format, true, null, $attribute->example);
+            $this->apply($parameter, $context, $this->declaredType($attribute, $context), $attribute->description, $attribute->format, true, null, $attribute->example);
         }
+    }
+
+    /** The type a declaration states, its short names resolved in the file it is written in; null where it states none. */
+    private function declaredType(QueryParameter|HeaderParameter|CookieParameter|PathParameter $attribute, OperationContext $context): ?DType
+    {
+        return $attribute->type === null
+            ? null
+            : $this->types->forFile($context->attributes()->fileOf($attribute))->parseDeclared($attribute->type);
     }
 
     private function apply(
         ParameterDraft $parameter,
         OperationContext $context,
-        ?string $type,
+        ?DType $type,
         ?string $description,
         ?string $format,
         ?bool $required,
@@ -159,7 +168,7 @@ final class AttributeParametersExtension implements OperationExtension
         $parameter->setDescription($description, $contribution);
 
         if ($type !== null) {
-            $parameter->schema()->declareShape($context->requestConverter()->toSchema($this->types->parseDeclared($type))->schema, $contribution);
+            $parameter->schema()->declareShape($context->requestConverter()->toSchema($type)->schema, $contribution);
         }
 
         // After the type keywords, so an explicit format wins over one the type string implied.
@@ -180,7 +189,7 @@ final class AttributeParametersExtension implements OperationExtension
     private function applyToProperty(
         SchemaDraft $property,
         OperationContext $context,
-        ?string $type,
+        ?DType $type,
         ?string $description,
         ?string $format,
         mixed $default,
@@ -189,7 +198,7 @@ final class AttributeParametersExtension implements OperationExtension
         $contribution = Contribution::attribute($context->actionSource());
 
         if ($type !== null) {
-            $property->declareShape($context->requestConverter()->toSchema($this->types->parseDeclared($type))->schema, $contribution);
+            $property->declareShape($context->requestConverter()->toSchema($type)->schema, $contribution);
         }
         if ($format !== null) {
             $property->set('format', $format, $contribution);

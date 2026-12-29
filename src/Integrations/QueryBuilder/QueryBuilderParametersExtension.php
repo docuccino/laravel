@@ -25,6 +25,7 @@ use Docuccino\Core\Inference\ThrowDisposition;
 use Docuccino\Core\Inference\ThrownException;
 use Docuccino\Core\Patch\Contribution;
 use Docuccino\Core\Provenance\Source;
+use Docuccino\Core\TypeGrammar\TypeStringParser;
 use Docuccino\Laravel\Integrations\Eloquent\CastSchema;
 use Docuccino\Laravel\Integrations\Support\PageSizeDefaultExtension;
 use Docuccino\Laravel\Support\IgnoredResponses;
@@ -53,6 +54,7 @@ final class QueryBuilderParametersExtension implements OperationExtension
         private readonly ResponseDraftApplier $errors = new ResponseDraftApplier,
         /** The app's vendor boundary, supplied by the service provider — see {@see QbBuilderRoots}. */
         private readonly ?Closure $isVendorFile = null,
+        private readonly TypeStringParser $types = new TypeStringParser,
     ) {}
 
     private const INVALID_QUERY = 'Spatie\\QueryBuilder\\Exceptions\\InvalidQuery';
@@ -222,7 +224,7 @@ final class QueryBuilderParametersExtension implements OperationExtension
             // The factory file itself is already recorded by recordFactoryFile().
             $facts = $this->readFilterClass($filter->factoryClass, $context);
             if ($facts->attribute !== null) {
-                return $this->applyCustomAttribute($filter, $facts->attribute, $context);
+                return $this->applyCustomAttribute($filter, $facts->attribute, $facts->files[0] ?? null, $context);
             }
         }
 
@@ -302,7 +304,7 @@ final class QueryBuilderParametersExtension implements OperationExtension
         $context->recordDependencyFiles($facts->files);
 
         if ($facts->attribute !== null) {
-            return $this->applyCustomAttribute($filter, $facts->attribute, $context);
+            return $this->applyCustomAttribute($filter, $facts->attribute, $facts->files[0] ?? null, $context);
         }
 
         // A literal column in the body is the ground truth when there is one — a filter is free to
@@ -323,7 +325,7 @@ final class QueryBuilderParametersExtension implements OperationExtension
      * ladder — both facts arrive here, at the integration layer, and this resolves them within it.
      * `type`/`format`/`example` have no per-entry rival, so the attribute is simply the only claim.
      */
-    private function applyCustomAttribute(QbEntry $filter, QueryParameter $attribute, RouteContext $context): QbEntry
+    private function applyCustomAttribute(QbEntry $filter, QueryParameter $attribute, ?string $file, RouteContext $context): QbEntry
     {
         $default = is_scalar($attribute->default) ? $attribute->default : null;
         // Passing null preserves what the entry carries, so the narrower claim wins by not being offered
@@ -342,7 +344,7 @@ final class QueryBuilderParametersExtension implements OperationExtension
         );
 
         if ($attribute->type !== null) {
-            $filter = $this->applyColumn($filter, $this->attributeColumn($attribute->type), $context, asArray: false);
+            $filter = $this->applyColumn($filter, $this->attributeColumn($attribute->type, $file), $context, asArray: false);
         }
 
         // After the type, so an explicit format wins over one the type implied — mirroring the
@@ -358,16 +360,18 @@ final class QueryBuilderParametersExtension implements OperationExtension
     }
 
     /**
-     * A `#[QueryParameter(type: …)]` string read as a column: a backed-enum class-string gives the enum,
-     * a scalar name goes through the cast table, anything else stays untyped. Deliberately a subset of
-     * the attribute-layer type grammar — a custom filter's value is a scalar or an enum, nothing richer.
+     * A `#[QueryParameter(type: …)]` string read as a column: a backed enum gives the enum, its
+     * name resolved in `$file`, the filter class's own; a scalar name goes through the cast table; anything
+     * else stays untyped. Deliberately a subset of the attribute-layer type grammar — a custom filter's
+     * value is a scalar or an enum, nothing richer.
      */
-    private function attributeColumn(string $type): FilterColumn
+    private function attributeColumn(string $type, ?string $file): FilterColumn
     {
-        if (enum_exists($type) && is_subclass_of($type, BackedEnum::class)) {
-            $file = EnumReflection::file($type);
+        $declared = $this->types->forFile($file)->parseDeclared($type);
+        if ($declared instanceof EnumT && is_subclass_of($declared->fqcn, BackedEnum::class)) {
+            $enumFile = EnumReflection::file($declared->fqcn);
 
-            return FilterColumn::enum($type, $file !== null ? [$file] : []);
+            return FilterColumn::enum($declared->fqcn, $enumFile !== null ? [$enumFile] : []);
         }
 
         $schema = CastSchema::accepted($type);

@@ -53,10 +53,6 @@ final class AttributeResponsesExtension implements OperationExtension
 
     public function handle(OperationDraft $operation, OperationContext $context): void
     {
-        // Unqualified class names in `type:` strings resolve against the controller file's imports and
-        // namespace, so authors don't have to write FQCNs to get a real class instead of a bare object.
-        $types = $this->types->forFile($context->actionFile());
-
         IgnoredResponses::sweep($operation, $context);
 
         $this->reportIllegalComponents($context);
@@ -111,7 +107,7 @@ final class AttributeResponsesExtension implements OperationExtension
 
             // One declared shape, not a keyword-by-keyword patch: whatever a producer worked out about
             // the body it replaces comes off with it (SchemaDraft::declareShape()).
-            $schema = $context->converter()->toSchema($types->parseDeclared($attribute->type))->schema;
+            $schema = $context->converter()->toSchema($this->types->forFile($context->attributes()->fileOf($attribute))->parseDeclared($attribute->type))->schema;
 
             // The body under the name its author gave it — the body as published, so an envelope a wrap
             // writes is what the name names. No identity: identical bodies named alike are one component,
@@ -129,7 +125,7 @@ final class AttributeResponsesExtension implements OperationExtension
             $response->content($mediaType)->declareShape($schema, Contribution::attribute($context->actionSource()));
         }
 
-        $this->applyResponseHeaders($operation, $context, $types);
+        $this->applyResponseHeaders($operation, $context);
     }
 
     /**
@@ -291,7 +287,7 @@ final class AttributeResponsesExtension implements OperationExtension
      * the nearest one first, since `$context->attributes()->all()` answers most-specific first — which is
      * the same "the declaration nearest the operation wins" every other argument of the attribute obeys.
      */
-    private function applyResponseHeaders(OperationDraft $operation, OperationContext $context, DeclaredTypeParser $types): void
+    private function applyResponseHeaders(OperationDraft $operation, OperationContext $context): void
     {
         /** @var array<string, array<string, array<string, mixed>>> $byStatus */
         $byStatus = [];
@@ -311,7 +307,7 @@ final class AttributeResponsesExtension implements OperationExtension
             if ($header->type !== null) {
                 // One declared shape, like the body next door: naming a type replaces whatever schema was
                 // there rather than patching keywords into it.
-                $stated['schema'] = $context->converter()->toSchema($types->parseDeclared($header->type))->schema;
+                $stated['schema'] = $context->converter()->toSchema($this->types->forFile($context->attributes()->fileOf($header))->parseDeclared($header->type))->schema;
             }
 
             // `+` and not a spread: the member already collected came from a nearer declaration.
