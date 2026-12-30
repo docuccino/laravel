@@ -395,7 +395,8 @@ it('trusts an absolute webhook directory the way it trusts an absolute content d
 
 it('publishes the same from a bundle', function (): void {
     bindStubEngine();
-    BundledBuild::expectGolden('workbench-webhooks.uir.json', static fn (): GenerationResult => generateDocument(withWorkbenchWebhooks()));
+    setDocuments(['default' => withWorkbenchWebhooks()(documentSettings())]);
+    BundledBuild::expectGolden('workbench-webhooks.uir.json', generateDocument(...));
 });
 
 it('publishes every way to declare a webhook the same from a bundle', function (string $dir, int $webhooks): void {

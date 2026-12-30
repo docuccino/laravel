@@ -18,6 +18,7 @@ use Docuccino\Core\Extensions\Ordering\Priorities;
 use Docuccino\Core\Identity\IdentityGenerator;
 use Docuccino\Core\Links\ResponseLinkAssembly;
 use Docuccino\Core\Support\Glob;
+use Docuccino\Core\Workflows\WorkflowAssembly;
 
 /**
  * Turns the document a build just assembled into the document for the API version it declares: every
@@ -32,7 +33,7 @@ use Docuccino\Core\Support\Glob;
  *
  * @internal
  */
-#[ExtensionOrder(priority: Priorities::LATE, before: [ResponseLinkAssembly::class])]
+#[ExtensionOrder(priority: Priorities::LATE, before: [ResponseLinkAssembly::class, WorkflowAssembly::class])]
 final readonly class ApiVersionTransformer implements DocumentTransformer
 {
     public function __construct(

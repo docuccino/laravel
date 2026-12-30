@@ -21,7 +21,9 @@ use Docuccino\Core\Facts\ValueReader;
 use Docuccino\Core\Links\OperationLinks;
 use Docuccino\Core\Pipeline\OperationFragment;
 use Docuccino\Core\Provenance\MessagePaths;
+use Docuccino\Core\Support\Hydrate;
 use Docuccino\Core\Support\JsonValue;
+use Docuccino\Core\Workflows\DeclaredSteps;
 use Docuccino\Laravel\DocuccinoServiceProvider;
 use Docuccino\Laravel\Links\ResponseLinkFacts;
 use Docuccino\Laravel\Routing\OasPath;
@@ -138,6 +140,18 @@ final class FactsWriter
         $host = $context->route->domain;
         $access = Access::of($operation, $context->document->documentSecurity());
         $links = $context->notes()->all()[OperationLinks::CHANNEL][ResponseLinkFacts::signature($context)] ?? [];
+        $steps = [];
+        foreach ($context->notes()->all()[DeclaredSteps::CHANNEL] ?? [] as $workflow => $declared) {
+            foreach (DeclaredSteps::decode($declared) as $step) {
+                unset($step['route']);
+                $step = array_filter($step, static fn (mixed $part): bool => ! in_array($part, [null, '', []], true));
+                // Names, though PHP has a list where they are numbers.
+                foreach (array_intersect_key($step, ['parameters' => true, 'outputs' => true]) as $member => $named) {
+                    $step[$member] = (object) ($member === 'outputs' ? Hydrate::stringMap($named) : $named);
+                }
+                $steps[] = ['workflow' => (string) $workflow, ...$step];
+            }
+        }
 
         return [
             'method' => strtoupper($context->httpMethod()),
@@ -147,6 +161,7 @@ final class FactsWriter
             'security' => SecurityFact::asObjects(SecurityFact::renamed($access['security'], $renames[2])),
             'authorization' => $access['authorization'],
             ...($links === [] ? [] : ['links' => JsonValue::decode($links[0])]),
+            ...($steps === [] ? [] : ['workflowSteps' => $steps]),
             'facts' => array_map(static fn (Fact $fact): array => FactReader::renamedIn(self::inBundle($fact, $published)->toArray(), ...$renames), $facts),
         ];
     }

@@ -2,8 +2,13 @@
 
 declare(strict_types=1);
 
+use Docuccino\Attributes\WorkflowStep;
 use Docuccino\Core\Diagnostics\Diagnostic;
+use Docuccino\Core\Document\UirDocument;
+use Docuccino\Core\Emit\EmitOptions;
+use Docuccino\Core\Emit\Formats;
 use Docuccino\Laravel\Pipeline\DocumentBuilder;
+use Docuccino\Laravel\Tests\Support\BundledBuild;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
 use Illuminate\Routing\Router;
 use Workbench\App\Http\Controllers\WorkflowController;
@@ -266,4 +271,43 @@ it('still reports a reference to a step it does publish', function (): void {
 it('reports a step whose declaration could not be carried', function (): void {
     expect(workflowCodes(['api/flows/sends']))->toBe(['workflow.step-unreadable'])
         ->and(assembledWorkflows(['api/flows/sends']))->toBe([]);
+});
+
+/*
+ * What an adapter for another language sends is all the core has. So the same workflows, and the same reports of what
+ * is wrong with them, have to come out of a bundle as out of the code it was written from.
+ */
+it('publishes the same workflows from a bundle as from the code', function (array $routes, array $workflows, ?array $steps): void {
+    setDocuments(['default' => [
+        'info' => ['title' => 'Flows API', 'version' => '1.0.0'],
+        'routes' => ['include' => $routes],
+        'error_responses' => 'none',
+        'workflows' => $workflows,
+    ]]);
+    [$json, $direct] = BundledBuild::collect();
+    $compiled = BundledBuild::compiled($json);
+    $arazzo = static fn (array $build): string => Formats::emit('arazzo', UirDocument::fromArray(json_decode($build[0], true)), new EmitOptions)->output;
+
+    expect($compiled)->toBe($direct)
+        ->and($arazzo($compiled))->toBe($arazzo($direct))
+        ->and(array_column(json_decode($arazzo($compiled), true)['workflows'][0]['steps'] ?? [], 'stepId'))->toBe($steps);
+})->with([
+    'a whole journey' => [['api/flows/reserve', 'api/flows/pay'], ['checkout' => [
+        'summary' => 'Take payment for a basket',
+        'description' => 'From the basket to the receipt.',
+        'inputs' => ['type' => 'object', 'properties' => ['basketId' => ['type' => 'string']]],
+        'outputs' => ['hold' => '$steps.reserve.outputs.holdId'],
+    ]], ['reserve', 'pay']],
+    'one declaration on two routes' => [['api/dup/*'], [], ['reserve']],
+    'everything that can be wrong' => [['api/flows/*'], ['nobody-declares-this' => ['summary' => 'Not there.']], ['reserve', 'pay', 'reads']],
+]);
+
+it('says in a bundle what an attribute says badly', function (): void {
+    app('router')->get('api/odd', #[WorkflowStep('odd', order: 1, id: "a\nb")] #[WorkflowStep('odd', order: 2, id: 'ok', outputs: ['x' => '', '0' => '$response.body'])] static fn (): array => []);
+    setDocuments(['default' => ['info' => ['title' => 'Odd API', 'version' => '1.0.0'], 'routes' => ['include' => ['api/odd']], 'error_responses' => 'none']]);
+    [$json, $direct] = BundledBuild::collect();
+
+    expect(BundledBuild::compiled($json))->toBe($direct)
+        ->and($direct[0])->toContain('"0": "$response.body"')
+        ->and(array_column($direct[1], 'code'))->toContain('workflow.name-unusable');
 });

@@ -11,6 +11,8 @@ use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
 use Docuccino\Core\Extensions\Ordering\ExtensionOrder;
 use Docuccino\Core\Extensions\Ordering\Priorities;
+use Docuccino\Core\Workflows\DeclaredSteps;
+use Docuccino\Core\Workflows\WorkflowAssembly;
 use Docuccino\Laravel\Routing\OasPath;
 
 /**
@@ -55,13 +57,12 @@ final readonly class WorkflowStepExtension implements OperationExtension
                 continue;
             }
 
-            DeclaredSteps::record($context, $workflow, [
+            DeclaredSteps::record($context->notes(), $signature, $workflow, [
                 'order' => $declaration->order,
                 'id' => trim($declaration->id),
-                'route' => $signature,
                 'description' => trim($declaration->description),
                 'parameters' => $declaration->parameters,
-                'body' => $declaration->body,
+                'body' => $declaration->body === [] ? null : $declaration->body,
                 'contentType' => trim($declaration->contentType),
                 'outputs' => $declaration->outputs,
             ]);

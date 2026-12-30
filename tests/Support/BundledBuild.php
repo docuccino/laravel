@@ -104,10 +104,9 @@ final class BundledBuild
             ->and(self::from($json, build: $build))->toBe($direct)
             ->and(self::from(self::withoutAnswers($json), build: $build)[0])->not->toBe($direct[0]);
 
-        // A bundle has no step of a workflow yet, nor what is only reported once the document is assembled.
-        if (! str_contains($direct[0], '"workflows"')) {
-            expect(self::compiled($json))->toBe($direct);
-        }
+        // A bundle does not have what the adapter only reports once the document is assembled.
+        $reported = array_filter($direct[1], static fn (array $diagnostic): bool => $diagnostic['code'] !== 'inferred-handler.too-dynamic');
+        expect(self::compiled($json))->toBe([$direct[0], array_values($reported)]);
 
         if ($hasTypes) {
             $emptied->types = new stdClass;
@@ -120,7 +119,7 @@ final class BundledBuild
      *
      * @return array{string, list<array<string, mixed>>}
      */
-    private static function compiled(string $json, string $key = 'default'): array
+    public static function compiled(string $json, string $key = 'default'): array
     {
         $config = self::config($key);
         $resolved = app(ExtensionRegistry::class)->resolve(app(), DefaultExtensions::all($config), []);
