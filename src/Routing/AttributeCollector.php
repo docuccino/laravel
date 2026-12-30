@@ -59,8 +59,9 @@ final class AttributeCollector
 
         $class = $action->controllerClass;
         if ($class !== null && class_exists($class)) {
+            $level = 0;
             for ($reflection = new ReflectionClass($class); $reflection !== false; $reflection = $reflection->getParentClass()) {
-                $this->addFrom($set, $reflection, $reflection->getName(), $onUnreadable, $routeSignature, inherited: true);
+                $this->addFrom($set, $reflection, $reflection->getName(), $onUnreadable, $routeSignature, ++$level);
             }
         }
 
@@ -87,7 +88,7 @@ final class AttributeCollector
      * @param  ReflectionClass<object>|ReflectionFunctionAbstract  $reflection
      * @param  Closure(Diagnostic): void|null  $onUnreadable
      */
-    private function addFrom(AttributeSet $set, ReflectionClass|ReflectionFunctionAbstract $reflection, string $site, ?Closure $onUnreadable, ?string $routeSignature, bool $inherited = false): void
+    private function addFrom(AttributeSet $set, ReflectionClass|ReflectionFunctionAbstract $reflection, string $site, ?Closure $onUnreadable, ?string $routeSignature, int $level = 0): void
     {
         $declarations = array_values(array_filter(
             $reflection->getAttributes(),
@@ -97,10 +98,10 @@ final class AttributeCollector
         foreach ($declarations as $declaration) {
             [$instances, $diagnostics] = UnreadableAttribute::instantiate([$declaration], $this->messagePaths->relative($site), $routeSignature);
             foreach ($instances as $instance) {
-                $set->add($instance, $inherited, $file === false ? null : $file);
+                $set->add($instance, $level > 0, $file === false ? null : $file, $level);
             }
             foreach ($diagnostics as $diagnostic) {
-                $set->unread[$declaration->getName()] ??= $diagnostic;
+                $set->unread[$declaration->getName()] ??= ['level' => $level, 'report' => $diagnostic];
                 $onUnreadable?->__invoke($diagnostic);
             }
         }

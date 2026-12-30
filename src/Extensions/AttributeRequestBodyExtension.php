@@ -13,6 +13,7 @@ use Docuccino\Core\Extensions\Ordering\ExtensionOrder;
 use Docuccino\Core\Extensions\Ordering\Priorities;
 use Docuccino\Core\Extensions\Validation\DeclaredBodyFields;
 use Docuccino\Core\Extensions\Validation\RecoveredRequest;
+use Docuccino\Core\Facts\BodyFact;
 use Docuccino\Core\Patch\Contribution;
 
 /**
@@ -75,11 +76,12 @@ final class AttributeRequestBodyExtension implements OperationExtension
             $context->components()->addDiagnostic($diagnostic);
         }
 
-        $operation->set(
-            'requestBody',
-            $this->assembleBody($mediaType, $schema, $bodyRequired || $declaredRequired),
+        $operation->state(new BodyFact(
+            $schema,
+            [$mediaType],
+            $bodyRequired || $declaredRequired || ($schema['required'] ?? []) !== [],
             Contribution::attribute($context->actionSource()),
-        );
+        ));
     }
 
     /**
@@ -135,19 +137,5 @@ final class AttributeRequestBodyExtension implements OperationExtension
         }
 
         return $schema;
-    }
-
-    /**
-     * @param  array<string, mixed>  $schema
-     * @return array<string, mixed>
-     */
-    private function assembleBody(string $mediaType, array $schema, bool $bodyRequired): array
-    {
-        $body = ['content' => [$mediaType => ['schema' => $schema]]];
-        if ($bodyRequired || ($schema['required'] ?? []) !== []) {
-            $body = ['required' => true] + $body;
-        }
-
-        return $body;
     }
 }

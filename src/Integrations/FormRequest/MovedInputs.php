@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Docuccino\Laravel\Integrations\FormRequest;
 
-use Docuccino\Core\Draft\OperationDraft;
+use Docuccino\Core\Extensions\Context\OperationContext;
 use Docuccino\Core\Extensions\Validation\ValidationRule;
 use WeakMap;
 
@@ -12,7 +12,7 @@ use WeakMap;
  * The input keys each operation's body gave up because the server reads them from another part of the
  * request, each with the rules it took along and whether those refuse the null an unsent part leaves.
  *
- * @phpstan-type MovedInput array{in: string, name: string, rules: list<ValidationRule>, rejectsNull: bool}
+ * @phpstan-type MovedInput array{in: 'header'|'query'|'path', name: string, rules: list<ValidationRule>, rejectsNull: bool}
  */
 final class MovedInputs
 {
@@ -22,25 +22,25 @@ final class MovedInputs
 
     public const PATH = 'path';
 
-    /** @var WeakMap<OperationDraft, array<string, MovedInput>>|null */
+    /** @var WeakMap<OperationContext, array<string, MovedInput>>|null */
     private static ?WeakMap $moved = null;
 
     /**
-     * Added to, never replaced: a second rule set published on the operation keeps the first one's moves.
+     * Added to, never replaced: a second rule set published for the route keeps the first one's moves.
      *
      * @param  array<string, MovedInput>  $moved
      */
-    public static function add(OperationDraft $operation, array $moved): void
+    public static function add(OperationContext $context, array $moved): void
     {
         self::$moved ??= new WeakMap;
-        self::$moved[$operation] = array_replace(self::$moved[$operation] ?? [], $moved);
+        self::$moved[$context] = array_replace(self::$moved[$context] ?? [], $moved);
     }
 
     /**
      * @return array<string, MovedInput>
      */
-    public static function of(OperationDraft $operation): array
+    public static function of(OperationContext $context): array
     {
-        return self::$moved[$operation] ?? [];
+        return self::$moved[$context] ?? [];
     }
 }

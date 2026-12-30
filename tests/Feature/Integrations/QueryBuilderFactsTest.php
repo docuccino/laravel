@@ -163,7 +163,7 @@ it('takes an ignored filter away and its facts with it', function (string $key, 
 
     expect(array_keys($without))->toEqualCanonicalizing($published)
         ->and(array_keys($without['filter']['schema']['properties'] ?? []))->toBe($key === 'deepObject' ? ['window'] : [])
-        ->and(array_values(array_map(static fn (array $fact): string => $fact['name'], $left)))->toBe(['filter', 'window', 'page']);
+        ->and(array_values(array_map(static fn (array $fact): string => $fact['name'], $left)))->toBe(['filter', 'window', 'page', 'filter[window][to]']);
 })->with([
     'each a parameter' => ['bracketed', ['filter[window]', 'filter[window][to]', 'page']],
     'all in one object' => ['deepObject', ['filter', 'page']],

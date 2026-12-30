@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Docuccino\Laravel\Extensions;
 
-use Docuccino\Attributes\OptionallyAuthenticated;
 use Docuccino\Attributes\Security;
 use Docuccino\Core\Draft\OperationDraft;
+use Docuccino\Core\Extensions\Context\DeclaredAccess;
 use Docuccino\Core\Extensions\Context\OperationContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
@@ -34,8 +34,9 @@ final class AttributeSecurityExtension implements OperationExtension
 
     public function handle(OperationDraft $operation, OperationContext $context): void
     {
-        $declared = $this->declared($context);
-        $optional = $context->attributes()->has(OptionallyAuthenticated::class);
+        $access = DeclaredAccess::of($context->attributes());
+        $declared = $this->declared($access);
+        $optional = $access->optional;
 
         if ($declared === null && ! $optional) {
             return;
@@ -60,14 +61,13 @@ final class AttributeSecurityExtension implements OperationExtension
      *
      * @return list<array<string, list<string>>>|null
      */
-    private function declared(OperationContext $context): ?array
+    private function declared(DeclaredAccess $access): ?array
     {
-        $attributes = $context->attributes()->all(Security::class);
-        if ($attributes === []) {
+        if ($access->requirements === []) {
             return null;
         }
 
-        return array_map(static fn (Security $s): array => [$s->scheme => $s->scopes], $attributes);
+        return array_map(static fn (Security $s): array => [$s->scheme => $s->scopes], $access->requirements);
     }
 
     /**

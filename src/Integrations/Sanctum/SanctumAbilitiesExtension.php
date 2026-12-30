@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Docuccino\Laravel\Integrations\Sanctum;
 
 use Docuccino\Attributes\Abilities;
-use Docuccino\Attributes\Unauthenticated;
 use Docuccino\Core\Draft\OperationDraft;
+use Docuccino\Core\Extensions\Context\DeclaredAccess;
 use Docuccino\Core\Extensions\Context\RouteContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
@@ -34,7 +34,7 @@ final class SanctumAbilitiesExtension implements OperationExtension
 
     public function handle(OperationDraft $operation, RouteContext $context): void
     {
-        if ($context->attributes->has(Unauthenticated::class)) {
+        if (DeclaredAccess::of($context->attributes)->open) {
             return;
         }
 

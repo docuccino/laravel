@@ -76,8 +76,16 @@ final class BundledTypes
             'components' => ['schemas' => $components->schemas(), 'responses' => $components->responses()],
         ]));
         $published = $components->schemaRenames();
+        $ids = $components->schemaIds();
         $components->restore([...$components->snapshot(), 'schemas' => [], 'schemaIds' => [], 'schemaBases' => [], 'reservedIds' => []]);
         $slots = $this->bundle->fileTypes($components);
+        // A type with an identity is the bundle's by that: a name it was given beside one that no longer reaches here is not.
+        $keys = array_flip($components->schemaIds());
+        foreach ($ids as $slot => $id) {
+            if (isset($keys[$id])) {
+                $published[$slot] = (string) array_search($keys[$id], $slots, true);
+            }
+        }
         $marked = array_combine(array_map(static fn (int|string $key): string => self::MARK.$key, array_keys($slots)), $slots);
 
         $pointed = static fn (array $node): array => ComponentNames::rename(ComponentNames::rename($node, $published), $slots);

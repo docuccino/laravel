@@ -82,7 +82,10 @@ final class DataRequestExtension implements OperationExtension
             return;
         }
 
-        $this->request->apply($operation, $context, $result, 'spatie-data', $fqcn, $this->inputKeys($fqcn, $metadata));
+        $operation->declareValidatesInput();
+        foreach ($this->request->facts($context, $result, 'spatie-data', $fqcn, $this->inputKeys($fqcn, $metadata)) as $fact) {
+            $operation->state($fact);
+        }
     }
 
     /**

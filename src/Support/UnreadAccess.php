@@ -5,10 +5,9 @@ declare(strict_types=1);
 namespace Docuccino\Laravel\Support;
 
 use Docuccino\Attributes\Abilities;
-use Docuccino\Attributes\OptionallyAuthenticated;
 use Docuccino\Attributes\Security;
-use Docuccino\Attributes\Unauthenticated;
 use Docuccino\Core\Draft\OperationDraft;
+use Docuccino\Core\Extensions\Context\DeclaredAccess;
 use Docuccino\Core\Extensions\Context\RouteContext;
 use Docuccino\Core\Facts\Access;
 use Docuccino\Laravel\Registry\IntegrationToggles;
@@ -37,15 +36,16 @@ final class UnreadAccess extends RuntimeException
     {
         $attributes = $context->attributes;
         // Only the Sanctum integration publishes abilities, so without it none is missing.
-        $unread = $attributes->unread[Security::class]
-            ?? (IntegrationToggles::contribute($context->document, 'sanctum') === [] ? null : $attributes->unread[Abilities::class] ?? null);
+        $unread = $attributes->unread[Security::class]['report']
+            ?? (IntegrationToggles::contribute($context->document, 'sanctum') === [] ? null : $attributes->unread[Abilities::class]['report'] ?? null);
         if ($unread === null && $middleware === []) {
             return;
         }
 
         $access = Access::of($operation, $context->document->documentSecurity());
-        if ($attributes->has(Unauthenticated::class)
-            || $attributes->has(OptionallyAuthenticated::class)
+        $declared = DeclaredAccess::of($attributes);
+        if ($declared->open
+            || $declared->optional
             || $access['authorization'] !== []
             || ($access['security'] !== [] && ! in_array([], $access['security'], true))
             || ($operation->hasResponse('401') && $authentication->refusal($context) !== null)

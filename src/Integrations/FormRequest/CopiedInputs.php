@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace Docuccino\Laravel\Integrations\FormRequest;
 
-use Docuccino\Core\Draft\OperationDraft;
+use Docuccino\Core\Extensions\Context\OperationContext;
 use Docuccino\Core\Extensions\Context\RouteContext;
 use Docuccino\Core\Extensions\Schema\DeclarationFiles;
 use Docuccino\Core\Extensions\Validation\RuleSet;
@@ -41,7 +41,7 @@ use ReflectionUnionType;
  * Which keys moved is computed ONCE per operation, by the body side ({@see move()}), and the parameter side
  * reads that record ({@see MovedInputs}), so a rule can only reach a parameter by leaving the body.
  *
- * @phpstan-type CopySource array{in: string, name: string}
+ * @phpstan-type CopySource array{in: 'header'|'query'|'path', name: string}
  */
 final class CopiedInputs
 {
@@ -179,11 +179,11 @@ final class CopiedInputs
 
     /**
      * Moves the `$copied` keys off `$rules` — the rule set the body is about to publish — and records what
-     * moved against the operation in {@see MovedInputs}. Answers the rules the body keeps.
+     * moved against the route in {@see MovedInputs}. Answers the rules the body keeps.
      *
      * @param  array<string, CopySource>  $copied
      */
-    public function move(OperationDraft $operation, array $copied, RuleSet $rules): RuleSet
+    public function move(OperationContext $context, array $copied, RuleSet $rules): RuleSet
     {
         // A tagged object read off a key that moves is no partition of the body any more, so it is given up
         // first, and the rules that move are the ones the merged object would have given up.
@@ -193,13 +193,10 @@ final class CopiedInputs
             return $rules;
         }
 
-        MovedInputs::add($operation, array_map(
+        MovedInputs::add($context, array_map(
             static fn (array $input): array => [...$input, 'rejectsNull' => NullRejection::rejects($input['rules'])],
             $moved,
         ));
-
-        // The body may be left with nothing, and the request still validates what moved.
-        $operation->declareValidatesInput();
 
         return $rules->without(array_keys($moved));
     }
@@ -209,7 +206,7 @@ final class CopiedInputs
      * with no nested field beneath it and no rule only a container or an upload satisfies.
      *
      * @param  array<string, CopySource>  $copied
-     * @return array<string, array{in: string, name: string, rules: non-empty-list<ValidationRule>}>
+     * @return array<string, array{in: 'header'|'query'|'path', name: string, rules: non-empty-list<ValidationRule>}>
      */
     public static function movable(RuleSet $rules, array $copied): array
     {

@@ -11,13 +11,16 @@ use Docuccino\Core\Facts\Fact;
 use Docuccino\Core\Facts\ParameterFact;
 use Docuccino\Laravel\Extensions\RequestHeadersExtension;
 
-/** Stands where {@see RequestHeadersExtension} does, two phases after every other parameter, and writes its facts. */
+/**
+ * Stands where {@see RequestHeadersExtension} does, two phases after every other parameter, and writes its facts and
+ * what validation adds to those headers.
+ */
 #[ExtensionOrder(priority: Priorities::LAST)]
 final class BundledHeadersExtension extends BundledExtension
 {
     public static function isRead(Fact $fact): bool
     {
-        return $fact instanceof ParameterFact && $fact->by->producer === 'integration:request';
+        return $fact instanceof ParameterFact && $fact->in === 'header' && in_array($fact->by->producer, ['integration:request', 'integration:form-request'], true);
     }
 
     public function phase(): OperationPhase

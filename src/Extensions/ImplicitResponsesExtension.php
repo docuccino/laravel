@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 namespace Docuccino\Laravel\Extensions;
 
-use Docuccino\Attributes\Unauthenticated;
 use Docuccino\Core\Diagnostics\Diagnostic;
 use Docuccino\Core\Diagnostics\Severity;
 use Docuccino\Core\Draft\OperationDraft;
+use Docuccino\Core\Extensions\Context\DeclaredAccess;
 use Docuccino\Core\Extensions\Context\RouteContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
@@ -88,7 +88,7 @@ final class ImplicitResponsesExtension implements OperationExtension
 
         // 401 — behind an authenticator and not explicitly public, as whatever that authenticator throws.
         $refusal = $this->authentication->refusal($context);
-        if ($refusal !== null && ! $context->attributes->has(Unauthenticated::class)) {
+        if ($refusal !== null && ! DeclaredAccess::of($context->attributes)->open) {
             $this->synthesize($operation, $context, 401, $refusal, 'auth-middleware');
         }
 

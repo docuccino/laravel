@@ -61,7 +61,11 @@ final class ValidationRequestExtension implements OperationExtension
 
         // A key overwritten with a header, query value or route parameter before validation validates that
         // part of the request, never the body; its rules are published there ({@see CopiedInputParameters}).
-        $normalized = $this->copied->move($operation, $copied, $normalized);
+        $normalized = $this->copied->move($context, $copied, $normalized);
+        if (MovedInputs::of($context) !== []) {
+            // The body may be left with nothing, and the request still validates what moved.
+            $operation->declareValidatesInput();
+        }
 
         $result = $context->validation()->convert($this->ordering->order($normalized), $context->converter());
         if ($result->isEmpty()) {
@@ -70,7 +74,10 @@ final class ValidationRequestExtension implements OperationExtension
 
         // A FormRequest names its source class, so its body hoists to a component; an inline body has no
         // class to name honestly and stays inline.
-        $this->request->apply($operation, $context, $result, 'form-request', $sourceClass);
+        $operation->declareValidatesInput();
+        foreach ($this->request->facts($context, $result, 'form-request', $sourceClass) as $fact) {
+            $operation->state($fact);
+        }
     }
 
     /**

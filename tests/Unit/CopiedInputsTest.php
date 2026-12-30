@@ -543,32 +543,33 @@ it('publishes on a parameter exactly the rules the body gave up, and nothing it 
 
     $operation = new OperationDraft;
     $operation->parameter('header', 'idempotency-key');
-    $kept = (new CopiedInputs)->move($operation, (new CopiedInputs)->of($context, CertainCopiesRequest::class), $rules);
+    $kept = (new CopiedInputs)->move($context, (new CopiedInputs)->of($context, CertainCopiesRequest::class), $rules);
     (new CopiedInputParameters)->handle($operation, $context);
 
     // The body keeps what the client sends; the header, found under the case the read published it by,
     // and the query value carry the rules that left it (their schemas are the feature test's to pin).
     expect(array_keys($kept->fields))->toBe(['title'])
-        ->and(array_keys(MovedInputs::of($operation)))->toBe(['key', 'page'])
+        ->and(array_keys(MovedInputs::of($context)))->toBe(['key', 'page'])
         ->and($operation->parameterKeys())->toBe(['header:idempotency-key', 'query:page'])
         ->and($operation->parameter('header', 'idempotency-key')->resolvedField('required'))->toBeTrue()
         ->and($operation->parameter('header', 'idempotency-key')->schema()->resolvedField('type'))->toBe('string')
         ->and($operation->parameter('query', 'page')->resolvedField('required'))->toBeFalse();
 });
 
-it('keeps the first rule set\'s moves when a second one is published on the operation', function (): void {
+it('keeps the first rule set\'s moves when a second one is published for the route', function (): void {
+    $context = validationRulesContext();
     $operation = new OperationDraft;
     $operation->parameter('header', 'X-First');
     $operation->parameter('header', 'X-Second');
 
     $move = static fn (string $key, string $header, string $rule): RuleSet => (new CopiedInputs)->move(
-        $operation,
+        $context,
         [$key => ['in' => 'header', 'name' => $header]],
         new RuleSet([$key => [ValidationRule::of($rule), ValidationRule::of('uuid')]]),
     );
     $move('first', 'X-First', 'required');
     $move('second', 'X-Second', 'nullable');
-    (new CopiedInputParameters)->handle($operation, validationRulesContext());
+    (new CopiedInputParameters)->handle($operation, $context);
 
     // Each is required by its own rules, not by the last set's.
     expect($operation->parameter('header', 'X-First')->resolvedField('required'))->toBeTrue()
@@ -586,13 +587,13 @@ it('moves a key a partition is read off with the rules it has where no partition
     ]));
     $normalizer = ruleSetNormalizer();
     $plain = $normalizer->normalize($rules);
-    $operation = new OperationDraft;
+    $context = copiedInputContext();
 
-    $kept = (new CopiedInputs)->move($operation, (new CopiedInputs)->of(copiedInputContext(), $class), $normalizer->normalize(TaggedRules::split($rules, schemaConverter())));
+    $kept = (new CopiedInputs)->move($context, (new CopiedInputs)->of($context, $class), $normalizer->normalize(TaggedRules::split($rules, schemaConverter())));
 
     // The split had moved the tag's `required` and the member's gated `required` onto the partition; the
     // parameter publishes what the server validates the copied value by, and the body is given up whole.
-    expect(MovedInputs::of($operation)[$key]['rules'])->toEqual($plain->fields[$key])
+    expect(MovedInputs::of($context)[$key]['rules'])->toEqual($plain->fields[$key])
         ->and($kept->variants)->toBe([])
         ->and($kept->fields)->toEqual(array_diff_key($plain->fields, [$key => true]));
 })->with([

@@ -11,6 +11,7 @@ use Docuccino\Core\Extensions\Contracts\OperationPhase;
 use Docuccino\Core\Extensions\Validation\DeclaredFields;
 use Docuccino\Core\Extensions\Validation\RecoveredRequest;
 use Docuccino\Laravel\Integrations\FormRequest\CopiedInputs;
+use Docuccino\Laravel\Integrations\FormRequest\MovedInputs;
 use Docuccino\Laravel\Integrations\Validation\NotInElements;
 use Docuccino\Laravel\Integrations\Validation\RuleOrdering;
 use Docuccino\Laravel\Integrations\Validation\RuleSetNormalizer;
@@ -53,7 +54,11 @@ final class ActionValidationExtension implements OperationExtension
         $normalized = $this->normalizer->normalize($rules);
         RuleSetNormalizer::report($normalized, $context, static fn (): DeclaredFields => RecoveredRequest::declaredFields($context, $context->actionRef->class), RecoveredRequest::documentsBody($context));
 
-        $normalized = $this->copied->move($operation, $this->copied->ofAction($context, $context->actionRef->class), $normalized);
+        $normalized = $this->copied->move($context, $this->copied->ofAction($context, $context->actionRef->class), $normalized);
+        if (MovedInputs::of($context) !== []) {
+            // The body may be left with nothing, and the request still validates what moved.
+            $operation->declareValidatesInput();
+        }
 
         $result = $context->validation()->convert($this->ordering->order($normalized), $context->converter());
         if ($result->isEmpty()) {
@@ -61,6 +66,9 @@ final class ActionValidationExtension implements OperationExtension
         }
 
         // The action class carries the rules(); its body hoists to a component named after it.
-        $this->request->apply($operation, $context, $result, 'laravel-actions', $context->actionRef->class);
+        $operation->declareValidatesInput();
+        foreach ($this->request->facts($context, $result, 'laravel-actions', $context->actionRef->class) as $fact) {
+            $operation->state($fact);
+        }
     }
 }

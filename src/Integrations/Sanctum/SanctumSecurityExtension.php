@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace Docuccino\Laravel\Integrations\Sanctum;
 
 use Closure;
-use Docuccino\Attributes\Unauthenticated;
 use Docuccino\Core\Draft\OperationDraft;
+use Docuccino\Core\Extensions\Context\DeclaredAccess;
 use Docuccino\Core\Extensions\Context\RouteContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
@@ -56,7 +56,7 @@ final class SanctumSecurityExtension implements OperationExtension
             return;
         }
 
-        if ($context->attributes->has(Unauthenticated::class)) {
+        if (DeclaredAccess::of($context->attributes)->open) {
             return;
         }
 

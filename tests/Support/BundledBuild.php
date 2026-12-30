@@ -12,6 +12,7 @@ use Docuccino\Core\Inference\TypeEngine;
 use Docuccino\Core\Pipeline\GenerationResult;
 use Docuccino\Laravel\Config\DocumentConfigFactory;
 use Docuccino\Laravel\Extensions\AttributeParametersExtension;
+use Docuccino\Laravel\Extensions\AttributeRequestBodyExtension;
 use Docuccino\Laravel\Extensions\AttributeSecurityExtension;
 use Docuccino\Laravel\Extensions\PathParametersExtension;
 use Docuccino\Laravel\Extensions\RequestHeadersExtension;
@@ -20,13 +21,17 @@ use Docuccino\Laravel\Extensions\SignedRouteParametersExtension;
 use Docuccino\Laravel\Facades\Docuccino;
 use Docuccino\Laravel\Integrations\ApiResources\JsonApiParametersExtension;
 use Docuccino\Laravel\Integrations\ApiResources\PaginatedResourceParametersExtension;
+use Docuccino\Laravel\Integrations\FormRequest\CopiedInputParameters;
+use Docuccino\Laravel\Integrations\FormRequest\ValidationRequestExtension;
 use Docuccino\Laravel\Integrations\JsonApiPaginate\JsonApiPaginateParametersExtension;
+use Docuccino\Laravel\Integrations\LaravelActions\ActionValidationExtension;
 use Docuccino\Laravel\Integrations\Passport\PassportSecurityExtension;
 use Docuccino\Laravel\Integrations\Permission\PermissionExtension;
 use Docuccino\Laravel\Integrations\QueryBuilder\QueryBuilderParametersExtension;
 use Docuccino\Laravel\Integrations\Sanctum\SanctumAbilitiesExtension;
 use Docuccino\Laravel\Integrations\Sanctum\SanctumSecurityExtension;
 use Docuccino\Laravel\Integrations\SpatieData\DataPartialsExtension;
+use Docuccino\Laravel\Integrations\SpatieData\DataRequestExtension;
 use Docuccino\Laravel\Integrations\TimacdonaldJsonApi\TimacdonaldJsonApiParametersExtension;
 use Docuccino\Laravel\Pipeline\DocumentGenerator;
 use stdClass;
@@ -150,6 +155,10 @@ final class BundledBuild
             app()->instance($extension, new BundledParametersExtension);
         }
         app()->instance(QueryBuilderParametersExtension::class, new BundledQueryBuilderExtension(app(QueryBuilderParametersExtension::class)));
+        foreach ([ValidationRequestExtension::class, ActionValidationExtension::class, DataRequestExtension::class, CopiedInputParameters::class] as $extension) {
+            app()->instance($extension, new BundledRequestExtension(app($extension)));
+        }
+        app()->instance(AttributeRequestBodyExtension::class, new BundledBodyExtension($bundle));
         app()->instance(RequestHeadersExtension::class, new BundledHeadersExtension($bundle));
         app()->instance(SecurityExtension::class, new BundledSecurityExtension($bundle));
         foreach ([AttributeSecurityExtension::class, PassportSecurityExtension::class, PermissionExtension::class, SanctumAbilitiesExtension::class, SanctumSecurityExtension::class] as $extension) {

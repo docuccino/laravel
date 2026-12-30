@@ -5,7 +5,9 @@ declare(strict_types=1);
 use Docuccino\Core\Emit\UirEmitter;
 use Docuccino\Core\Extensions\BuiltIn\AttributeOverridesExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
+use Docuccino\Core\Extensions\Schema\ComponentRegistry;
 use Docuccino\Core\Facts\FactsBundle;
+use Docuccino\Core\Facts\FactType;
 use Docuccino\Core\Inference\TypeEngine;
 use Docuccino\Core\Pipeline\BuildWorkers;
 use Docuccino\Core\Pipeline\GenerationResult;
@@ -127,10 +129,12 @@ it('keeps facts only for the build that asks for them, whichever came first', fu
     }
     $build = static function (bool $asked) use ($key): array {
         $kept = [];
-        $keep = static function (array $fragments) use (&$kept): array {
+        $keep = static function (array $fragments, ComponentRegistry $components) use (&$kept): array {
             // A webhook states no facts, so it has none to keep.
             foreach (array_filter($fragments, static fn (OperationFragment $fragment): bool => ! $fragment->webhook) as $fragment) {
-                $kept[$fragment->routeSignature] = $fragment->facts;
+                // As they are published: which slot a type was filed in turns on the build, and a stored one is all arrays.
+                $published = array_map(static fn (array $fact): array => FactType::renamedIn($fact, $components->schemaRenames()), $fragment->facts ?? []);
+                $kept[$fragment->routeSignature] = $fragment->facts === null ? null : json_decode((string) json_encode($published), true);
             }
 
             return $fragments;
