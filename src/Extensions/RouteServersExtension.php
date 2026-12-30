@@ -8,6 +8,7 @@ use Docuccino\Core\Draft\OperationDraft;
 use Docuccino\Core\Extensions\Context\RouteContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
+use Docuccino\Core\Facts\OperationFact;
 use Docuccino\Core\Patch\Contribution;
 use Docuccino\Core\Support\PortablePattern;
 use Docuccino\Laravel\Routing\RouteConstraints;
@@ -80,7 +81,7 @@ final class RouteServersExtension implements OperationExtension
             $context->components->addDiagnostic($report);
         }
 
-        $operation->set('servers', [$server], Contribution::fallback());
+        $operation->state(new OperationFact(Contribution::fallback(), servers: [$server]));
     }
 
     /**

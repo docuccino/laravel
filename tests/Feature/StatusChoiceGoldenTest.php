@@ -9,6 +9,7 @@ use Docuccino\Core\Inference\DType\ArrayShapeT;
 use Docuccino\Core\Inference\DType\ClassT;
 use Docuccino\Core\Inference\DType\DType;
 use Docuccino\Core\Inference\DType\LiteralT;
+use Docuccino\Core\Inference\DType\PayloadStatusT;
 use Docuccino\Core\Inference\DType\ScalarT;
 use Docuccino\Core\Inference\DType\UnionT;
 use Docuccino\Core\Inference\DType\UnknownT;
@@ -42,7 +43,7 @@ beforeEach(function (): void {
     $this->engine = static fn (): TypeEngine => WorkbenchEngine::make(analysisOverrides: [
         $action('chained') => $site($json($ok(ScalarT::bool()), $codes(200, 503))),
         $action('branches') => $site($json($ok(new LiteralT(true)), new LiteralT(200)), $json($ok(new LiteralT(false)), new LiteralT(503))),
-        $action('upsert') => $site($json(new ClassT(StatusChoiceResource::class), $codes(200, 201))),
+        $action('upsert') => $site($json(new ClassT(StatusChoiceResource::class), $codes(200, 201), new PayloadStatusT)),
         $action('requested') => $site($json($ok(new LiteralT(true)), new UnknownT('status not folded'))),
         $action('named') => $site($json($ok(new LiteralT(true)), new UnknownT('status not folded'))),
         $action('namedHeader') => $site($json($ok(new LiteralT(true)), new UnknownT('status not folded'))),

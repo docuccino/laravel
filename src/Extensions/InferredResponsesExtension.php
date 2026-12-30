@@ -433,7 +433,7 @@ final class InferredResponsesExtension implements OperationExtension
 
             $stated = $type->typeArgs[2] ?? null;
 
-            return [$statuses, $payload, false, null, [], $stated instanceof LiteralT && is_string($stated->value) ? $stated->value : null];
+            return [$statuses, FrameworkClasses::sentBy($type, $payload), false, null, [], $stated instanceof LiteralT && is_string($stated->value) ? $stated->value : null];
         }
 
         if ($type instanceof ClassT && FrameworkClasses::isResponse($type->fqcn)) {
@@ -683,7 +683,7 @@ final class InferredResponsesExtension implements OperationExtension
     private function infer(ResponseDraft $response, RouteContext $context, array $payloads, ?string $producer, ?Source $source): void
     {
         foreach ($this->byMediaType($context, $payloads) as $mediaType => $group) {
-            $type = count($group) === 1 ? $group[0] : UnionT::of($this->dedupe($group));
+            $type = count($group) === 1 ? $group[0] : UnionT::of($this->dedupe($group, $context));
             $result = $context->converter()->toSchema($type);
 
             $contribution = $producer !== null
@@ -724,16 +724,24 @@ final class InferredResponsesExtension implements OperationExtension
     }
 
     /**
+     * One of each type, and one of an object both encoded and rendered where the two send the same body.
+     *
      * @param  list<DType>  $types
      * @return list<DType>
      */
-    private function dedupe(array $types): array
+    private function dedupe(array $types, RouteContext $context): array
     {
         $byKey = [];
         foreach ($types as $type) {
             $byKey[$type->canonicalKey()] = $type;
         }
 
-        return array_values($byKey);
+        $sent = static fn (DType $type): array => $context->converter()->toSchema($type)->schema;
+        $twice = static fn (DType $type): bool => $type instanceof ClassT && FrameworkClasses::isEncoded($type) && array_filter(
+            $byKey,
+            static fn (DType $other): bool => $other instanceof ClassT && $other->fqcn === $type->fqcn && ! FrameworkClasses::isEncoded($other) && $sent($other) === $sent($type),
+        ) !== [];
+
+        return array_values(array_filter($byKey, static fn (DType $type): bool => ! $twice($type)));
     }
 }

@@ -9,6 +9,7 @@ use Docuccino\Core\Inference\DType\ClassT;
 use Docuccino\Core\Inference\DType\DType;
 use Docuccino\Laravel\Integrations\ApiResources\ResourceMediaType;
 use Docuccino\Laravel\Integrations\ApiResources\ResourceReflector;
+use Docuccino\Laravel\Support\FrameworkClasses;
 
 /**
  * A timacdonald resource, or an anonymous collection of one, serialises as `application/vnd.api+json`.
@@ -19,7 +20,8 @@ final class TimacdonaldMediaType implements PayloadMediaTypeResolver
 {
     public function mediaTypeFor(DType $payload): ?string
     {
-        if (! $payload instanceof ClassT) {
+        // Encoded by a response, a resource never sets the header its own rendering does.
+        if (! $payload instanceof ClassT || FrameworkClasses::isEncoded($payload)) {
             return null;
         }
 

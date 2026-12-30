@@ -11,6 +11,7 @@ use Docuccino\Core\Extensions\Context\DocumentConfig;
 use Docuccino\Core\Extensions\Context\RepresentationPolicy;
 use Docuccino\Core\Facts\FactsBundle;
 use Docuccino\Core\Inference\TypeEngine;
+use Docuccino\Core\Pipeline\DocumentCompiler;
 use Docuccino\Core\Pipeline\GenerationResult;
 use Docuccino\Laravel\Config\DocumentConfigFactory;
 use Docuccino\Laravel\Extensions\AttributeParametersExtension;
@@ -38,6 +39,8 @@ use Docuccino\Laravel\Integrations\SpatieData\DataRequestExtension;
 use Docuccino\Laravel\Integrations\TimacdonaldJsonApi\TimacdonaldJsonApiParametersExtension;
 use Docuccino\Laravel\Links\ResponseLinkFacts;
 use Docuccino\Laravel\Pipeline\DocumentGenerator;
+use Docuccino\Laravel\Registry\DefaultExtensions;
+use Docuccino\Laravel\Registry\ExtensionRegistry;
 use stdClass;
 
 /**
@@ -101,10 +104,31 @@ final class BundledBuild
             ->and(self::from($json, build: $build))->toBe($direct)
             ->and(self::from(self::withoutAnswers($json), build: $build)[0])->not->toBe($direct[0]);
 
+        // A bundle has no step of a workflow yet, nor what is only reported once the document is assembled.
+        if (! str_contains($direct[0], '"workflows"')) {
+            expect(self::compiled($json))->toBe($direct);
+        }
+
         if ($hasTypes) {
             $emptied->types = new stdClass;
             expect(self::from((string) json_encode($emptied), build: $build, damaged: true)[0])->not->toBe($direct[0]);
         }
+    }
+
+    /**
+     * What core makes of the bundle's text with the settings and the transformers of the document, no route looked at.
+     *
+     * @return array{string, list<array<string, mixed>>}
+     */
+    private static function compiled(string $json, string $key = 'default'): array
+    {
+        $config = self::config($key);
+        $resolved = app(ExtensionRegistry::class)->resolve(app(), DefaultExtensions::all($config), []);
+        foreach ($resolved->routeNoteCollectors as $collector) {
+            $collector->forget();
+        }
+
+        return self::outcome(app(DocumentCompiler::class)->compileBundle($json, $config, transformers: $resolved->documentTransformers, collectors: $resolved->routeNoteCollectors));
     }
 
     /** The same bundle with no fact about a response in it. */

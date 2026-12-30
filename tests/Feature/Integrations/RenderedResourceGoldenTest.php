@@ -39,7 +39,7 @@ beforeEach(function (): void {
     $site = static fn (DType $type): ActionAnalysis => new ActionAnalysis(returns: [new ReturnSite($type, $location)]);
     $rendered = static fn (DType $payload, ?int $status = null): ClassT => new ClassT(
         'Illuminate\\Http\\JsonResponse',
-        [$payload, $status === null ? new PayloadStatusT : new LiteralT($status)],
+        [$payload, ...($status === null ? [] : [new LiteralT($status)]), new PayloadStatusT],
     );
     $resource = new ClassT(ReleaseResource::class);
     $collection = new ClassT('Illuminate\\Http\\Resources\\Json\\AnonymousResourceCollection', [$resource]);

@@ -12,6 +12,7 @@ use Docuccino\Laravel\Tests\Fixtures\DirectWrites\TenantHeaderExtension;
 use Docuccino\Laravel\Tests\Support\BundledBuild;
 use Docuccino\Laravel\Tests\Support\CountingTypeEngine;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
+use Workbench\App\Http\Controllers\FormController;
 
 /*
  * A bundle carries facts. What an application's own extension writes straight onto an operation is in the document
@@ -74,6 +75,16 @@ it('says the same out of the cache, and in the bundle itself', function (Closure
     $sent = array_column(array_filter($bundle['diagnostics'], static fn (array $diagnostic): bool => $diagnostic['code'] === 'facts.direct-write'), 'message');
     expect($sent)->toEqualCanonicalizing(array_merge(...array_values($cold)));
 })->with('application extensions');
+
+it('says nothing of the server a route on its own host is given, which a bundle has', function () use ($reported): void {
+    app('router')->domain('{tenant}.example.com')->get('api/zz-hosted', [FormController::class, 'index'])->whereIn('tenant', ['acme', 'globex']);
+    [, $result] = BundledBuild::types(static fn (): GenerationResult => generateDocument());
+    $sent = array_column(json_decode(BundledBuild::collect()[0], true)['operations'], 'facts', 'path')['/api/zz-hosted'];
+
+    expect($result->document->toArray()['paths']['/api/zz-hosted']['get'])->toHaveKey('servers')
+        ->and(array_values(array_filter(array_column($sent, 'servers'))))->toBe([$result->document->toArray()['paths']['/api/zz-hosted']['get']['servers']])
+        ->and($reported($result))->not->toHaveKey('GET {tenant}.example.com/api/zz-hosted');
+});
 
 it('says nothing in a build that writes no bundle', function (Closure $extend) use ($reported): void {
     $extend();

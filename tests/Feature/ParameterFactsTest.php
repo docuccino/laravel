@@ -186,9 +186,10 @@ it('keeps what a class says beneath what its action says', function (): void {
     );
 
     expect($plain['state'])->toMatchArray(['description' => 'Of the action.', 'required' => false])
-        ->and($plain['state']['schema'])->toMatchArray(['type' => 'string', 'format' => 'uuid', 'default' => 3])
+        // The class's default is of the integer it declares, and the action says it is text.
+        ->and($plain['state']['schema'])->toMatchArray(['type' => 'string', 'format' => 'uuid'])->not->toHaveKey('default')
         ->and($overrode($plain['state']))->toBe([['required', true], ['description', 'Of the class.']])
-        ->and($overrode($plain['state']['schema']))->toBe([['type', 'integer']])
+        ->and($overrode($plain['state']['schema']))->toBe([['type', 'integer'], ['default', 3]])
         ->and($plain['X-Tenant'])->toMatchArray(['description' => 'Of the action.', 'required' => false])
         ->and($overrode($plain['X-Tenant']))->toBe([['required', true], ['description', 'Of the class.']])
         ->and($objects)->not->toHaveKey('filter[status]')

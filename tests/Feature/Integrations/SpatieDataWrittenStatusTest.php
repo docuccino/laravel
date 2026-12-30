@@ -6,6 +6,7 @@ use Docuccino\Core\Inference\ActionAnalysis;
 use Docuccino\Core\Inference\ClassMetadata;
 use Docuccino\Core\Inference\DType\ClassT;
 use Docuccino\Core\Inference\DType\LiteralT;
+use Docuccino\Core\Inference\DType\PayloadStatusT;
 use Docuccino\Core\Inference\DType\ScalarT;
 use Docuccino\Core\Inference\PropertyMetadata;
 use Docuccino\Core\Inference\ReturnSite;
@@ -32,7 +33,7 @@ it('publishes the status and body laravel-data sends for a status written on the
 
     $document = selfUnwrappedPageBuild(
         [AuthorData::class => new ClassMetadata(AuthorData::class, [new PropertyMetadata('name', ScalarT::string()), new PropertyMetadata('email', ScalarT::string())])],
-        [new ReturnSite(new ClassT(JsonResponse::class, [$payload, new LiteralT(202)]), new SourceLocation(''))],
+        [new ReturnSite(new ClassT(JsonResponse::class, [$payload, new LiteralT(202), new PayloadStatusT]), new SourceLocation(''))],
     )->document->toArray();
     $responses = $document['paths']['/api/zz-pages']['get']['responses'];
     $schema = resolveSchema($document, $responses[(string) $sent->getStatusCode()]['content']['application/json']['schema']);
@@ -66,6 +67,7 @@ it('recovers the status an action writes from its source', function (string $met
     expect($returns)->toHaveCount(1);
     $type = $returns[0]->type;
 
+    expect($type->fqcn === JsonResponse::class ? $type->typeArgs[2] ?? null : new PayloadStatusT)->toEqual(new PayloadStatusT);
     expect($type->fqcn === JsonResponse::class ? [$type->typeArgs[0]->fqcn, $type->typeArgs[1]->value] : [$type->fqcn, null])->toBe([$payload, $status]);
 })->with([
     'a number' => ['literal', 'App\\Data\\AuthorData', 202],

@@ -7,6 +7,7 @@ namespace Docuccino\Laravel\Integrations\ApiResources;
 use Docuccino\Core\Extensions\Contracts\PayloadMediaTypeResolver;
 use Docuccino\Core\Inference\DType\ClassT;
 use Docuccino\Core\Inference\DType\DType;
+use Docuccino\Laravel\Support\FrameworkClasses;
 
 /**
  * The gated {@see PayloadMediaTypeResolver} for Laravel first-party JSON:API resources: a payload that
@@ -20,7 +21,8 @@ final class ResourceMediaType implements PayloadMediaTypeResolver
 
     public function mediaTypeFor(DType $payload): ?string
     {
-        if (! $payload instanceof ClassT) {
+        // Encoded by a response, a resource never sets the header its own rendering does.
+        if (! $payload instanceof ClassT || FrameworkClasses::isEncoded($payload)) {
             return null;
         }
 

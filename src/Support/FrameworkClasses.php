@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace Docuccino\Laravel\Support;
 
+use Docuccino\Core\Inference\DType\ArrayShapeField;
+use Docuccino\Core\Inference\DType\ArrayShapeT;
 use Docuccino\Core\Inference\DType\ClassT;
 use Docuccino\Core\Inference\DType\DType;
 use Docuccino\Core\Inference\DType\PayloadStatusT;
+use Docuccino\Core\Inference\DType\UnionT;
 use Docuccino\Core\Inference\TypeScope;
 use PhpParser\Node;
 
@@ -26,6 +29,12 @@ final class FrameworkClasses
 
     /** Illuminate's JSON response wrapper — the `JsonResponse<payload>` type integrations unwrap. */
     public const JSON_RESPONSE = 'Illuminate\\Http\\JsonResponse';
+
+    /** The last type argument {@see sentBy()} marks an object with that a response only encodes. */
+    private const ENCODED = 'Docuccino\\Laravel\\Support\\Encoded';
+
+    /** Laravel's own JSON:API resource, whose `resolve()` puts the resource object under `data` itself. */
+    private const JSON_API_RESOURCE = 'Illuminate\\Http\\Resources\\JsonApi\\JsonApiResource';
 
     /** Symfony's JSON response, which Illuminate's extends. */
     public const JSON_BASE = 'Symfony\\Component\\HttpFoundation\\JsonResponse';
@@ -167,6 +176,37 @@ final class FrameworkClasses
         return $type->fqcn === self::JSON_RESPONSE && ($type->typeArgs[1] ?? null) instanceof PayloadStatusT
             ? $type->typeArgs[0]
             : null;
+    }
+
+    /**
+     * `$payload` as the body `$response` sends. `response()->json($object)` only encodes it, and an object's
+     * own envelope — a resource's `data`, a Data object's `data.wrap` — is added where it renders itself, which
+     * a {@see PayloadStatusT} after the payload, or no status at all, says it does. An encoded one is marked ({@see isEncoded()}), or for a
+     * JSON:API resource put under the `data` it encodes itself in.
+     */
+    public static function sentBy(ClassT $response, DType $payload): DType
+    {
+        if (count($response->typeArgs) < 2 || array_filter($response->typeArgs, static fn (DType $argument): bool => $argument instanceof PayloadStatusT) !== []) {
+            return $payload;
+        }
+        if ($payload instanceof UnionT) {
+            return UnionT::of(array_map(static fn (DType $member): DType => self::sentBy($response, $member), $payload->members));
+        }
+        if (! $payload instanceof ClassT) {
+            return $payload;
+        }
+
+        return is_a($payload->fqcn, self::JSON_API_RESOURCE, true)
+            ? new ArrayShapeT([new ArrayShapeField('data', $payload)])
+            : new ClassT($payload->fqcn, [...$payload->typeArgs, new ClassT(self::ENCODED)]);
+    }
+
+    /** Whether `$payload` carries {@see sentBy()}'s mark: a response encodes it, and it does not render itself. */
+    public static function isEncoded(DType $payload): bool
+    {
+        $last = $payload instanceof ClassT ? $payload->typeArgs[count($payload->typeArgs) - 1] ?? null : null;
+
+        return $last instanceof ClassT && $last->fqcn === self::ENCODED;
     }
 
     /** Whether an FQCN names a redirect: a 3xx carrying a `Location` header and no body. */

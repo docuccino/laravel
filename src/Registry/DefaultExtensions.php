@@ -26,6 +26,7 @@ use Docuccino\Laravel\Extensions\AttributeRequestBodyExtension;
 use Docuccino\Laravel\Extensions\AttributeResponsesExtension;
 use Docuccino\Laravel\Extensions\AttributeSecurityExtension;
 use Docuccino\Laravel\Extensions\DeclaredErrorComponentsExtension;
+use Docuccino\Laravel\Extensions\EncodedPayloadTypeToSchema;
 use Docuccino\Laravel\Extensions\EnumerableTypeToSchema;
 use Docuccino\Laravel\Extensions\ErrorResponsesExtension;
 use Docuccino\Laravel\Extensions\FrameworkResponseTypeToSchema;
@@ -159,6 +160,7 @@ final class DefaultExtensions
             // not bodies, and a collection and a validator's message bag are the arrays they hold, so none may
             // reach the framework-agnostic class mapper and be reflected into a component.
             FrameworkResponseTypeToSchema::class,
+            EncodedPayloadTypeToSchema::class,
             ViewTypeToSchema::class,
             EnumerableTypeToSchema::class,
             MessageBagTypeToSchema::class,

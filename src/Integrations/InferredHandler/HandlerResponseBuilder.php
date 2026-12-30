@@ -137,7 +137,7 @@ final class HandlerResponseBuilder
             if (! $draft->isBodyless() && self::statesBody($payload)) {
                 $media = $mediaType ?? self::DEFAULT_MEDIA_TYPE;
                 $payload = self::resolveStatusMarkers($payload, (int) $status);
-                $schema = $context->converter()->toSchema($payload)->schema;
+                $schema = $context->converter()->toSchema(FrameworkClasses::sentBy($type, $payload))->schema;
                 foreach ($schema as $keyword => $value) {
                     $draft->content($media)->set($keyword, $value, $contribution);
                 }
