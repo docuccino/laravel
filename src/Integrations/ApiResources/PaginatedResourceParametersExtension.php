@@ -11,16 +11,19 @@ use Docuccino\Core\Extensions\Contracts\OperationPhase;
 use Docuccino\Core\Extensions\Ordering\ExtensionOrder;
 use Docuccino\Core\Extensions\Ordering\Priorities;
 use Docuccino\Core\Facts\ParameterFact;
+use Docuccino\Core\Inference\DType\DType;
+use Docuccino\Core\Inference\ReturnSite;
 use Docuccino\Core\Patch\Contribution;
 use Docuccino\Laravel\Integrations\Support\PaginatedResponseBody;
 use Docuccino\Laravel\Integrations\Support\PaginationTerminalVisitor;
 use Docuccino\Laravel\Integrations\Support\PaginatorPageKey;
 use Docuccino\Laravel\Integrations\Support\PaginatorPageParameter;
+use Docuccino\Laravel\Integrations\Support\PaginatorTypeToSchema;
 
 /**
- * The request half of a paginated resource collection: off the same trace that
- * {@see PaginatedResourceResponsesExtension} rewraps the body with, the query parameter that paginator
- * kind actually reads. Without it the document tells a consumer they are on page 3 of 12 and never
+ * The request half of a page, sent as a resource collection or as the paginator itself: off the same trace
+ * that {@see PaginatedResourceResponsesExtension} rewraps a collection's body with, the query parameter that
+ * paginator kind actually reads. Without it the document tells a consumer they are on page 3 of 12 and never
  * tells them how to ask for page 4.
  *
  * Runs last in the phase so it sees what every other parameter producer contributed: a chain the
@@ -38,14 +41,18 @@ final class PaginatedResourceParametersExtension implements OperationExtension
 
     public function handle(OperationDraft $operation, RouteContext $context): void
     {
-        if (PaginatedResponseBody::resourceCollectionReturn($context) === null) {
+        // The kinds the action sends: none, or null for a resource collection, whose type doesn't say.
+        $kinds = PaginatedResponseBody::resourceCollectionReturn($context) === null
+            ? PaginatorTypeToSchema::sentKinds(array_map(static fn (ReturnSite $return): DType => $return->type, $context->analysis()->returns))
+            : null;
+        if ($kinds === []) {
             return;
         }
 
         $visitor = new PaginationTerminalVisitor(PaginationTerminalVisitor::terminalsFor($context));
         $context->trace($visitor);
 
-        if (! $visitor->paginates || $visitor->kind === null) {
+        if (! $visitor->paginates || $visitor->kind === null || ($kinds !== null && ! in_array($visitor->kind, $kinds, true))) {
             return;
         }
 

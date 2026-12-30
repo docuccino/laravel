@@ -243,6 +243,15 @@ it('identifies a webhook operation the way the differ expects to find it', funct
         ->and(stubDocumentArray(withWorkbenchWebhooks())['webhooks']['form.submitted']['post']['x-docuccino']['id'])->toBe($id);
 });
 
+it('publishes the page a paginator sends as the payload of a webhook', function (): void {
+    bootLaravelData('data');
+    bindStubEngine();
+    $document = generateDocument(withWebhooksIn('tests/Fixtures/Webhooks/Paged'))->document->toArray();
+    $body = $document['webhooks']['authors.listed']['post']['requestBody']['content']['application/json']['schema'];
+
+    expect(resolveSchema($document, $body)['properties'])->toHaveKeys(['data', 'current_page', 'total', 'links']);
+});
+
 it('survives every OpenAPI version the exporter offers, and says what 3.0 loses', function (): void {
     bindStubEngine();
 

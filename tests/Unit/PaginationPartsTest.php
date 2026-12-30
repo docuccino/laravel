@@ -10,13 +10,14 @@ use Docuccino\Laravel\Integrations\Support\PageLinks;
 use Docuccino\Laravel\Integrations\Support\PaginationEnvelope;
 use Docuccino\Laravel\Integrations\Support\PaginationParts;
 use Docuccino\Laravel\Integrations\Support\PaginationTerminalVisitor;
+use Docuccino\Laravel\Integrations\Support\PaginatorEnvelope;
 use Docuccino\Laravel\Integrations\Support\SpatieDataEnvelope;
 
 /**
  * The envelope-member hoist: which component each shape lands on, that the name follows the shape
  * rather than the kind that reached it first, what each shape says about itself, and the two things
- * that leave a member where it was. Both producers are read here, because the invariant is across them
- * and not within either.
+ * that leave a member where it was. All three producers are read here, because the invariant is across them
+ * and not within any.
  */
 $converter = static fn (bool $hoist = true): SchemaConverter => new SchemaConverter(
     [],
@@ -27,17 +28,19 @@ $converter = static fn (bool $hoist = true): SchemaConverter => new SchemaConver
 
 $items = ['$ref' => '#/components/schemas/ArticleResource'];
 
-/** Producer key → the builder class it stands for. The derived guard below proves there is no third. */
+/** Producer key → the builder class it stands for. The derived guard below proves there is no fourth. */
 $builders = [
     'laravel' => PaginationEnvelope::class,
     'data' => SpatieDataEnvelope::class,
+    'bare' => PaginatorEnvelope::class,
 ];
 
 /**
- * Every (producer, kind) pair in the domain — both builders crossed with every kind the terminal table
+ * Every (producer, kind) pair in the domain — every builder crossed with every kind the terminal table
  * can report, asserted against that cross product below rather than trusted. `data simple` is a ROW and
  * not a gap: spatie ships no simple-paginator collectable, so its builder answers the length-aware
- * envelope there, and a pair nobody states is where a shape and a sentence stop having to agree.
+ * envelope there, and a pair nobody states is where a shape and a sentence stop having to agree. `bare simple` and
+ * `bare cursor` are rows too: those pages are flat, with no member of their own to name.
  */
 $envelopes = [
     'laravel length' => ['laravel', 'length'],
@@ -46,6 +49,9 @@ $envelopes = [
     'data length' => ['data', 'length'],
     'data simple' => ['data', 'simple'],
     'data cursor' => ['data', 'cursor'],
+    'bare length' => ['bare', 'length'],
+    'bare simple' => ['bare', 'simple'],
+    'bare cursor' => ['bare', 'cursor'],
 ];
 
 /**
@@ -66,6 +72,7 @@ $named = [
     'next' => ['next'],
     'next_cursor' => ['cursor', 'next'],
     'next_page_url' => ['URL', 'next'],
+    'page' => ['page number'],
     'path' => ['base URL'],
     'per_page' => ['size'],
     'prev' => ['previous'],
@@ -76,17 +83,21 @@ $named = [
     'url' => ['URL'],
 ];
 
-$parts = static fn (string $producer, string $kind): array => $producer === 'laravel'
-    ? PaginationEnvelope::parts($kind, PageLinks::Laravel)
-    : SpatieDataEnvelope::parts($kind);
+$parts = static fn (string $producer, string $kind): array => match ($producer) {
+    'laravel' => PaginationEnvelope::parts($kind, PageLinks::Laravel),
+    'data' => SpatieDataEnvelope::parts($kind),
+    'bare' => PaginatorEnvelope::parts($kind),
+};
 
-$envelope = static fn (string $producer, string $kind, array $items): array => $producer === 'laravel'
-    ? PaginationEnvelope::of($kind, $items, PageLinks::Laravel)
-    : SpatieDataEnvelope::of($kind, $items);
+$envelope = static fn (string $producer, string $kind, array $items): array => match ($producer) {
+    'laravel' => PaginationEnvelope::of($kind, $items, PageLinks::Laravel),
+    'data' => SpatieDataEnvelope::of($kind, $items),
+    'bare' => PaginatorEnvelope::of($kind, $items, false, true),
+};
 
 it('exercises every class in the tree that mints an envelope part', function () use ($builders): void {
     // The rows above are hand-maintained on the PRODUCER axis, and the kind axis is the only one read
-    // off a source of truth. A third builder — or a fourth, reusing these part names over a shape of its
+    // off a source of truth. A fourth builder — or a fifth, reusing these part names over a shape of its
     // own — would be invisible to every assertion in this file. So the producer set is READ OUT of the
     // source: a class that mints a part and is not exercised here fails.
     $found = [];
@@ -113,12 +124,12 @@ it('exercises every class in the tree that mints an envelope part', function () 
     $exercised = array_values($builders);
     sort($exercised);
 
-    // A scanner that stopped recognising the call would otherwise pass forever; the tree holds eight.
+    // A scanner that stopped recognising the call would otherwise pass forever; the tree holds nine.
     expect($calls)->toBeGreaterThanOrEqual(6)
         ->and($found)->toBe($exercised);
 });
 
-it('crosses both producers with every paginator kind the terminal table can report', function () use ($envelopes, $builders): void {
+it('crosses every producer with every paginator kind the terminal table can report', function () use ($envelopes, $builders): void {
     // The UNION of the two axes against the domain itself. Guards that divide a domain cover their own
     // subsets and nothing between: the kind axis is read off the terminal table and the producer axis
     // off the source, and a pair belonging to neither list is exactly where `data simple` sat — a kind
@@ -126,7 +137,7 @@ it('crosses both producers with every paginator kind the terminal table can repo
     $kinds = array_values(array_unique(PaginationTerminalVisitor::PAGINATOR_TERMINALS));
 
     expect($kinds)->toHaveCount(3)
-        ->and($builders)->toHaveCount(2);
+        ->and($builders)->toHaveCount(3);
 
     $domain = [];
     foreach (array_keys($builders) as $producer) {
@@ -220,8 +231,8 @@ it('gives one name to one shape across every kind and producer', function () use
     }
 
     // A scanner that stopped seeing the builders would otherwise pass forever.
-    expect($byName)->toHaveCount(8)
-        ->and(count($byShape))->toBe(8);
+    expect($byName)->toHaveCount(9)
+        ->and(count($byShape))->toBe(9);
 
     foreach ($byName as $name => $shapes) {
         expect(array_unique($shapes))->toHaveCount(1, $name.' names more than one shape');
@@ -250,7 +261,7 @@ it('gives every minted member a sentence of its own', function () use ($envelope
     }
 
     // A scanner that stopped seeing the builders would otherwise pass forever.
-    expect($sentences)->toHaveCount(8);
+    expect($sentences)->toHaveCount(9);
 
     foreach ($sentences as $name => $said) {
         expect(array_unique($said))->toHaveCount(1, $name.' is described more than one way');
@@ -260,7 +271,7 @@ it('gives every minted member a sentence of its own', function () use ($envelope
     // cursor meta is not a page-counter meta — so prose that fits both describes neither, and a reader
     // choosing between two types on their descriptions would be choosing at random.
     $distinct = array_unique(array_map(static fn (array $said): string => $said[0], $sentences));
-    expect($distinct)->toHaveCount(8);
+    expect($distinct)->toHaveCount(9);
 });
 
 it('says what a member is whether the member is hoisted or restated', function (string $producer, string $kind) use ($converter, $items, $parts, $envelope): void {
@@ -273,6 +284,7 @@ it('says what a member is whether the member is hoisted or restated', function (
     $schemas = $context->components()->schemas();
     $inline = $envelope($producer, $kind, $items);
 
+    expect(array_keys($inline['properties']))->toContain(...array_keys($parts($producer, $kind)) ?: ['data']);
     foreach ($parts($producer, $kind) as $member => $part) {
         $stated = $part['list'] ? $inline['properties'][$member]['items'] : $inline['properties'][$member];
 

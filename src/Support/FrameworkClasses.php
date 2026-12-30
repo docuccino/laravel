@@ -12,6 +12,7 @@ use Docuccino\Core\Inference\DType\PayloadStatusT;
 use Docuccino\Core\Inference\DType\UnionT;
 use Docuccino\Core\Inference\TypeScope;
 use PhpParser\Node;
+use ReflectionMethod;
 
 /**
  * FQCNs of framework classes referenced by string across the adapter (never `use`d — they may be
@@ -119,6 +120,33 @@ final class FrameworkClasses
     {
         return in_array($fqcn, self::VIEW_CLASSES, true)
             || is_subclass_of($fqcn, self::VIEW_CONTRACT, true);
+    }
+
+    /**
+     * Whether `$method` as `$fqcn` has it is the framework's own, not an override. An anonymous class is named
+     * for what it extends, so it is never the framework's.
+     */
+    public static function declares(string $fqcn, string $method): bool
+    {
+        $class = (new ReflectionMethod($fqcn, $method))->getDeclaringClass();
+
+        return str_starts_with($class->getName(), 'Illuminate\\') && ! $class->isAnonymous();
+    }
+
+    /**
+     * Whether the framework {@see declares()} each of `$methods` that `$fqcn` has.
+     *
+     * @param  list<string>  $methods
+     */
+    public static function declaresAll(string $fqcn, array $methods): bool
+    {
+        foreach ($methods as $method) {
+            if (method_exists($fqcn, $method) && ! self::declares($fqcn, $method)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /** Whether an FQCN names a Laravel collection: a body sent as the array it holds. */

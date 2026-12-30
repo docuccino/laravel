@@ -14,7 +14,6 @@ use Docuccino\Core\Inference\DType\DType;
 use Docuccino\Laravel\Support\EitherKeyed;
 use Docuccino\Laravel\Support\FrameworkClasses;
 use ReflectionClass;
-use ReflectionMethod;
 
 /**
  * A Laravel collection as the array it holds, keys included: a list or an object of its items, whatever its
@@ -64,7 +63,7 @@ final class EnumerableTypeToSchema implements TypeToSchema
      */
     private static function sendsItsItems(ClassT $type): bool
     {
-        if (! self::sentByTheFramework($type->fqcn)) {
+        if (! FrameworkClasses::declaresAll($type->fqcn, self::SENT_BY)) {
             return false;
         }
         if (! is_a($type->fqcn, self::ELOQUENT_COLLECTION, true)) {
@@ -78,7 +77,7 @@ final class EnumerableTypeToSchema implements TypeToSchema
         }
 
         foreach ($configured as $collection) {
-            if (! is_a($collection, self::ELOQUENT_COLLECTION, true) || ! self::sentByTheFramework($collection)) {
+            if (! is_a($collection, self::ELOQUENT_COLLECTION, true) || ! FrameworkClasses::declaresAll($collection, self::SENT_BY)) {
                 return false;
             }
         }
@@ -103,10 +102,8 @@ final class EnumerableTypeToSchema implements TypeToSchema
             // Its collections are its subclasses', each configured on its own.
             return null;
         }
-        foreach (['newCollection', 'resolveCollectionFromAttribute'] as $method) {
-            if (method_exists($model, $method) && ! self::frameworks((new ReflectionMethod($model, $method))->getDeclaringClass())) {
-                return null;
-            }
+        if (! FrameworkClasses::declaresAll($model, ['newCollection', 'resolveCollectionFromAttribute'])) {
+            return null;
         }
 
         $configured = [];
@@ -127,26 +124,5 @@ final class EnumerableTypeToSchema implements TypeToSchema
         }
 
         return $configured;
-    }
-
-    private static function sentByTheFramework(string $fqcn): bool
-    {
-        foreach (self::SENT_BY as $method) {
-            if (method_exists($fqcn, $method) && ! self::frameworks((new ReflectionMethod($fqcn, $method))->getDeclaringClass())) {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    /**
-     * An anonymous class is named for what it extends, so it is never the framework's.
-     *
-     * @param  ReflectionClass<object>  $class
-     */
-    private static function frameworks(ReflectionClass $class): bool
-    {
-        return str_starts_with($class->getName(), 'Illuminate\\') && ! $class->isAnonymous();
     }
 }

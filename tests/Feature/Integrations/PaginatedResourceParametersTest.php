@@ -14,8 +14,14 @@ use Docuccino\Core\Extensions\Contracts\OperationPhase;
 use Docuccino\Core\Extensions\ResolvedExtensions;
 use Docuccino\Core\Inference\ActionAnalysis;
 use Docuccino\Core\Inference\ActionRef;
+use Docuccino\Core\Inference\DType\ArrayShapeField;
+use Docuccino\Core\Inference\DType\ArrayShapeT;
 use Docuccino\Core\Inference\DType\ClassT;
 use Docuccino\Core\Inference\DType\DType;
+use Docuccino\Core\Inference\DType\LiteralT;
+use Docuccino\Core\Inference\DType\NullT;
+use Docuccino\Core\Inference\DType\ScalarT;
+use Docuccino\Core\Inference\DType\UnionT;
 use Docuccino\Core\Inference\ReturnSite;
 use Docuccino\Core\Inference\SourceLocation;
 use Docuccino\Core\Tests\Support\StubTypeEngine;
@@ -26,6 +32,10 @@ use Docuccino\Laravel\Integrations\QueryBuilder\QueryBuilderParametersExtension;
 use Docuccino\Laravel\Registry\DefaultExtensions;
 use Docuccino\Laravel\Registry\ExtensionRegistry;
 use Docuccino\Laravel\Tests\Support\TraceScript;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Pagination\CursorPaginator;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Illuminate\Pagination\Paginator;
 
 /**
  * The request half of a paginated resource collection, in-process over REAL Laravel paginator chains
@@ -123,6 +133,27 @@ it('runs after every other parameter producer, so it can see what they contribut
     ));
 
     expect(end($parameterPhase))->toBeInstanceOf(PaginatedResourceParametersExtension::class);
+});
+
+it('documents the key a paginator reads where the action sends the paginator itself', function (DType $returns, string $terminal, array $keys): void {
+    expect(array_keys(runPaginatedResourceParameters('$q->'.$terminal, returns: $returns)))->toBe($keys);
+})->with(static function (): array {
+    $page = static fn (string $class): ClassT => new ClassT($class, [ScalarT::int(), new ClassT('App\\Models\\Post')]);
+    $json = static fn (DType $payload): ClassT => new ClassT(JsonResponse::class, [$payload, new LiteralT(200)]);
+
+    return [
+        'counted' => [$page(LengthAwarePaginator::class), 'paginate(15)', ['page']],
+        'simple' => [$page(Paginator::class), 'simplePaginate(15)', ['page']],
+        'cursor' => [$page(CursorPaginator::class), 'cursorPaginate(15)', ['cursor']],
+        'under a key of its own' => [$page(LengthAwarePaginator::class), "paginate(15, ['*'], 'p')", ['p']],
+        'inside a JSON response' => [$json($page(LengthAwarePaginator::class)), 'paginate(15)', ['page']],
+        'beside other members' => [$json(new ArrayShapeT([new ArrayShapeField('posts', $page(LengthAwarePaginator::class))])), 'paginate(15)', ['page']],
+        'or null' => [UnionT::of([$page(LengthAwarePaginator::class), new NullT]), 'paginate(15)', ['page']],
+        // The page sent is another kind than the one the walk found, so its key is not known.
+        'another paginator than the one traced' => [$page(CursorPaginator::class), 'paginate(15)', []],
+        // Paginated for something else: what is sent has no page to ask for.
+        'nothing paginated sent' => [$json(new ArrayShapeT([new ArrayShapeField('total', ScalarT::int())])), 'paginate(15)', []],
+    ];
 });
 
 it('documents the key each paginator kind reads, and nothing else', function (string $terminal, string $name, array $schema): void {

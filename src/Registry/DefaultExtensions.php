@@ -50,6 +50,7 @@ use Docuccino\Laravel\Integrations\FrameworkErrors\FrameworkErrorsIntegration;
 use Docuccino\Laravel\Integrations\InferredHandler\InferredHandlerIntegration;
 use Docuccino\Laravel\Integrations\Support\AuthConfigDigestContributor;
 use Docuccino\Laravel\Integrations\Support\PageSizeDefaultExtension;
+use Docuccino\Laravel\Integrations\Support\PaginatorTypeToSchema;
 use Docuccino\Laravel\Integrations\Validation\ValidationIntegration;
 use Docuccino\Laravel\Links\ResponseLinkFacts;
 use Docuccino\Laravel\Routing\LaravelRouteResolver;
@@ -157,13 +158,14 @@ final class DefaultExtensions
             ...$enabled('passport'),
             ...$enabled('permission'),
             // Ahead of the core mappers: a framework response object and a rendered view are transport,
-            // not bodies, and a collection and a validator's message bag are the arrays they hold, so none may
+            // not bodies, and a collection, a validator's message bag and a paginator are the arrays they hold, so none may
             // reach the framework-agnostic class mapper and be reflected into a component.
             FrameworkResponseTypeToSchema::class,
             EncodedPayloadTypeToSchema::class,
             ViewTypeToSchema::class,
             EnumerableTypeToSchema::class,
             MessageBagTypeToSchema::class,
+            PaginatorTypeToSchema::class,
             ...DefaultTypeMappers::all(),
             // Collapses an error body repeated across operations into one shared component + $refs.
             // The only document transformer that moves a byte, so everything reading the finished

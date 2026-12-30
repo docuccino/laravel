@@ -20,6 +20,8 @@ use Docuccino\Core\Extensions\Schema\EnumComponent;
  * class is derived from the class and the kind alone — never from which route reached it first — two
  * operations paginating one type land on one component, and `ComponentNames` settles the rest.
  *
+ * A page the paginator sends of itself ({@see PaginatorEnvelope}) is a facet of its own (`ArticlePaginator`).
+ *
  * Two things keep an envelope INLINE. An item type nothing identified has no name to be derived
  * from, and one whose schema is not already a component of its own would put the quality of a
  * conversion into the component's bytes — two routes converting one class differently would then
@@ -36,7 +38,7 @@ use Docuccino\Core\Extensions\Schema\EnumComponent;
  * apart a sentence at a time. Deriving it from the item instead would couple a published sentence to a
  * name-minting decision, and renaming one class would then rewrite prose on a page of another.
  *
- * @phpstan-type Kind array{facet: string, description: string}
+ * @phpstan-type Kind array{facet: string, bare: string, description: string}
  */
 final class PageComponent
 {
@@ -44,8 +46,8 @@ final class PageComponent
     private const SCHEMAS = '#/components/schemas/';
 
     /**
-     * Paginator kind → the facet of the item's identity a page of it is, and what a page of it tells
-     * the consumer. One row per kind, so the name and the sentence cannot answer for different sets.
+     * Paginator kind → the facet of the item's identity a page of it is, in an envelope and sent bare,
+     * and what a page of it tells the consumer. One row per kind, so the name and the sentence cannot answer for different sets.
      * The length-aware facet is plain `page`: it is the kind an application reaches for unless it says
      * otherwise, and the qualified names read as the departures they are.
      *
@@ -54,14 +56,17 @@ final class PageComponent
     private const KINDS = [
         'length' => [
             'facet' => 'page',
+            'bare' => 'paginator',
             'description' => 'One page of results, with links to the pages around it and totals for the whole result set.',
         ],
         'simple' => [
             'facet' => 'simplePage',
+            'bare' => 'simplePaginator',
             'description' => 'One page of results, with links to the pages around it; the result set is never counted, so it carries no totals.',
         ],
         'cursor' => [
             'facet' => 'cursorPage',
+            'bare' => 'cursorPaginator',
             'description' => 'One page of results, with the cursors that fetch the pages either side of it.',
         ],
     ];
@@ -83,11 +88,12 @@ final class PageComponent
      * @param  ?string  $itemFqcn  the item class, or null when nothing identified one
      * @param  array<array-key, mixed>  $items  the item schema the producer put in the envelope
      * @param  array<string, mixed>  $envelope
+     * @param  bool  $bare  whether the page is the one the paginator sends of itself
      * @return array<string, mixed>|null
      */
-    public static function reference(SchemaContext $context, string $kind, ?string $itemFqcn, array $items, array $envelope): ?array
+    public static function reference(SchemaContext $context, string $kind, ?string $itemFqcn, array $items, array $envelope, bool $bare = false): ?array
     {
-        $facet = self::KINDS[$kind]['facet'] ?? null;
+        $facet = self::KINDS[$kind][$bare ? 'bare' : 'facet'] ?? null;
         if ($facet === null || $itemFqcn === null || ! $context->representation()->paginationComponents) {
             return null;
         }

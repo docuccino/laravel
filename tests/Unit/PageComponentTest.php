@@ -72,6 +72,21 @@ it('names a page of an item type after the item and the kind', function (string 
     'cursor' => ['cursor', 'ArticleResourceCursorPage'],
 ]);
 
+it('names the page a paginator sends of itself apart from the one a collection sends', function (string $kind, string $expected) use ($converter, $items): void {
+    $context = $converter();
+    $context->reference('ArticleResource', ['type' => 'object'], ArticleResource::class);
+    PageComponent::reference($context, $kind, ArticleResource::class, $items, ['type' => 'object', 'title' => 'enveloped']);
+    $reference = PageComponent::reference($context, $kind, ArticleResource::class, $items, ['type' => 'object', 'title' => 'bare'], bare: true);
+    $slot = substr((string) ($reference['$ref'] ?? ''), strlen('#/components/schemas/'));
+
+    expect($context->components()->schemaRenames()[$slot] ?? $slot)->toBe($expected)
+        ->and($context->components()->schemas()[$slot]['title'])->toBe('bare');
+})->with([
+    'length' => ['length', 'ArticleResourcePaginator'],
+    'simple' => ['simple', 'ArticleResourceSimplePaginator'],
+    'cursor' => ['cursor', 'ArticleResourceCursorPaginator'],
+]);
+
 it('identifies a page by what its item is pinned to', function (string $item, string $expected) use ($converter, $items): void {
     // Moving or renaming the item's class leaves its pin alone, so it leaves the page's identity alone too.
     $context = $converter();
