@@ -26,6 +26,7 @@ use Docuccino\Core\Lint\UnpinnedRedirectLint;
 use Docuccino\Core\Lint\VacuousUnionLint;
 use Docuccino\Core\Pipeline\Assembler;
 use Docuccino\Core\Pipeline\BuildWorkers;
+use Docuccino\Core\Pipeline\DocumentCompiler;
 use Docuccino\Core\Pipeline\FragmentCache;
 use Docuccino\Core\Pipeline\TaskRunner;
 use Docuccino\Core\Provenance\RootRelativeSourcePathResolver;
@@ -83,7 +84,6 @@ use Docuccino\Laravel\Integrations\Support\DateWireFormat;
 use Docuccino\Laravel\Links\DataColumns;
 use Docuccino\Laravel\Pipeline\BuildFingerprint;
 use Docuccino\Laravel\Pipeline\DocumentBuilder;
-use Docuccino\Laravel\Pipeline\DocumentGenerator;
 use Docuccino\Laravel\Pipeline\FragmentStore;
 use Docuccino\Laravel\Registry\ExtensionRegistry;
 use Docuccino\Laravel\Registry\IntegrationToggles;
@@ -276,7 +276,7 @@ final class DocuccinoServiceProvider extends PackageServiceProvider
                 return is_string($store) ? $store : null;
             });
 
-        $this->app->when(DocumentGenerator::class)
+        $this->app->when(DocumentCompiler::class)
             ->needs('$generatorVersion')
             ->give(self::VERSION);
 
@@ -289,7 +289,7 @@ final class DocuccinoServiceProvider extends PackageServiceProvider
         $this->app->when(Assembler::class)
             ->needs('$generatorName')
             ->give('docuccino/laravel');
-        $this->app->when(Assembler::class)
+        $this->app->when([Assembler::class, DocumentCompiler::class])
             ->needs(TaskRunner::class)
             ->give(BuildWorkers::class);
 

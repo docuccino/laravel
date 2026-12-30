@@ -8,6 +8,7 @@ use Docuccino\Core\Emit\UirEmitter;
 use Docuccino\Core\Inference\TypeEngine;
 use Docuccino\Core\Pipeline\Assembler;
 use Docuccino\Core\Pipeline\BuildWorkers;
+use Docuccino\Core\Pipeline\DocumentCompiler;
 use Docuccino\Laravel\Commands\ExportCommand;
 use Docuccino\Laravel\Config\DocumentConfigFactory;
 use Docuccino\Laravel\Pipeline\DocumentBuilder;
@@ -130,7 +131,7 @@ it('reports a document its schema refuses the same when the check runs beside th
     $raw['security']['default'] = [['bearer']];
     $config = app(DocumentConfigFactory::class)->make('default', $raw);
     $generate = static fn (BuildWorkers $workers, ?Closure $meanwhile): array => [
-        app()->makeWith(DocumentGenerator::class, ['workers' => $workers])->generate($config, app(TypeEngine::class), meanwhile: $meanwhile),
+        app()->makeWith(DocumentGenerator::class, ['compiler' => app()->makeWith(DocumentCompiler::class, ['workers' => $workers])])->generate($config, app(TypeEngine::class), meanwhile: $meanwhile),
     ];
 
     $unused = 0;
@@ -256,13 +257,15 @@ it('leaves no worker behind when writing a target throws', function (): void {
 });
 
 it('hands every part of a run that can start a worker the one set of workers the run has', function (): void {
-    // The lints are started by the assembler, the schema check by the generator and the emits by the command,
+    // The lints are started by the assembler, the schema check by the compiler and the emits by the command,
     // and they share one limit only by sharing one set of workers: each set would keep to the limit alone.
     $workers = app(BuildWorkers::class);
     $generator = (new ReflectionProperty(DocumentBuilder::class, 'generator'))->getValue(app(DocumentBuilder::class));
-    $assembler = (new ReflectionProperty(DocumentGenerator::class, 'assembler'))->getValue($generator);
+    $compiler = (new ReflectionProperty(DocumentGenerator::class, 'compiler'))->getValue($generator);
+    $assembler = (new ReflectionProperty(DocumentCompiler::class, 'assembler'))->getValue($compiler);
 
     expect(app(BuildWorkers::class))->toBe($workers)
         ->and((new ReflectionProperty(DocumentGenerator::class, 'workers'))->getValue($generator))->toBe($workers)
+        ->and((new ReflectionProperty(DocumentCompiler::class, 'workers'))->getValue($compiler))->toBe($workers)
         ->and((new ReflectionProperty(Assembler::class, 'workers'))->getValue($assembler))->toBe($workers);
 });

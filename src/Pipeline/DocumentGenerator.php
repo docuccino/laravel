@@ -22,13 +22,14 @@ use Docuccino\Core\Extensions\ResolvedExtensions;
 use Docuccino\Core\Extensions\Schema\ComponentNames;
 use Docuccino\Core\Extensions\Schema\ComponentRegistry;
 use Docuccino\Core\Extensions\Schema\SchemaConverter;
+use Docuccino\Core\Facts\DirectWrites;
 use Docuccino\Core\Identity\IdentityGenerator;
 use Docuccino\Core\Identity\OperationIdentities;
 use Docuccino\Core\Inference\ReportsBootFailure;
 use Docuccino\Core\Inference\TypeEngine;
 use Docuccino\Core\Overlay\OverlayDocument;
-use Docuccino\Core\Pipeline\Assembler;
 use Docuccino\Core\Pipeline\BuildWorkers;
+use Docuccino\Core\Pipeline\DocumentCompiler;
 use Docuccino\Core\Pipeline\FragmentCache;
 use Docuccino\Core\Pipeline\GenerationResult;
 use Docuccino\Core\Pipeline\OperationFragment;
@@ -36,8 +37,6 @@ use Docuccino\Core\Pipeline\OperationPipeline;
 use Docuccino\Core\Pipeline\RestoredComponents;
 use Docuccino\Core\Provenance\MessagePaths;
 use Docuccino\Core\Provenance\RootRelativeSourcePathResolver;
-use Docuccino\Core\SpecValidation\Finding;
-use Docuccino\Core\SpecValidation\Validator;
 use Docuccino\Laravel\Engine\LazyTypeEngine;
 use Docuccino\Laravel\Integrations\Validation\UnreadRuleNotices;
 use Docuccino\Laravel\Registry\ConfigDiagnostics;
@@ -58,9 +57,9 @@ use Throwable;
 
 /**
  * The document pipeline (design §5): resolve extensions late, discover routes, build each operation
- * in phased isolation, stamp identities on the way out of the fragment cache, assemble, apply
- * overlays/transformers, validate against the bundled UIR schema. A broken route is left out and
- * reported, never a dead build. {@see DocumentBuilder} is what callers use to feed it.
+ * in phased isolation, stamp identities on the way out of the fragment cache, and hand what was found to
+ * {@see DocumentCompiler}, which makes the document. A broken route is left out and reported, never a dead
+ * build. {@see DocumentBuilder} is what callers use to feed it.
  *
  * @internal
  */
@@ -75,13 +74,11 @@ final class DocumentGenerator
         private readonly Container $container,
         private readonly RouteContextBuilder $contextBuilder,
         private readonly OperationPipeline $pipeline,
-        private readonly Assembler $assembler,
-        private readonly Validator $validator,
+        private readonly DocumentCompiler $compiler,
         private readonly ContentCompiler $contentCompiler,
         private readonly WebhookCollector $webhooks,
         private readonly WebhookOperationBuilder $webhookBuilder,
         private readonly RouteAuthentication $authentication,
-        private readonly string $generatorVersion,
         ?FragmentCache $cache = null,
         private readonly IdentityGenerator $identity = new IdentityGenerator,
         private readonly OperationIdentities $identities = new OperationIdentities,
@@ -99,9 +96,7 @@ final class DocumentGenerator
     /**
      * @param  list<class-string|object>  $configExtensions
      * @param  list<OverlayDocument>  $overlays
-     * @param  (Closure(UirDocument): void)|null  $meanwhile  what the caller does with the finished document
-     *                                                        while it is checked against its schema: handed
-     *                                                        it once, before that check has answered
+     * @param  (Closure(UirDocument): void)|null  $meanwhile  {@see DocumentCompiler::compile()}
      * @param  (Closure(list<OperationFragment>, ComponentRegistry, list<Diagnostic>): array{list<OperationFragment>, list<Diagnostic>})|null  $assembling  given what was found in the application and what was reported of it, answers with what to assemble and to report, for a facts bundle. Being there is what has each fragment keep its facts
      */
     public function generate(
@@ -200,7 +195,6 @@ final class DocumentGenerator
                     if ($fragment !== null) {
                         $fragments[] = $fragment;
                         $built[] = [$descriptor, $method, $fragment];
-                        $this->collectNotes($fragment, $resolved);
                     }
                 }
             }
@@ -216,12 +210,6 @@ final class DocumentGenerator
                 if ($fragment !== null) {
                     $fragments[] = $fragment;
                     $bag->addAll($fragment->diagnostics);
-                    // Everything a fragment carries is drained the same way here as in the route loop
-                    // above. A webhook has no RouteContext, so nothing writes a note while one is BUILT
-                    // today — but a fragment restored from the cache carries whatever it was stored with,
-                    // and a consumer that reads one of an object's members and not the other is where the
-                    // next producer's finding goes missing without anything failing.
-                    $this->collectNotes($fragment, $resolved);
                 }
             }
         } finally {
@@ -245,51 +233,20 @@ final class DocumentGenerator
         $bag->addAll(ConfigDiagnostics::for($document));
         $bag->addAll($contentDiagnostics);
 
-        $assembly = $this->assembler->assemble(
-            $fragments,
+        $result = $this->compiler->compile(
             $document,
-            $documentId,
+            $fragments,
             $components,
+            $bag->all(),
+            $content,
             $overlays,
             $resolved->documentTransformers,
-            $this->generatorVersion,
-            $content,
+            $resolved->routeNoteCollectors,
+            $meanwhile,
         );
-        $published = UirDocument::fromArray($assembly->document);
-        foreach ($this->schemaErrors($assembly->document, $published, $meanwhile) as $message) {
-            $bag->add(new Diagnostic(severity: Severity::Error, code: 'document.schema-invalid', message: $message));
-        }
-
-        // Last, since it waits for the lints running beside everything above; the bag sorts what it holds.
-        $bag->addAll($assembly->diagnostics());
 
         // A rule class on many fields is one remedy, read across every route's notices once all are in.
-        return new GenerationResult($published, UnreadRuleNotices::grouped($bag->sorted()), $assembly->schemaSources);
-    }
-
-    /**
-     * What each of the document's schema errors says, found beside what `$meanwhile` does with the document
-     * when there is anything ({@see BuildWorkers::later()}).
-     *
-     * @param  array<string, mixed>  $document
-     * @param  (Closure(UirDocument): void)|null  $meanwhile
-     * @return list<string>
-     */
-    private function schemaErrors(array $document, UirDocument $published, ?Closure $meanwhile): array
-    {
-        $check = fn (): array => array_map(
-            static fn (Finding $finding): string => (string) $finding,
-            $this->validator->validate($document)->errors,
-        );
-
-        if ($meanwhile === null) {
-            return $check();
-        }
-
-        $errors = $this->workers->later($check);
-        $meanwhile($published);
-
-        return $errors();
+        return new GenerationResult($result->document, UnreadRuleNotices::grouped($result->diagnostics), $result->schemaSources);
     }
 
     /**
@@ -434,31 +391,6 @@ final class DocumentGenerator
             routeSignature: $signature,
             help: 'Document what a client gets for an unknown path as a 404 response on the operations that can produce one, rather than as an operation of its own.',
         );
-    }
-
-    /**
-     * Hand one fragment's notes to the collectors that own their channels (design §10) — the ONE path
-     * into a document-level aggregate, taken for a fragment the pipeline just built and for one that came
-     * back warm alike. That is what makes the summary a document transformer publishes identical either
-     * way: nothing writes to a collector while a route builds, so a warm hit is not a missing write.
-     *
-     * Called for every fragment the document is assembled from — routes in route order, then webhooks in
-     * theirs — and each fragment's notes are already sorted, so the aggregate a collector ends up with is
-     * a function of the fragment set and not of anything's encounter order. Notes for a channel nothing
-     * collects are simply dropped — an integration disabled since the fragment was cached contributes
-     * nothing, which is what disabling it means.
-     */
-    private function collectNotes(OperationFragment $fragment, ResolvedExtensions $resolved): void
-    {
-        if ($fragment->notes === []) {
-            return;
-        }
-
-        foreach ($resolved->routeNoteCollectors as $collector) {
-            foreach ($fragment->notes[$collector->channel()] ?? [] as $key => $values) {
-                $collector->collect($key, $values);
-            }
-        }
     }
 
     /**
@@ -698,6 +630,10 @@ final class DocumentGenerator
             $this->pipeline->run($operation, $context, $resolved);
             UnreadAccess::check($operation, $context, $this->authentication, $this->contextBuilder->unreadMiddleware($descriptor));
             $diagnostics = $this->analysisDiagnostics($context, $signature);
+            $directWrites = DirectWrites::report($operation, $signature);
+            if ($directWrites !== null) {
+                $diagnostics[] = $directWrites;
+            }
 
             $frozen = $operation->freeze();
             [$referencedSchemas, $referencedSchemaIds, $referencedResponses, $referencedSchemaBases, $referencedSecuritySchemes, $referencedResponseBases, $referencedSchemeBases] = $this->componentClosure($frozen->toArray(), $components);
