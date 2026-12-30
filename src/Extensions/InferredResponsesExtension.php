@@ -9,6 +9,7 @@ use Docuccino\Attributes\ResponseHeader;
 use Docuccino\Core\Diagnostics\Diagnostic;
 use Docuccino\Core\Diagnostics\Severity;
 use Docuccino\Core\Draft\OperationDraft;
+use Docuccino\Core\Draft\ResponseDraft;
 use Docuccino\Core\Extensions\Context\RouteContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
@@ -30,6 +31,7 @@ use Docuccino\Core\Inference\ReturnSite;
 use Docuccino\Core\Inference\SourceLocation;
 use Docuccino\Core\Inference\StatusCodes;
 use Docuccino\Core\Patch\Contribution;
+use Docuccino\Core\Provenance\Source;
 use Docuccino\Core\Support\ReasonPhrase;
 use Docuccino\Laravel\Support\BinaryRepresentation;
 use Docuccino\Laravel\Support\FrameworkClasses;
@@ -638,40 +640,44 @@ final class InferredResponsesExtension implements OperationExtension
         ?array $headers = null,
         array $bodies = [],
     ): void {
-        $response = $operation->response($status);
-        $response->setDescription(self::KEY_DESCRIPTIONS[$status] ?? ReasonPhrase::of($status), Contribution::fallback());
-
-        // The unread status is a stand-in, and the draft is told so: that is what lets a declaration retire
-        // it and nothing else named `default` ({@see OperationDraft::supersedeUnreadStatus()}).
-        if ($status === OperationDraft::UNREAD_STATUS) {
-            $response->recordStatusPlacement(true);
-        }
-
-        if ($headers !== null) {
-            $response->set('headers', $headers, Contribution::inference($context->actionSource()));
-        }
-
-        if ($response->isBodyless()) {
-            return;
-        }
-
         // Anchor the body to the first contributing return path (design §4); no usable location means
         // a sourceless contribution rather than a churny one.
         $source = $location !== null ? $context->sourceAt($location) : null;
 
-        ksort($bodies);
+        $operation->answer($status, static function (ResponseDraft $response) use ($context, $status, $headers, $bodies, $source): void {
+            $response->setDescription(self::KEY_DESCRIPTIONS[$status] ?? ReasonPhrase::of($status), Contribution::fallback());
 
-        foreach ($bodies as $mediaType => $schema) {
-            $content = $response->content($mediaType);
-            foreach ($schema as $keyword => $value) {
-                $content->set($keyword, $value, Contribution::inference($source));
+            // The unread status is a stand-in, and the draft is told so: that is what lets a declaration retire
+            // it and nothing else named `default` ({@see OperationDraft::supersedeUnreadStatus()}).
+            if ($status === OperationDraft::UNREAD_STATUS) {
+                $response->recordStatusPlacement(true);
             }
-        }
 
-        if ($payloads === []) {
-            return;
-        }
+            if ($headers !== null) {
+                $response->set('headers', $headers, Contribution::inference($context->actionSource()));
+            }
 
+            ksort($bodies);
+
+            foreach ($bodies as $mediaType => $schema) {
+                $content = $response->content($mediaType);
+                foreach ($schema as $keyword => $value) {
+                    $content->set($keyword, $value, Contribution::inference($source));
+                }
+            }
+        });
+
+        // Apart from what is proved, which stands where one of these is of the same media type.
+        if ($payloads !== [] && $operation->responseAt($status)?->isBodyless() !== true) {
+            $operation->answer($status, fn (ResponseDraft $response) => $this->infer($response, $context, $payloads, $producer, $source));
+        }
+    }
+
+    /**
+     * @param  list<array{DType, ?string}>  $payloads  as {@see emit()} takes them
+     */
+    private function infer(ResponseDraft $response, RouteContext $context, array $payloads, ?string $producer, ?Source $source): void
+    {
         foreach ($this->byMediaType($context, $payloads) as $mediaType => $group) {
             $type = count($group) === 1 ? $group[0] : UnionT::of($this->dedupe($group));
             $result = $context->converter()->toSchema($type);

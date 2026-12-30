@@ -10,6 +10,7 @@ use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
 use Docuccino\Core\Extensions\Ordering\ExtensionOrder;
 use Docuccino\Core\Extensions\Ordering\Priorities;
+use Docuccino\Core\Facts\Fact;
 use Docuccino\Core\Facts\ParameterFact;
 use Docuccino\Laravel\Facts\FactsWriter;
 use Docuccino\Laravel\Facts\TypeFacts;
@@ -24,7 +25,7 @@ use Docuccino\Laravel\Integrations\FormRequest\CopiedInputParameters;
 #[ExtensionOrder(priority: Priorities::LAST - 1, after: [CopiedInputParameters::class])]
 final class FactsCollector implements OperationExtension
 {
-    /** @var list<array{RouteContext, OperationDraft, list<array<string, mixed>>}> */
+    /** @var list<array{RouteContext, OperationDraft, list<Fact>}> */
     private array $operations = [];
 
     public function phase(): OperationPhase
@@ -44,10 +45,10 @@ final class FactsCollector implements OperationExtension
         $this->operations[$last][2] = [...$this->operations[$last][2], ...self::ofParameters($operation, false)];
     }
 
-    /** @return list<array<string, mixed>> */
+    /** @return list<Fact> */
     private static function ofParameters(OperationDraft $operation, bool $are): array
     {
-        return array_values(array_filter($operation->factData(), static fn (array $fact): bool => ($fact['fact'] === ParameterFact::KIND) === $are));
+        return array_values(array_filter($operation->facts(), static fn (Fact $fact): bool => ($fact instanceof ParameterFact) === $are));
     }
 
     /** @param  array<string, array<string, mixed>>  $types  as {@see TypeFacts::of()} states them */

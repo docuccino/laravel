@@ -7,6 +7,7 @@ namespace Docuccino\Laravel\Extensions;
 use Docuccino\Core\Diagnostics\Diagnostic;
 use Docuccino\Core\Diagnostics\Severity;
 use Docuccino\Core\Draft\OperationDraft;
+use Docuccino\Core\Draft\ResponseDraft;
 use Docuccino\Core\Extensions\Context\RouteContext;
 use Docuccino\Core\Extensions\Contracts\ExceptionToResponse;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
@@ -134,7 +135,7 @@ final class ErrorResponsesExtension implements OperationExtension
     {
         foreach ($declared as $key => $declarations) {
             $status = (string) $key;
-            $response = $operation->response($status);
+            $response = $operation->responseAt($status);
 
             // A response that is a reference states no body of its own, so it is not this operation's to
             // name — the component it points at was named where it was defined. What a declaration may
@@ -142,7 +143,7 @@ final class ErrorResponsesExtension implements OperationExtension
             // contest, because a response a producer already named — a mapper, or a render method that
             // named the body it built — was never one these declarations could win, so there is nothing
             // for the author to reconcile and nothing to report.
-            if ($response->resolvedField('$ref') !== null
+            if ($response === null || $response->resolvedField('$ref') !== null
                 || ! DeclaredErrorComponent::mayReplace($response->componentClaim(), $response->componentClaimIsStatusDefault())
             ) {
                 continue;
@@ -156,11 +157,11 @@ final class ErrorResponsesExtension implements OperationExtension
 
             // Exactly one, since a status only appears here once something declared for it.
             foreach ($declarations as $declaration) {
-                $response->claimComponentName(
+                $operation->answer($status, fn (ResponseDraft $response) => $response->claimComponentName(
                     $declaration->name,
                     Contribution::attribute($this->declarationSource($context, $declaration)),
                     description: $this->stated($context, $declaration),
-                );
+                ));
             }
         }
     }

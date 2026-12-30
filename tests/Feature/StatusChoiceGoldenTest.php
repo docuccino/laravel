@@ -16,8 +16,10 @@ use Docuccino\Core\Inference\DType\VoidT;
 use Docuccino\Core\Inference\ReturnSite;
 use Docuccino\Core\Inference\SourceLocation;
 use Docuccino\Core\Inference\TypeEngine;
+use Docuccino\Core\Pipeline\GenerationResult;
 use Docuccino\Laravel\Tests\Fixtures\StatusChoice\StatusChoiceController;
 use Docuccino\Laravel\Tests\Fixtures\StatusChoice\StatusChoiceResource;
+use Docuccino\Laravel\Tests\Support\BundledBuild;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
 use Illuminate\Routing\Router;
 
@@ -63,6 +65,7 @@ it('publishes every status a choice of constants can send byte-identical to its 
     $result = localityBuild($this->routes, $this->engine);
 
     assertGolden('status-choice.uir.json', (new UirEmitter)->emit($result->document));
+    BundledBuild::expectGolden('status-choice.uir.json', fn (): GenerationResult => localityBuild($this->routes, $this->engine));
 });
 
 it('owes a response per code the server can send, each described as itself', function (): void {

@@ -44,7 +44,6 @@ abstract class BundledExtension implements OperationExtension
 
     protected function state(OperationDraft $operation, RouteContext $context, Fact $fact): void
     {
-        $schema = $fact instanceof TypedFact ? $fact->schema() : null;
-        $operation->state($schema === null ? $fact : $fact->withSchema(BundledTypes::marked($schema)));
+        $operation->state($fact instanceof TypedFact ? $fact->withSchemas(array_map(BundledTypes::marked(...), $fact->schemas())) : $fact);
     }
 }

@@ -15,6 +15,7 @@ use Docuccino\Laravel\Extensions\AttributeParametersExtension;
 use Docuccino\Laravel\Extensions\AttributeRequestBodyExtension;
 use Docuccino\Laravel\Extensions\AttributeSecurityExtension;
 use Docuccino\Laravel\Extensions\PathParametersExtension;
+use Docuccino\Laravel\Extensions\RecordedExamplesExtension;
 use Docuccino\Laravel\Extensions\RequestHeadersExtension;
 use Docuccino\Laravel\Extensions\SecurityExtension;
 use Docuccino\Laravel\Extensions\SignedRouteParametersExtension;
@@ -81,26 +82,39 @@ final class BundledBuild
 
     /**
      * Holds a build to its golden, and to the same bytes and diagnostics when its operations' facts and every
-     * schema component come from one bundle. Taking the types out of it has to change them, or they came from
-     * somewhere else.
+     * schema component come from one bundle. Taking the types or the answers out of it has to change them, or they
+     * came from somewhere else.
      *
      * @param  Closure(): GenerationResult  $build
      * @param  list<string>  $finders  as {@see withoutFinders()} takes them
+     * @param  bool  $hasTypes  whether the document publishes any schema component
      */
-    public static function expectGolden(string $golden, Closure $build, array $finders = []): void
+    public static function expectGolden(string $golden, Closure $build, array $finders = [], bool $hasTypes = true): void
     {
         [$json, $direct] = self::collect(build: $build);
         $direct = self::withoutFinders($direct, $finders);
         assertGolden($golden, $direct[0]);
         $emptied = json_decode($json);
 
-        expect((array) $emptied->types)->not->toBe([])
-            ->and(self::from($json, build: $build))->toBe($direct);
+        expect((array) $emptied->types !== [])->toBe($hasTypes)
+            ->and(self::from($json, build: $build))->toBe($direct)
+            ->and(self::from(self::withoutAnswers($json), build: $build)[0])->not->toBe($direct[0]);
 
-        $emptied->types = new stdClass;
-        // A fact that names one of them then says it leads nowhere.
-        self::standIn(self::read((string) json_encode($emptied), 'default'));
-        expect(self::outcome($build())[0])->not->toBe($direct[0]);
+        if ($hasTypes) {
+            $emptied->types = new stdClass;
+            expect(self::from((string) json_encode($emptied), build: $build, damaged: true)[0])->not->toBe($direct[0]);
+        }
+    }
+
+    /** The same bundle with no fact about a response in it. */
+    public static function withoutAnswers(string $json): string
+    {
+        $bundle = json_decode($json);
+        foreach ($bundle->operations as $operation) {
+            $operation->facts = array_values(array_filter($operation->facts, static fn (stdClass $fact): bool => $fact->fact !== 'error' && ! str_starts_with($fact->fact, 'response')));
+        }
+
+        return (string) json_encode($bundle, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION);
     }
 
     /**
@@ -109,10 +123,10 @@ final class BundledBuild
      * @param  (Closure(): GenerationResult)|null  $build
      * @return array{string, list<array<string, mixed>>}
      */
-    public static function from(string $json, string $key = 'default', ?Closure $build = null): array
+    public static function from(string $json, string $key = 'default', ?Closure $build = null, bool $damaged = false): array
     {
         $bundle = self::read($json, $key);
-        expect($bundle->problems())->toBe([]);
+        expect($damaged ? [] : $bundle->problems())->toBe([]);
         self::standIn($bundle);
 
         return self::outcome($build === null ? generateDocument(key: $key) : $build());
@@ -140,8 +154,10 @@ final class BundledBuild
         if (! app()->bound(BundledOmissions::class)) {
             app()->singleton(BundledOmissions::class);
             Docuccino::extend(BundledOmissions::class);
+            Docuccino::extend(BundledResponsesExtension::class);
         }
         app()->instance(BundledTypes::class, new BundledTypes($bundle));
+        app()->instance(BundledResponsesExtension::class, new BundledResponsesExtension($bundle));
         app()->instance(PathParametersExtension::class, new BundledPathExtension($bundle));
         app()->instance(AttributeParametersExtension::class, new BundledParametersExtension($bundle));
         foreach ([
@@ -165,6 +181,8 @@ final class BundledBuild
             app()->instance($extension, new BundledSecurityExtension);
         }
         app()->instance(AttributeOverridesExtension::class, new BundledOverridesExtension($bundle));
+        // Its share is stated with every other response, so one that states nothing takes its place.
+        app()->instance(RecordedExamplesExtension::class, new BundledOverridesExtension);
     }
 
     /**

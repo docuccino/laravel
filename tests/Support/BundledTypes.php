@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Docuccino\Laravel\Tests\Support;
 
 use Closure;
+use Docuccino\Core\Document\Operation;
 use Docuccino\Core\Extensions\Schema\ComponentNames;
 use Docuccino\Core\Extensions\Schema\ComponentRegistry;
 use Docuccino\Core\Facts\FactsBundle;
@@ -20,6 +21,9 @@ final class BundledTypes
 {
     /** No component's name can start so. */
     private const string MARK = 'bundle:';
+
+    /** The parameter that keeps what the build answered until the names are settled, and is then taken away. */
+    public const string FOUND = 'bundle:found';
 
     private ?ComponentRegistry $components = null;
 
@@ -90,11 +94,26 @@ final class BundledTypes
 
         $pointed = static fn (array $node): array => ComponentNames::rename(ComponentNames::rename($node, $published), $slots);
         $filed = $components->snapshot();
-        $components->restore([...$filed, 'responses' => array_map($pointed, $filed['responses'])]);
+        $responses = $held = [];
+        foreach ($filed['responses'] as $slot => $response) {
+            $key = $components->responseRenames()[$slot] ?? (string) $slot;
+            $held[$key] = (string) $slot;
+            $shared = $this->bundle->sharedResponse($key);
+            $responses[$slot] = $shared === null ? $pointed($response) : ComponentNames::rename($shared, $slots);
+        }
+        $components->restore([...$filed, 'responses' => $responses]);
 
         return array_map(
-            static fn (OperationFragment $fragment): OperationFragment => $fragment->withRenamedComponents($published, [])->withRenamedComponents($slots + $marked, []),
+            static fn (OperationFragment $fragment): OperationFragment => self::withoutFound($fragment)->withRenamedComponents($published, [])->withRenamedComponents($slots + $marked, $held),
             $fragments,
         );
+    }
+
+    private static function withoutFound(OperationFragment $fragment): OperationFragment
+    {
+        $operation = $fragment->operation->toArray();
+        $operation['parameters'] = array_values(array_filter($operation['parameters'] ?? [], static fn (array $parameter): bool => $parameter['name'] !== self::FOUND));
+
+        return $fragment->withOperation(Operation::fromArray($operation));
     }
 }

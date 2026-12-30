@@ -16,6 +16,7 @@ use Docuccino\Core\Inference\PropertyMetadata;
 use Docuccino\Core\Inference\ReturnSite;
 use Docuccino\Core\Inference\SourceLocation;
 use Docuccino\Core\Inference\TypeEngine;
+use Docuccino\Core\Pipeline\GenerationResult;
 use Docuccino\Inference\PhpStan\Tests\Support\FixtureRunner;
 use Docuccino\Laravel\Links\ResponseLinkAssembly;
 use Docuccino\Laravel\Tests\Fixtures\ResponseLinks\BranchingCrateResource;
@@ -38,6 +39,7 @@ use Docuccino\Laravel\Tests\Fixtures\ResponseLinks\ScanController;
 use Docuccino\Laravel\Tests\Fixtures\ResponseLinks\ScanResource;
 use Docuccino\Laravel\Tests\Fixtures\ResponseLinks\Token;
 use Docuccino\Laravel\Tests\Fixtures\ResponseLinks\TokenController;
+use Docuccino\Laravel\Tests\Support\BundledBuild;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
 use Docuccino\Laravel\Versioning\ApiVersionTransformer;
 use Docuccino\Laravel\Workflows\WorkflowAssembly;
@@ -135,6 +137,7 @@ it('publishes the links its routes prove, warm as cold', function (): void {
     $warm = assertWarmEqualsCold($this->routes, $this->routes, $this->engine);
 
     assertGolden('response-links.uir.json', (new UirEmitter)->emit($warm->document));
+    BundledBuild::expectGolden('response-links.uir.json', fn (): GenerationResult => localityBuild($this->routes, $this->engine), ['route-binding.custom-binder']);
 });
 
 it('links a create endpoint to every route that binds the model it gives back', function (): void {

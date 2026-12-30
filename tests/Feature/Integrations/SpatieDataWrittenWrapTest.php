@@ -1,0 +1,142 @@
+<?php
+
+declare(strict_types=1);
+
+use Docuccino\Core\Inference\ActionAnalysis;
+use Docuccino\Core\Inference\ClassMetadata;
+use Docuccino\Core\Inference\DType\ClassT;
+use Docuccino\Core\Inference\DType\DType;
+use Docuccino\Core\Inference\DType\LiteralT;
+use Docuccino\Core\Inference\DType\NullT;
+use Docuccino\Core\Inference\DType\ScalarT;
+use Docuccino\Core\Inference\DType\UnionT;
+use Docuccino\Core\Inference\PropertyMetadata;
+use Docuccino\Core\Inference\ReturnSite;
+use Docuccino\Core\Inference\SourceLocation;
+use Docuccino\Inference\PhpStan\Tests\Support\FixtureRunner;
+use Docuccino\Laravel\Tests\Fixtures\SpatieData\AuthorData;
+use Illuminate\Pagination\CursorPaginator;
+use Illuminate\Pagination\LengthAwarePaginator;
+use Spatie\LaravelData\CursorPaginatedDataCollection;
+use Spatie\LaravelData\DataCollection;
+use Spatie\LaravelData\PaginatedDataCollection;
+use Spatie\LaravelData\Support\Wrapping\Wrap;
+
+/*
+ * `->wrap('x')` and `->withoutWrapping()` written on the object an action returns. laravel-data puts them
+ * ahead of `defaultWrap()` and the global `data.wrap`, so the published envelope is checked against the
+ * body laravel-data itself sends for each.
+ */
+
+/** @var Closure(string, ?string, list<DType>): ClassT $written what the engine hands over for a written wrap; null for `withoutWrapping()` */
+$written = static fn (string $class, ?string $key, array $arguments = []): ClassT => new ClassT($class, [
+    ...$arguments,
+    new ClassT(Wrap::class, [$key === null ? new NullT : new LiteralT($key)]),
+]);
+
+$authors = [AuthorData::class => new ClassMetadata(AuthorData::class, [
+    new PropertyMetadata('name', ScalarT::string()),
+    new PropertyMetadata('email', ScalarT::string()),
+])];
+
+/** @var Closure(DType): array<string, mixed> $published the response schema of an action returning `$type` */
+$published = static function (DType $type) use ($authors): array {
+    $result = selfUnwrappedPageBuild($authors, [new ReturnSite($type, new SourceLocation(''))]);
+    expect(diagnosticsCoded($result->diagnostics, 'spatie-data.root-wrap-unsettled'))->toBe([]);
+
+    $document = $result->document->toArray();
+
+    return resolveSchema($document, $document['paths']['/api/zz-pages']['get']['responses']['200']['content']['application/json']['schema']);
+};
+
+$author = static fn (): AuthorData => new AuthorData('a', 'a@example.com');
+
+it('publishes the envelope laravel-data sends for the wrap written on the returned object', function (?string $global, Closure $returned, ClassT $type) use ($published): void {
+    bootLaravelData($global);
+
+    $wire = $returned()->toResponse(request())->getData(true);
+    $schema = $published($type);
+
+    if (array_is_list($wire)) {
+        expect($schema['type'])->toBe('array');
+
+        return;
+    }
+
+    expect(array_keys($schema['properties']))->toEqualCanonicalizing(array_keys($wire));
+})->with([
+    'an object, no wrap written' => ['data', static fn (): AuthorData => $author(), new ClassT(AuthorData::class)],
+    'an object, withoutWrapping()' => ['data', static fn (): AuthorData => $author()->withoutWrapping(), $written(AuthorData::class, null)],
+    'an object, wrap()' => ['data', static fn (): AuthorData => $author()->wrap('author'), $written(AuthorData::class, 'author')],
+    'an object, wrap() with no global' => [null, static fn (): AuthorData => $author()->wrap('author'), $written(AuthorData::class, 'author')],
+    'a collection, withoutWrapping()' => ['data', fn () => (new DataCollection(AuthorData::class, [$author()]))->withoutWrapping(), $written(DataCollection::class, null, [new ClassT(AuthorData::class)])],
+    'a collection, wrap()' => ['data', fn () => (new DataCollection(AuthorData::class, [$author()]))->wrap('authors'), $written(DataCollection::class, 'authors', [new ClassT(AuthorData::class)])],
+    'a page, wrap()' => ['data', fn () => (new PaginatedDataCollection(AuthorData::class, new LengthAwarePaginator([$author()], 1, 15)))->wrap('authors'), $written(PaginatedDataCollection::class, 'authors', [new ClassT(AuthorData::class)])],
+    'a cursor page, wrap()' => ['data', fn () => (new CursorPaginatedDataCollection(AuthorData::class, new CursorPaginator([$author()], 15)))->wrap('authors'), $written(CursorPaginatedDataCollection::class, 'authors', [new ClassT(AuthorData::class)])],
+]);
+
+it('keeps the items of a page put under a key of its own typed as the data class', function () use ($published, $written): void {
+    bootLaravelData('data');
+
+    $schema = $published($written(PaginatedDataCollection::class, 'authors', [new ClassT(AuthorData::class)]));
+
+    expect($schema['properties']['authors']['items']['$ref'])->toBe('#/components/schemas/AuthorData');
+});
+
+it('publishes both bodies of an action that wraps on one path only', function () use ($authors, $written): void {
+    bootLaravelData('data');
+
+    $document = selfUnwrappedPageBuild($authors, [new ReturnSite(
+        UnionT::of([$written(AuthorData::class, null), new ClassT(AuthorData::class)]),
+        new SourceLocation(''),
+    )])->document->toArray();
+    $schema = $document['paths']['/api/zz-pages']['get']['responses']['200']['content']['application/json']['schema'];
+
+    $keys = array_map(static fn (array $branch): array => array_keys(resolveSchema($document, $branch)['properties']), $schema['anyOf'] ?? $schema['oneOf'] ?? []);
+    expect($keys)->toEqualCanonicalizing([['name', 'email'], ['data']]);
+});
+
+it('recovers the wrap an action writes from its source', function (string $method, array $expected): void {
+    ensureFixtureAvailable(FixtureRunner::available());
+    if ($method === 'accepted' && ! str_contains((string) file_get_contents(FixtureRunner::path('vendor/spatie/laravel-data/src/Concerns/ResponsableData.php')), 'function withResponseStatus(')) {
+        test()->markTestSkipped('laravel-data has withResponseStatus() from 4.24.');
+    }
+
+    $returns = ActionAnalysis::fromArray(FixtureRunner::analyzeMany(
+        'app/Http/Controllers/WrittenWrapController.php',
+        'App\\Http\\Controllers\\WrittenWrapController',
+        [$method],
+    )[$method])->returns;
+
+    expect($returns)->toHaveCount(1);
+    $last = $returns[0]->type->typeArgs === [] ? null : $returns[0]->type->typeArgs[array_key_last($returns[0]->type->typeArgs)];
+    $key = $last instanceof ClassT && $last->fqcn === Wrap::class ? $last->typeArgs[0] : null;
+
+    expect([$returns[0]->type->fqcn, $key instanceof LiteralT ? $key->value : ($key instanceof NullT ? 'none' : 'unsaid')])->toBe($expected);
+})->with([
+    'withoutWrapping()' => ['bare', ['App\\Data\\AuthorData', 'none']],
+    'wrap()' => ['keyed', ['App\\Data\\AuthorData', 'author']],
+    'a constant of another class' => ['namedKey', ['App\\Data\\AuthorData', 'author']],
+    'the last call wins' => ['rewrapped', ['App\\Data\\AuthorData', 'author']],
+    'a partial after it' => ['partial', ['App\\Data\\AuthorData', 'author']],
+    'a status after it' => ['accepted', ['App\\Data\\AuthorData', 'author']],
+    'a collection' => ['collection', ['Spatie\\LaravelData\\DataCollection', 'authors']],
+    // What cannot be told from the returned expression alone claims no envelope, never one of several.
+    'one of two keys' => ['chosen', ['App\\Data\\AuthorData', 'unsaid']],
+    'a key or none' => ['sometimes', ['App\\Data\\AuthorData', 'unsaid']],
+    'assigned on two paths and returned' => ['assigned', ['App\\Data\\AuthorData', 'unsaid']],
+    'a key only a request decides' => ['computed', ['App\\Data\\AuthorData', 'unsaid']],
+])->group('fixture');
+
+it('rebuilds the action when the constant its key is written in changes', function (): void {
+    ensureFixtureAvailable(FixtureRunner::available());
+
+    // The key is published from a file the action only names, so a warm build must not outlive an edit there.
+    $dependencies = ActionAnalysis::fromArray(FixtureRunner::analyzeMany(
+        'app/Http/Controllers/WrittenWrapController.php',
+        'App\\Http\\Controllers\\WrittenWrapController',
+        ['namedKey'],
+    )['namedKey'])->dependencyFiles;
+
+    expect(fragmentAcrossDependencyEdit($dependencies, 'app/Support/EnvelopeKeys.php'))->toBe(['warm' => true, 'staleAfterEdit' => true]);
+})->group('fixture');

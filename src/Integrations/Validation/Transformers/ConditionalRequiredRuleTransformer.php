@@ -13,7 +13,7 @@ use Docuccino\Core\Extensions\Validation\ValidationRule;
  * `required_if[_accepted|_declined]`, `required_unless`, `required_with[_all]`, `required_without[_all]`, and
  * the `present_*` forms that require the key without requiring a value. The field is required only under a
  * runtime condition OpenAPI can't express, so it stays optional — the safe floor — and the condition becomes
- * a "Required when …" or "Must be sent when …" note.
+ * a "Required when …" or "Must be sent when …" note, ending with any the rule carries of its own.
  */
 final class ConditionalRequiredRuleTransformer implements RuleTransformer
 {
@@ -49,7 +49,7 @@ final class ConditionalRequiredRuleTransformer implements RuleTransformer
             return;
         }
 
-        $field->note($note);
+        $field->note($rule->note === null ? $note : $note.' '.$rule->note);
     }
 
     private function describe(ValidationRule $rule): ?string

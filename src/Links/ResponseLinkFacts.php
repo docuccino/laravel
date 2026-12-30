@@ -134,13 +134,13 @@ final class ResponseLinkFacts implements OperationExtension
 
         $gives = [];
         foreach ($operation->responseStatuses() as $status) {
-            $response = $operation->response($status);
-            $mediaType = $response->primaryMediaType();
+            $response = $operation->responseAt($status);
+            $mediaType = $response?->primaryMediaType() ?? '';
             if (preg_match('/^2\d\d$/', $status) !== 1 || ! self::isJson($mediaType)) {
                 continue;
             }
 
-            foreach (self::placements($response->content($mediaType)->freeze()->toArray()) as [$name, $at]) {
+            foreach (self::placements($response?->body($mediaType) ?? []) as [$name, $at]) {
                 $body = $classByName[$name] ?? null;
                 $properties = $components[$name]['properties'] ?? null;
                 if ($body === null || ! is_array($properties)) {

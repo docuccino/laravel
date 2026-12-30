@@ -50,7 +50,9 @@ final class DigitsRuleTransformer implements RuleTransformer
         // A digit run of the shortest legal length: the letters the generic synthesis reaches for are
         // exactly what this pattern refuses, and leading zeros are why this is a string at all.
         $length = $this->shortestRun($rule);
-        if ($length <= self::MAX_RUN) {
+        if ($quantifier === '+') {
+            $field->proposeExample(null);
+        } elseif ($length <= self::MAX_RUN) {
             $field->proposeExample(str_pad('', $length, self::DIGITS));
         }
     }
@@ -69,8 +71,14 @@ final class DigitsRuleTransformer implements RuleTransformer
         return match ($rule->name) {
             'digits' => ctype_digit((string) $first) ? '{'.$first.'}' : null,
             'min_digits' => ctype_digit((string) $first) ? '{'.$first.',}' : null,
-            'max_digits' => ctype_digit((string) $first) ? '{1,'.$first.'}' : null,
-            default => ctype_digit((string) $first) && ctype_digit((string) $second) ? '{'.$first.','.$second.'}' : null,
+            'max_digits' => ctype_digit((string) $first) ? self::between('1', (string) $first) : null,
+            default => ctype_digit((string) $first) && ctype_digit((string) $second) ? self::between((string) $first, (string) $second) : null,
         };
+    }
+
+    /** `{4,2}` is no pattern at all, and Laravel takes nothing where the counts cross: digits, of any count. */
+    private static function between(string $least, string $most): string
+    {
+        return (int) $least > (int) $most ? '+' : '{'.$least.','.$most.'}';
     }
 }

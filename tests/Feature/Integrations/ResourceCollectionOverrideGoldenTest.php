@@ -11,6 +11,7 @@ use Docuccino\Core\Inference\DType\ScalarT;
 use Docuccino\Core\Inference\ReturnSite;
 use Docuccino\Core\Inference\SourceLocation;
 use Docuccino\Core\Inference\TypeEngine;
+use Docuccino\Core\Pipeline\GenerationResult;
 use Docuccino\Laravel\Integrations\ApiResources\ResourceReflector;
 use Docuccino\Laravel\Integrations\Support\PageLinks;
 use Docuccino\Laravel\Integrations\Support\PaginationEnvelope;
@@ -20,6 +21,7 @@ use Docuccino\Laravel\Tests\Fixtures\ApiResources\ListedCollection;
 use Docuccino\Laravel\Tests\Fixtures\ApiResources\ListedCollectionController;
 use Docuccino\Laravel\Tests\Fixtures\ApiResources\ReleaseResource;
 use Docuccino\Laravel\Tests\Fixtures\ApiResources\TalliedCollection;
+use Docuccino\Laravel\Tests\Support\BundledBuild;
 use Docuccino\Laravel\Tests\Support\CountingTypeEngine;
 use Docuccino\Laravel\Tests\Support\TraceScript;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
@@ -86,6 +88,7 @@ it('emits a list built by a newCollection() override byte-identical to its commi
     $result = localityBuild($this->routes, $this->engine);
 
     assertGolden('resource-collection-override.uir.json', (new UirEmitter)->emit($result->document));
+    BundledBuild::expectGolden('resource-collection-override.uir.json', fn (): GenerationResult => localityBuild($this->routes, $this->engine));
 
     $document = $result->document->toArray();
     $body = static fn (string $path): array => $document['paths'][$path]['get']['responses']['200']['content']['application/json']['schema'];

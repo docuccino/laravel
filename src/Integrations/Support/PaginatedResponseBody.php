@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Docuccino\Laravel\Integrations\Support;
 
 use Docuccino\Core\Draft\OperationDraft;
+use Docuccino\Core\Draft\ResponseDraft;
 use Docuccino\Core\Extensions\Context\RouteContext;
 use Docuccino\Core\Inference\DType\ClassT;
 use Docuccino\Core\Patch\Contribution;
@@ -94,14 +95,13 @@ final class PaginatedResponseBody
             $envelope,
         );
 
-        $response = $operation->response('200');
-        $mediaType = $response->primaryMediaType() ?: 'application/json';
-        $content = $response->content($mediaType);
+        $mediaType = $operation->responseAt('200')?->primaryMediaType() ?: 'application/json';
 
         // Either form is the whole body, so it is declared as one shape: the keywords the inference-layer
         // `{data: […]}` — or a withoutWrapping bare array — left behind come off with the shape they
         // described, which is what leaves a bare `$ref` where the component publishes.
-        $content->declareShape(self::withMembers($reference ?? $envelope, $envelope, $kind, $links, $result->schema), $by);
+        $body = self::withMembers($reference ?? $envelope, $envelope, $kind, $links, $result->schema);
+        $operation->answer('200', static fn (ResponseDraft $response) => $response->content($mediaType)->declareShape($body, $by));
     }
 
     /**

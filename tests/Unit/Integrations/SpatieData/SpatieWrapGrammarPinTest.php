@@ -14,7 +14,7 @@ use Docuccino\Laravel\Integrations\SpatieData\WrapSightings;
  * fails in CI on the resolved upgrade instead.
  *
  * The wrap vocabulary is the oldest part of laravel-data's surface — wrapping arrived in v2 and none
- * of these four has moved since — which is why the read needs no runtime version gate and this guard
+ * of these has moved since — which is why the read needs no runtime version gate and this guard
  * is a pin rather than a degrade.
  */
 
@@ -31,6 +31,9 @@ it('pins the laravel-data wrap vocabulary the read is written against', function
         'its Disabled case' => defined(WrapSightings::WRAP_EXECUTION_TYPE.'::Disabled'),
         // The object-level switch.
         'Data::withoutWrapping()' => method_exists(DataClassReflector::DATA, 'withoutWrapping'),
+        // The key an object is wrapped under where it is returned, and what holds it.
+        'Data::wrap()' => method_exists(DataClassReflector::DATA, 'wrap'),
+        'Wrap' => class_exists('Spatie\\LaravelData\\Support\\Wrapping\\Wrap'),
         // The key the global config is read under, in the package's own shipped defaults.
         'a wrap key in the shipped config' => array_key_exists(
             'wrap',

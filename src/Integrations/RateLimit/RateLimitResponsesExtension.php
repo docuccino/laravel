@@ -7,6 +7,7 @@ namespace Docuccino\Laravel\Integrations\RateLimit;
 use Docuccino\Core\Diagnostics\Diagnostic;
 use Docuccino\Core\Diagnostics\Severity;
 use Docuccino\Core\Draft\OperationDraft;
+use Docuccino\Core\Draft\ResponseDraft;
 use Docuccino\Core\Extensions\Context\RouteContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
@@ -83,8 +84,11 @@ final class RateLimitResponsesExtension implements OperationExtension
             return;
         }
 
-        $contribution = Contribution::integration('rate-limit', $context->actionSource());
-        $response = $operation->response('429');
+        $operation->answer('429', fn (ResponseDraft $response) => $this->write($response, $context, Contribution::integration('rate-limit', $context->actionSource())));
+    }
+
+    private function write(ResponseDraft $response, RouteContext $context, Contribution $contribution): void
+    {
         // Every throttled route documents the same 429, headers and all, so the component it hoists into
         // can be named after the error rather than after the number.
         $response->claimComponentName(FrameworkExceptionTable::componentName('429'), $contribution, isStatusDefault: true);
@@ -114,14 +118,14 @@ final class RateLimitResponsesExtension implements OperationExtension
                 // Registered first, for the reason core's response-draft merge states: a chain answer that
                 // names a media type and constrains nothing under it is a representation this 429 really
                 // has, and a copy driven by the keyword loop alone would drop it.
-                $response->content((string) $mediaType);
+                $body = $response->content((string) $mediaType);
 
                 $schema = is_array($media) && is_array($media['schema'] ?? null) ? $media['schema'] : [];
                 foreach ($schema as $keyword => $value) {
                     if ($keyword === 'x-docuccino') {
                         continue;
                     }
-                    $response->content((string) $mediaType)->set((string) $keyword, $value, $contribution);
+                    $body->set((string) $keyword, $value, $contribution);
                 }
 
                 // With whichever of its members the chain FILLED rather than read, for the reason core's

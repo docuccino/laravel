@@ -17,7 +17,6 @@ use Docuccino\Core\Extensions\Ordering\ExtensionOrder;
 use Docuccino\Core\Extensions\Ordering\Priorities;
 use Docuccino\Core\Extensions\Schema\ComponentNames;
 use Docuccino\Core\Patch\Contribution;
-use Docuccino\Core\Support\ReasonPhrase;
 use Docuccino\Core\TypeGrammar\DeclaredTypeParser;
 use Docuccino\Laravel\Support\IgnoredStatuses;
 
@@ -59,6 +58,7 @@ final class AttributeResponsesExtension implements OperationExtension
         $this->reportIllegalSchemaNames($context);
         $this->reportUnnamedSchemaDescriptions($context);
 
+        $by = Contribution::attribute($context->actionSource());
         foreach ($context->attributes()->all(Response::class) as $attribute) {
             $status = (string) $attribute->status;
 
@@ -69,63 +69,56 @@ final class AttributeResponsesExtension implements OperationExtension
                 continue;
             }
 
-            $response = $operation->response($status);
-
-            // Described by its own reason phrase BEFORE anything is absorbed into it: a stand-in's words
-            // name the stand-in, not the status declared here.
-            $response->setDescription(ReasonPhrase::of($status), Contribution::fallback());
-
-            // Naming a code is also a statement about the range inference put it in
-            // ({@see OperationDraft::supersedeStatusRange()}).
-            $operation->supersedeStatusRange($status, Contribution::attribute($context->actionSource()));
-            $operation->supersedeUnreadStatus($status, Contribution::attribute($context->actionSource()));
-
-            $response->setDescription($attribute->description, Contribution::attribute($context->actionSource()));
-            $this->claimDeclaredComponent($response, $attribute, $context);
-
-            if ($attribute->type === null) {
-                continue;
-            }
-
-            // Unlike the idiomatic `response()->json(null, 204)` inference drops in silence, naming a body
-            // AND a bodyless status in one attribute is a deliberate statement that can't be honoured.
-            if ($response->isBodyless()) {
-                $this->reportBodylessBody($context, $status, $attribute->type);
-
-                continue;
-            }
-
-            // Naming the media type is the same statement one level down
-            // ({@see ResponseDraft::supersedeMediaRange()}) — but only a media type the author actually
-            // WROTE is a naming. The default publishes the body under JSON without claiming the stream a
-            // producer could only document as any-media-type is really JSON, which nobody said.
-            if ($attribute->mediaType !== null) {
-                $response->supersedeMediaRange($attribute->mediaType, Contribution::attribute($context->actionSource()));
-            }
-
-            $mediaType = $attribute->mediaType ?? Response::DEFAULT_MEDIA_TYPE;
-
-            // One declared shape, not a keyword-by-keyword patch: whatever a producer worked out about
-            // the body it replaces comes off with it (SchemaDraft::declareShape()).
-            $schema = $context->converter()->toSchema($this->types->forFile($context->attributes()->fileOf($attribute))->parseDeclared($attribute->type))->schema;
-
-            // The body under the name its author gave it — the body as published, so an envelope a wrap
-            // writes is what the name names. No identity: identical bodies named alike are one component,
-            // and different bodies contesting one name are settled as any contest is.
-            if ($attribute->schemaName !== null && ComponentNames::isLegal($attribute->schemaName)) {
-                $schema = $context->components()->reference($attribute->schemaName, $schema);
-
-                // Said on the response, not written into the schema: every declaration naming it is a
-                // statement about one thing, settled over the whole document (ReferencedSchemaDescriptions).
-                if ($attribute->schemaDescription !== null) {
-                    $response->describeReferencedSchema($mediaType, $attribute->schemaDescription);
+            $operation->answer($status, function (ResponseDraft $response) use ($attribute, $context, $by): void {
+                $response->setDescription($attribute->description, $by);
+                $this->claimDeclaredComponent($response, $attribute, $context);
+                if ($attribute->type !== null) {
+                    $this->declareBody($response, $attribute, $attribute->type, $context, $by);
                 }
-            }
-
-            $response->content($mediaType)->declareShape($schema, Contribution::attribute($context->actionSource()));
+            }, declaredBy: $by);
         }
 
-        $this->applyResponseHeaders($operation, $context);
+        $this->applyResponseHeaders($operation, $context, $by);
+    }
+
+    private function declareBody(ResponseDraft $response, Response $attribute, string $type, OperationContext $context, Contribution $by): void
+    {
+        // Unlike the idiomatic `response()->json(null, 204)` inference drops in silence, naming a body
+        // AND a bodyless status in one attribute is a deliberate statement that can't be honoured.
+        if ($response->isBodyless()) {
+            $this->reportBodylessBody($context, $response->status, $type);
+
+            return;
+        }
+
+        // Naming the media type is the same statement one level down
+        // ({@see ResponseDraft::supersedeMediaRange()}) — but only a media type the author actually
+        // WROTE is a naming. The default publishes the body under JSON without claiming the stream a
+        // producer could only document as any-media-type is really JSON, which nobody said.
+        if ($attribute->mediaType !== null) {
+            $response->supersedeMediaRange($attribute->mediaType, $by);
+        }
+
+        $mediaType = $attribute->mediaType ?? Response::DEFAULT_MEDIA_TYPE;
+
+        // One declared shape, not a keyword-by-keyword patch: whatever a producer worked out about
+        // the body it replaces comes off with it (SchemaDraft::declareShape()).
+        $schema = $context->converter()->toSchema($this->types->forFile($context->attributes()->fileOf($attribute))->parseDeclared($type))->schema;
+
+        // The body under the name its author gave it — the body as published, so an envelope a wrap
+        // writes is what the name names. No identity: identical bodies named alike are one component,
+        // and different bodies contesting one name are settled as any contest is.
+        if ($attribute->schemaName !== null && ComponentNames::isLegal($attribute->schemaName)) {
+            $schema = $context->components()->reference($attribute->schemaName, $schema);
+
+            // Said on the response, not written into the schema: every declaration naming it is a
+            // statement about one thing, settled over the whole document (ReferencedSchemaDescriptions).
+            if ($attribute->schemaDescription !== null) {
+                $response->describeReferencedSchema($mediaType, $attribute->schemaDescription);
+            }
+        }
+
+        $response->content($mediaType)->declareShape($schema, $by);
     }
 
     /**
@@ -287,7 +280,7 @@ final class AttributeResponsesExtension implements OperationExtension
      * the nearest one first, since `$context->attributes()->all()` answers most-specific first — which is
      * the same "the declaration nearest the operation wins" every other argument of the attribute obeys.
      */
-    private function applyResponseHeaders(OperationDraft $operation, OperationContext $context): void
+    private function applyResponseHeaders(OperationDraft $operation, OperationContext $context, Contribution $by): void
     {
         /** @var array<string, array<string, array<string, mixed>>> $byStatus */
         $byStatus = [];
@@ -316,24 +309,20 @@ final class AttributeResponsesExtension implements OperationExtension
 
         foreach ($byStatus as $status => $headers) {
             // Naming a header AT a status is a statement that the status exists, so it retires the range
-            // the same way #[Response] does ({@see OperationDraft::supersedeStatusRange()}) — described as
-            // itself first, for the same reason.
-            $operation->response((string) $status)->setDescription(ReasonPhrase::of($status), Contribution::fallback());
-            $operation->supersedeStatusRange((string) $status, Contribution::attribute($context->actionSource()));
-            $operation->supersedeUnreadStatus((string) $status, Contribution::attribute($context->actionSource()));
+            // the same way #[Response] does, and is told of here after what the range handed over.
+            $operation->answer((string) $status, function (ResponseDraft $response) use ($operation, $status, $headers, $by): void {
+                $inherited = $operation->responseAt((string) $status)?->resolvedField('headers');
 
-            $response = $operation->response((string) $status);
-            $inherited = $response->resolvedField('headers');
+                /** @var array<string, mixed> $merged */
+                $merged = is_array($inherited) ? $inherited : [];
+                foreach ($headers as $name => $stated) {
+                    /** @var array<string, mixed> $entry */
+                    $entry = is_array($merged[$name] ?? null) ? $merged[$name] : [];
+                    $merged[$name] = $this->typed([...$entry, ...$stated]);
+                }
 
-            /** @var array<string, mixed> $merged */
-            $merged = is_array($inherited) ? $inherited : [];
-            foreach ($headers as $name => $stated) {
-                /** @var array<string, mixed> $entry */
-                $entry = is_array($merged[$name] ?? null) ? $merged[$name] : [];
-                $merged[$name] = $this->typed([...$entry, ...$stated]);
-            }
-
-            $response->set('headers', $merged, Contribution::attribute($context->actionSource()));
+                $response->set('headers', $merged, $by);
+            }, declaredBy: $by);
         }
     }
 

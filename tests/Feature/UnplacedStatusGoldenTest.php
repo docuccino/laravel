@@ -17,6 +17,8 @@ use Docuccino\Core\Inference\ThrowConfidence;
 use Docuccino\Core\Inference\ThrowDisposition;
 use Docuccino\Core\Inference\ThrownException;
 use Docuccino\Core\Inference\TypeEngine;
+use Docuccino\Core\Pipeline\GenerationResult;
+use Docuccino\Laravel\Tests\Support\BundledBuild;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
 use Illuminate\Routing\Router;
 use Workbench\App\Exceptions\LedgerRejectedException;
@@ -159,6 +161,7 @@ it('tells a status it stood in for from one it read, byte-identically', function
     $warm = assertWarmEqualsCold(ledgerRoutes(), ledgerRoutes(), ledgerEngine());
 
     assertGolden('workbench-unplaced-status.uir.json', (new UirEmitter)->emit($warm->document));
+    BundledBuild::expectGolden('workbench-unplaced-status.uir.json', static fn (): GenerationResult => localityBuild(ledgerRoutes(), ledgerEngine()), hasTypes: false);
 
     expect(diagnosticsCoded($warm->diagnostics, 'inference.http-exception-status-unread'))->toHaveCount(1);
 });

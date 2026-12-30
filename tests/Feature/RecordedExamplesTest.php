@@ -12,7 +12,9 @@ use Docuccino\Core\Emit\UirEmitter;
 use Docuccino\Core\Examples\ExampleRecording;
 use Docuccino\Core\Examples\RecordedExample;
 use Docuccino\Core\Examples\RecordingStore;
+use Docuccino\Core\Pipeline\GenerationResult;
 use Docuccino\Laravel\Tests\Fixtures\SharedErrors\ErrorsController;
+use Docuccino\Laravel\Tests\Support\BundledBuild;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Routing\RouteCollection;
@@ -520,6 +522,7 @@ it('publishes the recorded names on the shared error component, cold and warm al
         // recorded, NAMED example lands on a status the shared-error pass groups — the case a union error
         // body makes, and the one a client has to branch on.
         assertGolden('workbench-recorded-shared-error.uir.json', (new UirEmitter)->emit($warm->document));
+        BundledBuild::expectGolden('workbench-recorded-shared-error.uir.json', static fn (): GenerationResult => localityBuild(static fn (Router $router) => $routes($router, ['denied', 'deniedAgain'])), hasTypes: false);
     } finally {
         foreach (glob($dir.'/*') ?: [] as $file) {
             @unlink($file);

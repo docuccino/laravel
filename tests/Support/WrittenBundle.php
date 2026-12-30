@@ -71,6 +71,16 @@ final class WrittenBundle
             }
         }
 
+        foreach ($bundle->operations as $operation) {
+            foreach ($operation->facts as $fact) {
+                foreach ([$fact, ...($fact->headers ?? [])] as $holder) {
+                    foreach (array_filter([$holder->schema ?? null, $holder->openapi->schema ?? null]) as $literal) {
+                        expect($validator->validate($literal, $schema)->isValid())->toBeTrue("{$operation->path} has a literal that is not JSON Schema");
+                    }
+                }
+            }
+        }
+
         return $json;
     }
 }

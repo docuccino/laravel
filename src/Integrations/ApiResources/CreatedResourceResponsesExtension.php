@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Docuccino\Laravel\Integrations\ApiResources;
 
 use Docuccino\Core\Draft\OperationDraft;
+use Docuccino\Core\Draft\ResponseDraft;
 use Docuccino\Core\Extensions\Context\RouteContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
@@ -59,16 +60,16 @@ final class CreatedResourceResponsesExtension implements OperationExtension
             return;
         }
 
-        $mediaType = $operation->response('200')->primaryMediaType() ?: 'application/json';
+        $mediaType = $operation->responseAt('200')?->primaryMediaType() ?: 'application/json';
         $result = $context->converter()->toSchema($resource);
         $by = Contribution::integration('api-resources', $context->actionSource());
 
-        $created = $operation->response('201');
-        $created->setDescription(ReasonPhrase::of(201), $by);
-        foreach ($result->schema as $keyword => $value) {
-            $created->content($mediaType)->set($keyword, $value, $by);
-        }
-
+        $operation->answer('201', static function (ResponseDraft $response) use ($result, $mediaType, $by): void {
+            $response->setDescription(ReasonPhrase::of(201), $by);
+            foreach ($result->schema as $keyword => $value) {
+                $response->content($mediaType)->set($keyword, $value, $by);
+            }
+        });
         $operation->removeResponse('200');
     }
 

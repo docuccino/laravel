@@ -14,10 +14,12 @@ use Docuccino\Core\Inference\DType\ScalarT;
 use Docuccino\Core\Inference\ReturnSite;
 use Docuccino\Core\Inference\SourceLocation;
 use Docuccino\Core\Inference\TypeEngine;
+use Docuccino\Core\Pipeline\GenerationResult;
 use Docuccino\Laravel\Tests\Fixtures\ApiResources\ReleaseCollection;
 use Docuccino\Laravel\Tests\Fixtures\ApiResources\ReleaseResource;
 use Docuccino\Laravel\Tests\Fixtures\ApiResources\RenderedResourceController;
 use Docuccino\Laravel\Tests\Fixtures\Eloquent\Widget;
+use Docuccino\Laravel\Tests\Support\BundledBuild;
 use Docuccino\Laravel\Tests\Support\TraceScript;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
 use Illuminate\Routing\Router;
@@ -93,6 +95,7 @@ it('publishes a framework-rendered resource byte-identical to its committed gold
     $result = localityBuild($this->routes, $this->engine);
 
     assertGolden('rendered-resource.uir.json', (new UirEmitter)->emit($result->document));
+    BundledBuild::expectGolden('rendered-resource.uir.json', fn (): GenerationResult => localityBuild($this->routes, $this->engine));
 });
 
 it('owes every rendered form the body the bare resource gets, under the status the server sends', function (): void {

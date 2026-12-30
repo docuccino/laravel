@@ -478,7 +478,7 @@ it('recovers spatie jsonPaginate() through the real engine and maps it to page[n
     // default and ceiling.
     expect(array_keys($byName))->toBe(['page[number]', 'page[size]'])
         ->and($byName['page[size]']->default)->toBe(25)
-        ->and($byName['page[size]']->schema()['maximum'] ?? null)->toBe(100);
+        ->and($byName['page[size]']->schemas()['']['maximum'] ?? null)->toBe(100);
 })->group('fixture');
 
 it('recovers a Validator::make() rule array inside a Queries class reached by descent from the action', function (): void {

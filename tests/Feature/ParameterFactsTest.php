@@ -120,7 +120,7 @@ it('sends few types whole, and each for a reason that is known', function (): vo
     $typed = 0;
     foreach (['path', 'declared', 'objects', 'found', 'headers'] as $key) {
         foreach (json_decode(BundledBuild::collect($key)[0], true)['operations'] as $operation) {
-            foreach ($operation['facts'] as $fact) {
+            foreach (array_filter($operation['facts'], static fn (array $fact): bool => $fact['fact'] === 'parameter') as $fact) {
                 $typed += isset($fact['type']) || isset($fact['schema']) ? 1 : 0;
                 if (isset($fact['schema'])) {
                     $literal[json_encode($fact['schema'])] = true;
@@ -130,10 +130,7 @@ it('sends few types whole, and each for a reason that is known', function (): vo
     }
 
     expect($typed)->toBeGreaterThan(50)
-        ->and(array_keys($literal))->toBe([
-            // Members of an object written in place.
-            '{"type":"object","properties":{"x":{"type":"integer"},"y":{"type":"integer"}},"required":["x"]}',
-        ]);
+        ->and($literal)->toBe([]);
 });
 
 afterEach(function (): void {

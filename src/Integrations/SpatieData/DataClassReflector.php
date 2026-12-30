@@ -220,7 +220,7 @@ final class DataClassReflector
      */
     public static function collectionValueType(ClassT $type): ?DType
     {
-        $args = $type->typeArgs;
+        $args = WrittenWrap::argumentsOf($type);
 
         return $args === [] ? null : $args[array_key_last($args)];
     }

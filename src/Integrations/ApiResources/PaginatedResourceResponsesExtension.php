@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Docuccino\Laravel\Integrations\ApiResources;
 
 use Docuccino\Core\Draft\OperationDraft;
+use Docuccino\Core\Draft\ResponseDraft;
 use Docuccino\Core\Extensions\Context\RouteContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
@@ -83,8 +84,8 @@ final class PaginatedResourceResponsesExtension implements OperationExtension
             return;
         }
 
-        $response = $operation->response('200');
-        $response->content($response->primaryMediaType() ?: 'application/json')->declareShape($plain, $by);
+        $mediaType = $operation->responseAt('200')?->primaryMediaType() ?: 'application/json';
+        $operation->answer('200', static fn (ResponseDraft $response) => $response->content($mediaType)->declareShape($plain, $by));
     }
 
     /**

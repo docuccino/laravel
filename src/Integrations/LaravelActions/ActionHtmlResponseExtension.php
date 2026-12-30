@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Docuccino\Laravel\Integrations\LaravelActions;
 
 use Docuccino\Core\Draft\OperationDraft;
+use Docuccino\Core\Draft\ResponseDraft;
 use Docuccino\Core\Extensions\Context\RouteContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
@@ -44,9 +45,9 @@ final class ActionHtmlResponseExtension implements OperationExtension
 
         $by = Contribution::integration('laravel-actions', $context->actionSource());
 
-        $response = $operation->response('200');
-        $response->setDescription(ReasonPhrase::of(200), $by);
-
-        $response->content(HtmlRepresentation::MEDIA_TYPE)->declareShape(HtmlRepresentation::SCHEMA, $by);
+        $operation->answer('200', static function (ResponseDraft $response) use ($by): void {
+            $response->setDescription(ReasonPhrase::of(200), $by);
+            $response->content(HtmlRepresentation::MEDIA_TYPE)->declareShape(HtmlRepresentation::SCHEMA, $by);
+        });
     }
 }

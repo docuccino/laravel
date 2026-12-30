@@ -97,13 +97,7 @@ final class RecordedExamplesExtension implements OperationExtension
     {
         $first = $examples[0];
 
-        if (! $operation->hasResponse($first->status)) {
-            return;
-        }
-
-        $response = $operation->response($first->status);
-
-        if (! $response->hasContent($first->mediaType)) {
+        if ($operation->responseAt($first->status)?->hasContent($first->mediaType) !== true) {
             return;
         }
 
@@ -125,7 +119,7 @@ final class RecordedExamplesExtension implements OperationExtension
             // producer that already illustrated this media type — the built-in error tiers attach the
             // literals they folded, and a value the application really returns is not better evidence than
             // a value the application's own code spells out.
-            $response->setExample($first->mediaType, self::best($safe)->body);
+            $operation->answer($first->status, static fn (ResponseDraft $response) => $response->setExample($first->mediaType, self::best($safe)->body));
 
             return;
         }
@@ -135,7 +129,7 @@ final class RecordedExamplesExtension implements OperationExtension
             $named[$example->name] = ['value' => $example->body];
         }
 
-        $response->illustrateExamples($first->mediaType, $named);
+        $operation->answer($first->status, static fn (ResponseDraft $response) => $response->illustrateExamples($first->mediaType, $named));
     }
 
     /**

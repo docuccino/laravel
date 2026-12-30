@@ -156,7 +156,7 @@
           },
           "legacy_token": {},
           "note": {
-            "description": "Required unless payment.method is card.",
+            "description": "Required unless payment.method is card. Ignored when payment.method is card.",
             "type": "string",
             "maxLength": 200,
             "example": "example"
@@ -235,7 +235,7 @@
     "document": {
       "id": "doc:default",
       "configHash": "dada0f543501a51b93b7f0f6b12ac9d3781268c2e4f97bf4c53149ee60ad6802",
-      "contentHash": "f5320e0cb63d99a36606baf9172bc016ce38c26a5a76d1dce91d6b0240c10286"
+      "contentHash": "f007c1b2b9dc9aa49e718c537730934ad42ae37e0531fd91e8578dde521457d2"
     },
     "generator": {
       "name": "docuccino/laravel",

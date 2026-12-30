@@ -92,27 +92,31 @@ final class DataSchema implements TypeToSchema
             return $this->collection($type, $context);
         }
 
-        return $this->wrapRoot($this->object($type, $context), $type->fqcn, $context);
+        return $this->wrapRoot($this->object($type, $context), $type, $context);
     }
 
     /** Wraps a root Data object under its wrap key; nested or unwrapped results pass through. */
-    private function wrapRoot(SchemaResult $result, string $fqcn, SchemaContext $context): SchemaResult
+    private function wrapRoot(SchemaResult $result, ClassT $type, SchemaContext $context): SchemaResult
     {
         if (! $context->atRoot()) {
             return $result;
         }
+
+        $fqcn = $type->fqcn;
 
         // `defaultWrap()` is inheritance-answered, so the envelope can be decided in a file this class
         // does not name. Keying every declaration file over-keys the unwrapping scan, which reads only
         // the class's own file — and over-keying is a cost where under-keying is a bug.
         $context->dependsOn(...DeclarationFiles::of($fqcn));
 
-        $unsettled = $this->wrap->diagnose($fqcn);
+        // What the action wrote on the object settles it, whatever the class says of itself.
+        $written = WrittenWrap::on($type);
+        $unsettled = $written === null ? $this->wrap->diagnose($fqcn) : null;
         if ($unsettled !== null) {
             $context->diagnostic($unsettled);
         }
 
-        $key = $this->wrap->key($fqcn);
+        $key = $written === null ? $this->wrap->key($fqcn) : $written->key;
         if ($key === null) {
             return $result;
         }
@@ -293,10 +297,13 @@ final class DataSchema implements TypeToSchema
         $item = DataClassReflector::collectionValueType($type);
         $items = $item !== null ? $context->convert($item) : [];
 
+        $written = WrittenWrap::on($type);
+        $wrap = $written === null ? $this->wrap->key(null) : $written->key;
+
         // Always wrapped: the items key IS the wrap key, and the envelope never nests under a second one.
         $kind = $this->reflector->collectionKind($type->fqcn);
         if ($kind === 'length' || $kind === 'cursor') {
-            $dataKey = $this->wrap->key(null) ?? 'data';
+            $dataKey = $wrap ?? 'data';
 
             // The envelope's links/meta are one component per shape; only `data` is per Data class.
             $schema = PaginationParts::hoist(
@@ -305,8 +312,9 @@ final class DataSchema implements TypeToSchema
                 SpatieDataEnvelope::parts($kind),
             );
 
-            // One page-of-X component per Data class and kind, so N paginated operations share it.
-            $reference = PageComponent::reference(
+            // One page-of-X component per Data class and kind, so N paginated operations share it. A page this
+            // action put under a key of its own is not that page, and stays on the operation.
+            $reference = $dataKey !== ($this->wrap->key(null) ?? 'data') ? null : PageComponent::reference(
                 $context,
                 $kind,
                 $item instanceof ClassT ? $item->fqcn : null,
@@ -321,7 +329,7 @@ final class DataSchema implements TypeToSchema
         // under the global `data.wrap`; that divergence is reported by {@see NestedCollectionWrap}
         // rather than modelled, for the reason on the class docblock.
         $schema = ['type' => 'array', 'items' => $items];
-        $key = $context->atRoot() ? $this->wrap->key(null) : null;
+        $key = $context->atRoot() ? $wrap : null;
         if ($key !== null) {
             $schema = ['type' => 'object', 'properties' => [$key => $schema], 'required' => [$key]];
         }
