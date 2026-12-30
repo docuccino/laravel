@@ -62,7 +62,7 @@ function problemDetailsThrows(): array
 /**
  * What the callback is read to answer each thrown class with: the problem the helper's arm builds for it,
  * its body and status read with each property holding what the arm built it with. The problem a
- * `ProblemException` carries was chosen where it was thrown, so nothing is read for it.
+ * `ProblemException` carries was chosen where it was thrown, so it is read as some object, sent as a problem.
  */
 function problemDetailsResponse(string $thrown): DType
 {
@@ -90,8 +90,12 @@ function problemDetailsResponse(string $thrown): DType
             [new ArrayShapeField('errors', new MapT(ScalarT::string(), new ListT(ScalarT::string())))],
         ),
         AuthenticationException::class => $problem($blank, 'Unauthenticated', new LiteralT(401), new LiteralT('Sign in to continue.')),
-        NotFoundHttpException::class => $problem($blank, 'Request refused', new UnknownT('mixed'), ScalarT::string()),
-        ProblemException::class => new UnknownT('mixed'),
+        NotFoundHttpException::class => $problem($blank, 'Request refused', ScalarT::int(), ScalarT::string()),
+        ProblemException::class => new ClassT('Illuminate\\Http\\JsonResponse', [
+            new MapT(ScalarT::string(), new UnknownT('mixed')),
+            new UnknownT('status not folded'),
+            new LiteralT('application/problem+json'),
+        ]),
         default => $problem($blank, 'Server Error', new LiteralT(500), new LiteralT('Something went wrong on our side.')),
     };
 }
@@ -157,16 +161,17 @@ it('publishes the problem each error is answered with, byte-identically', functi
 
     assertGolden('workbench-problem-details-handler.uir.json', (new UirEmitter)->emit($warm->document));
 
-    // The problem a ProblemException carries is the one arm nothing reads, so it is the one the author hears
-    // about, warm as well as cold.
-    $deferred = diagnosticsCoded($warm->diagnostics, 'inferred-handler.too-dynamic');
-    expect($deferred)->toHaveCount(1)
-        ->and($deferred[0]->message)->toContain('ProblemException')
-        ->and($deferred[0]->message)->not->toContain('OrderConflictException');
+    $document = json_decode((new UirEmitter)->emit($warm->document), true);
+
+    // The problem a ProblemException carries was built where it was thrown, so all its arm says is that some
+    // object is sent as a problem: no member of it is claimed, and nothing is left for the author to hear.
+    $carried = $document['paths']['/api/problems/carried']['post']['responses']['500']['content'];
+    expect(array_keys($carried))->toBe(['application/problem+json'])
+        ->and(array_diff_key($carried['application/problem+json']['schema'], ['x-docuccino' => true]))->toBe(['type' => 'object', 'additionalProperties' => []])
+        ->and(diagnosticsCoded($warm->diagnostics, 'inferred-handler.too-dynamic'))->toBe([]);
 
     // The validation problem's `errors` are its failed fields, each to its messages: the one errors map the
     // framework's own 422 and a message bag are published as.
-    $document = json_decode((new UirEmitter)->emit($warm->document), true);
     expect($document['paths']['/api/problems/invalid']['post']['responses']['422']['content']['application/problem+json']['schema']['properties']['errors'] ?? null)
         ->toBe(MessageBagTypeToSchema::SCHEMA);
 });

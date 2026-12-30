@@ -39,10 +39,11 @@
         "responses": {
           "500": {
             "x-docuccino": {
+              "id": "res:v1:rzd43abaarl5hwfs",
               "provenance": [
                 {
-                  "producer": "fallback",
-                  "layer": "fallback",
+                  "producer": "integration:inferred-handler",
+                  "layer": "integration",
                   "fields": [
                     "description"
                   ],
@@ -54,7 +55,32 @@
                 }
               ]
             },
-            "description": "Internal Server Error"
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "x-docuccino": {
+                    "provenance": [
+                      {
+                        "producer": "integration:inferred-handler",
+                        "layer": "integration",
+                        "fields": [
+                          "additionalProperties",
+                          "type"
+                        ],
+                        "source": {
+                          "file": "workbench/app/Http/Controllers/ProblemDetailsController.php",
+                          "line": 39,
+                          "symbol": "Workbench\\App\\Http\\Controllers\\ProblemDetailsController::carried"
+                        }
+                      }
+                    ]
+                  },
+                  "type": "object",
+                  "additionalProperties": {}
+                }
+              }
+            }
           }
         }
       }
@@ -485,8 +511,7 @@
                 "examplePlaceholders": {
                   "application/problem+json": [
                     "detail",
-                    "instance",
-                    "status"
+                    "instance"
                   ]
                 }
               }
@@ -521,7 +546,9 @@
                     "instance": {
                       "type": "string"
                     },
-                    "status": {},
+                    "status": {
+                      "type": "integer"
+                    },
                     "title": {
                       "type": "string",
                       "const": "Request refused"
@@ -542,7 +569,7 @@
                 "example": {
                   "type": "about:blank",
                   "title": "Request refused",
-                  "status": "string",
+                  "status": 404,
                   "detail": "string",
                   "instance": "string"
                 }
@@ -678,7 +705,7 @@
     "document": {
       "id": "doc:default",
       "configHash": "dada0f543501a51b93b7f0f6b12ac9d3781268c2e4f97bf4c53149ee60ad6802",
-      "contentHash": "03f0f5bcc6420fef7823ff2b8ed92876b99597068a71775a82da4db163e615dd"
+      "contentHash": "60f51d004ba4cbde6d5f025e2adaecffac02c53fa62e8b0785e0a6b85618dab7"
     },
     "generator": {
       "name": "docuccino/laravel",
