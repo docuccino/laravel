@@ -2,8 +2,10 @@
 
 declare(strict_types=1);
 
+use Docuccino\Laravel\Config\BuildConfig;
 use Docuccino\Laravel\Tests\Fixtures\Middleware\ApplicationAuthenticate;
 use Illuminate\Auth\Middleware\Authenticate;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Routing\Middleware\ThrottleRequests;
 use Illuminate\Routing\Router;
 use Workbench\App\Http\Controllers\FormController;
@@ -121,4 +123,100 @@ it('applies the default requirement to an authenticator whatever alias the appli
     'a pattern narrowed to the guard the alias names' => ['auth:web', 'signed-in:web', true],
     'a pattern narrowed to another guard' => ['auth:api', 'signed-in:web', false],
     'an alias of middleware that does not authenticate' => ['auth*', 'throttled:60,1', false],
+]);
+
+/*
+ * The setting's type is refused and reported as falling back, so the build has to fall back too: an authenticator
+ * only the pattern names would otherwise be published as open.
+ */
+it('reads an auth_middleware that is no pattern as the default it reports', function (mixed $written, bool $applied): void {
+    /** @var Router $router */
+    $router = app('router');
+    $router->aliasMiddleware('auth.partner', SubstituteBindings::class);
+    $router->get('api/partner', [FormController::class, 'index'])->middleware('auth.partner');
+    $router->get('api/open', [FormController::class, 'index'])->middleware(SubstituteBindings::class);
+    setBuild('documents.default.security.schemes', ['bearer' => ['type' => 'http', 'scheme' => 'bearer']]);
+    setBuild('documents.default.security.default', [['bearer' => []]]);
+    setBuild('documents.default.security.auth_middleware', $written);
+
+    $paths = stubDocumentArray()['paths'];
+    $refused = $written !== null && ! is_string($written);
+
+    expect($paths['/api/partner']['get']['security'] ?? null)->toBe($applied ? [['bearer' => []]] : null)
+        ->and(isset($paths['/api/partner']['get']['responses']['401']))->toBe($applied)
+        ->and($paths['/api/open']['get'])->not->toHaveKey('security')
+        ->and(diagnosticsCoded(app(BuildConfig::class)->diagnostics(), 'config.value-type'))->toHaveCount($refused ? 1 : 0);
+})->with([
+    'a list' => [['auth*', 'sso'], true],
+    'a switch' => [true, true],
+    'off, unquoted' => [false, true],
+    'a number' => [5, true],
+    'the pattern' => ['auth*', true],
+    'another pattern' => ['sso', false],
+    'an empty pattern' => ['', false],
+    'nothing' => [null, false],
+]);
+
+/*
+ * A setting that asks for a scheme never publishes `security: []` or `[{}]`, each of which says that anybody
+ * may call the API. The list around one requirement is what an author most easily leaves off.
+ */
+it('reads a requirement written without its list as the requirement it states', function (string $setting, mixed $written): void {
+    app('router')->get('api/protected', [FormController::class, 'index'])->middleware('auth:sanctum');
+    setBuild('documents.default.security.schemes', ['bearer' => ['type' => 'http', 'scheme' => 'bearer']]);
+    setBuild('documents.default.security.'.$setting, $written);
+
+    $document = stubDocumentArray();
+    $published = $setting === 'document' ? $document : $document['paths']['/api/protected']['get'];
+
+    expect($published['security'])->toBe([['bearer' => []]])
+        // It was read, so nothing may say it was replaced by a default.
+        ->and(diagnosticsCoded(app(BuildConfig::class)->diagnostics(), 'config.value-type'))->toBe([]);
+})->with(['default', 'document'])->with([
+    'a list' => [[['bearer' => []]]],
+    'one requirement' => [['bearer' => []]],
+    'a list of names' => [['bearer']],
+    'one name' => ['bearer'],
+    'a name without its scopes' => [['bearer' => null]],
+    'a name under a number' => [[1 => 'bearer']],
+]);
+
+it('keeps every scheme and scope a requirement states', function (mixed $written, array $published): void {
+    setBuild('documents.default.security.document', $written);
+
+    expect(stubDocumentArray()['security'])->toBe($published);
+})->with([
+    'one scope without its list' => [['oauth' => 'read'], [['oauth' => ['read']]]],
+    'a named scheme beside a bare one' => [['bearer' => [], 1 => 'oauth'], [['bearer' => [], 'oauth' => []]]],
+    'both of two schemes' => [[['bearer' => [], 'oauth' => ['read']]], [['bearer' => [], 'oauth' => ['read']]]],
+    'either of two schemes' => [[['bearer' => []], ['oauth' => ['read']]], [['bearer' => []], ['oauth' => ['read']]]],
+]);
+
+it('reports a security setting that is no requirement rather than publishing an open API', function (string $setting, mixed $written): void {
+    app('router')->get('api/protected', [FormController::class, 'index'])->middleware('auth:sanctum');
+    setBuild('documents.default.security.'.$setting, $written);
+    bindStubEngine();
+
+    $result = generateDocument();
+    $document = $result->document->toArray();
+    $published = $setting === 'document' ? $document : $document['paths']['/api/protected']['get'];
+
+    expect($published['security'])->not->toBe([])->not->toContain([])
+        ->and(diagnosticsCoded($result->diagnostics, 'security.undefined-scheme'))->toHaveCount(1);
+})->with(['default', 'document'])->with([
+    'a switch' => [true],
+    'a number' => [5],
+    'a list holding nothing' => [[null]],
+    'a number for a name' => [['200' => []]],
+]);
+
+it('keeps what an author writes on purpose', function (mixed $written, mixed $published): void {
+    setBuild('documents.default.security.document', $written);
+
+    expect(stubDocumentArray()['security'] ?? 'absent')->toBe($published);
+})->with([
+    'nobody has to sign in' => [[], []],
+    'signing in is optional' => [[[], ['bearer' => []]], [[], ['bearer' => []]]],
+    'nothing' => [null, 'absent'],
+    'off' => [false, 'absent'],
 ]);

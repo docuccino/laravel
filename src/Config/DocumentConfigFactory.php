@@ -39,6 +39,7 @@ final readonly class DocumentConfigFactory
 
         $routes = Hydrate::map($config['routes'] ?? []);
         $security = Hydrate::map($config['security'] ?? []);
+        $authMiddleware = $security['auth_middleware'] ?? null;
         $tags = Hydrate::map($config['tags'] ?? []);
 
         $rawInfo = Hydrate::map($config['info'] ?? []);
@@ -73,7 +74,9 @@ final readonly class DocumentConfigFactory
             routeExclude: Hydrate::stringList($routes['exclude'] ?? []),
             routeFilter: (new ConfiguredRouteFilter($this->container))->resolve($key, $routes),
             includeVendor: ConfiguredFlag::read($routes, 'include_vendor', false)->on,
-            authMiddleware: is_string($security['auth_middleware'] ?? null) ? $security['auth_middleware'] : null,
+            // A value of another type is reported as falling back to the default, and dropping the pattern instead
+            // would publish an authenticator only it names as open.
+            authMiddleware: $authMiddleware === null || is_string($authMiddleware) ? $authMiddleware : 'auth*',
             errorResponses: self::errorResponses($config),
             // A glob holding a NUL byte raises out of `glob()` and takes the build with it, so it never
             // reaches one — the same refusal every other path key gets, reported by ConfigDiagnostics.

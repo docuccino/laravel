@@ -76,6 +76,8 @@ final class ConfiguredShapes
     public const array UNSHAPED = [
         'documents.*.info.description' => 'a line of markdown or a { file: … } map, so neither shape alone is right',
         'documents.*.integrations.api_resources.wrap' => 'a switch OR the wrap key to force, so neither is right — and being a switch by default, no switch report covers it either',
+        'documents.*.security.default' => 'one requirement, or a scheme\'s name, still works without its list; a name nothing defines is reported by security.undefined-scheme',
+        'documents.*.security.document' => 'as security.default is',
         'documents.*.routes.filter' => 'a filter that cannot be applied stops the run (config.route-filter-unusable), so there is no document for a warning to reach',
         'extensions' => 'a scalar is read as a one-entry list, so it still works; every entry that contributed nothing is reported by config.extension-missing',
         'diagnostics.accept' => 'a scalar is read as a one-entry list, so it still works',
