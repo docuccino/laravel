@@ -93,6 +93,13 @@ final class DataValidationRules
      */
     private array $unread = [];
 
+    /**
+     * The name mappers the last rule set's keys could not be read through ({@see unreadMappers()}).
+     *
+     * @var array<string, array{class: string, mapper: string}>
+     */
+    private array $unreadMappers = [];
+
     /** The collaborators one build runs against, set at the entry points below alongside them. */
     private ?TypeEngine $engine = null;
 
@@ -149,6 +156,17 @@ final class DataValidationRules
     public function unreadRuleObjects(): array
     {
         return $this->unread;
+    }
+
+    /**
+     * Each mapper this cannot read that named a key of the last rule set, once per Data class: the root's and
+     * those nested in it.
+     *
+     * @return list<array{class: string, mapper: string}>
+     */
+    public function unreadMappers(): array
+    {
+        return array_values($this->unreadMappers);
     }
 
     /**
@@ -381,6 +399,7 @@ final class DataValidationRules
     {
         $this->dependencyFiles->clear();
         $this->unread = [];
+        $this->unreadMappers = [];
         $this->engine = $engine;
         $this->schema = $schema;
         $this->validation = $validation;
@@ -405,6 +424,10 @@ final class DataValidationRules
             }
 
             $key = $prefix.$this->reflector->inputName($fqcn, $property->name);
+            $mapper = $this->reflector->unreadMapper($fqcn, $property->name, input: true);
+            if ($mapper !== null) {
+                $this->unreadMappers[$fqcn.' '.$mapper] = ['class' => $fqcn, 'mapper' => $mapper];
+            }
             $stripped = DataSchema::stripMarkers($property->type);
 
             $nested = $this->nestedData($fqcn, $property->name, self::unwrapNull($stripped), $visiting);

@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Docuccino\Laravel\Integrations\SpatieData;
 
-use Docuccino\Core\Diagnostics\Diagnostic;
-use Docuccino\Core\Diagnostics\Severity;
 use Docuccino\Core\Draft\OperationDraft;
 use Docuccino\Core\Extensions\Context\RouteContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
@@ -57,8 +55,6 @@ final class DataRequestExtension implements OperationExtension
         [$fqcn, $files] = $data;
         $context->recordDependencyFiles($files);
 
-        $this->reportUnrecognisedMappers($fqcn, $context);
-
         $metadata = $context->engine->classMetadata(new ClassRef($fqcn));
 
         // A static rules() override wins per field over property inference. The already-documented field
@@ -71,6 +67,9 @@ final class DataRequestExtension implements OperationExtension
         $ruleSet = $this->normalizer->normalize($this->rules->build($fqcn, $metadata, $context->engine, $overrides, $converter, $validation));
         $context->recordDependencyFiles($this->rules->dependencyFiles());
         $this->reportUnreadRuleObjects($fqcn, $context);
+        foreach ($this->rules->unreadMappers() as $unread) {
+            $context->components->addDiagnostic(DataClassReflector::unreadMapperDiagnostic($unread['class'], $unread['mapper'], input: true, routeSignature: $context->route->signature()));
+        }
         if ($ruleSet->isEmpty()) {
             return;
         }
@@ -155,18 +154,6 @@ final class DataRequestExtension implements OperationExtension
             }
 
             $notes->opaque($context, $unread['key'], sprintf('Data property %s::$%s has a rule whose content this build cannot read (%s), which can make the field optional, nullable or excluded; it is documented from its type alone, without the constraints its attributes state.', $unread['class'], $unread['property'], $unread['rule']));
-        }
-    }
-
-    private function reportUnrecognisedMappers(string $fqcn, RouteContext $context): void
-    {
-        foreach ($this->rules->reflector()->unrecognisedMappers($fqcn) as $mapper) {
-            $context->components->addDiagnostic(new Diagnostic(
-                severity: Severity::Info,
-                code: 'spatie-data.unknown-mapper',
-                message: sprintf('Data class %s uses an unrecognised name mapper %s, so the names recovered for its properties are the properties\' own, unmapped.', $fqcn, $mapper),
-                routeSignature: $context->route->signature(),
-            ));
         }
     }
 }

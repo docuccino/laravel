@@ -29,10 +29,10 @@ use ReflectionProperty;
  *
  * Only a plain copy counts: a readonly, non-nullable `int` or `string` property with nothing of
  * laravel-data's on it but a name map or a validation rule, in a class whose constructor does nothing, whose
- * own serialisation is laravel-data's, whose envelope is settled, and whose names are mapped in a way this
- * mirrors exactly. On the `from()` path, also no `from()`, `from*()`, pipeline or normalizer of the class's
- * own that could step in first, and no default or global cast that could stand in for the value. Anything
- * else gives nothing.
+ * own serialisation is laravel-data's, whose envelope is settled, and whose names are mapped in a way
+ * {@see DataClassReflector::mappedName()} reads. On the `from()` path, also no `from()`, `from*()`, pipeline
+ * or normalizer of the class's own that could step in first, and no default or global cast that could stand
+ * in for the value. Anything else gives nothing.
  *
  * @internal
  */
@@ -45,8 +45,6 @@ final class DataColumns
     private const string MAP_INPUT_NAME = 'Spatie\\LaravelData\\Attributes\\MapInputName';
 
     private const string MAP_OUTPUT_NAME = 'Spatie\\LaravelData\\Attributes\\MapOutputName';
-
-    private const string NAME_MAPPER = 'Spatie\\LaravelData\\Mappers\\NameMapper';
 
     private const string VALIDATION_ATTRIBUTE = 'Spatie\\LaravelData\\Attributes\\Validation\\ValidationAttribute';
 
@@ -114,8 +112,6 @@ final class DataColumns
         private readonly DataClassReflector $reflector = new DataClassReflector,
         private readonly WrapResolver $wrap = new WrapResolver,
         private readonly BodyColumns $columns = new BodyColumns,
-        private readonly ?string $globalInputMapper = null,
-        private readonly ?string $globalOutputMapper = null,
         ?array $normalizers = null,
         private readonly array $castTypes = [],
         private readonly array $transformerTypes = [],
@@ -151,10 +147,9 @@ final class DataColumns
 
         $carried = [];
         foreach ($agreed as $property => [$model, $column]) {
-            $member = $this->name($data, $property, self::MAP_OUTPUT_NAME, $this->globalOutputMapper);
+            $member = $this->reflector->mappedName($data, $property, input: false);
 
-            // The member is the one the schema publishes, or the pointer reads a member laravel-data does not send.
-            if ($member === null || $member !== $this->reflector->outputName($data, $property) || ! in_array($member, $published, true)) {
+            if ($member === null || ! in_array($member, $published, true)) {
                 continue;
             }
 
@@ -236,7 +231,7 @@ final class DataColumns
 
         $filled = [];
         foreach (self::properties($data) as $property) {
-            $input = $this->name($data, $property, self::MAP_INPUT_NAME, $this->globalInputMapper);
+            $input = $this->reflector->mappedName($data, $property, input: true);
             if ($input !== null && ! str_contains($input, '.')) {
                 $filled[$property] = [$model, $snake ? Str::snake($input) : $input];
             }
@@ -254,7 +249,7 @@ final class DataColumns
     {
         $filled = [];
         foreach (self::properties($data) as $property) {
-            $input = $this->name($data, $property, self::MAP_INPUT_NAME, $this->globalInputMapper);
+            $input = $this->reflector->mappedName($data, $property, input: true);
             if ($input === null || str_contains($input, '.') || str_contains($property, '.')) {
                 continue;
             }
@@ -374,85 +369,6 @@ final class DataColumns
         $default = $reflection->isPromoted() ? isset(($this->defaults[$data] ??= self::defaulted($data))[$property]) : $reflection->hasDefaultValue();
 
         return ! $default && ! in_array($type->getName(), $this->castTypes, true);
-    }
-
-    /**
-     * The name laravel-data gives a property in one direction, as `NameMappersResolver` and
-     * `DataPropertyFactory` resolve it: the property's own map, else the global strategy, else the class's
-     * map (a literal there is ignored). Null where it names a mapper this does not know, or hands one over
-     * as an object.
-     *
-     * @param  class-string  $data
-     */
-    private function name(string $data, string $property, string $directional, ?string $global): ?string
-    {
-        $reflection = new ReflectionProperty($data, $property);
-        $map = self::first($reflection->getAttributes(), $directional);
-        if ($map !== null) {
-            return self::mapped(self::mapValue($map, $directional), $property, literal: true);
-        }
-
-        if ($global !== null) {
-            return self::mapped($global, $property, literal: true);
-        }
-
-        $attributes = [];
-        for ($class = new ReflectionClass($data); $class !== false; $class = $class->getParentClass()) {
-            array_push($attributes, ...$class->getAttributes());
-        }
-        $map = self::first($attributes, $directional);
-
-        return $map === null ? $property : self::mapped(self::mapValue($map, $directional), $property, literal: false);
-    }
-
-    /**
-     * The directional map, else the symmetric one, among `$attributes` in order.
-     *
-     * @param  list<ReflectionAttribute<object>>  $attributes
-     * @return ReflectionAttribute<object>|null
-     */
-    private static function first(array $attributes, string $directional): ?ReflectionAttribute
-    {
-        foreach ([$directional, self::MAP_NAME] as $wanted) {
-            foreach ($attributes as $attribute) {
-                if ($attribute->getName() === $wanted) {
-                    return $attribute;
-                }
-            }
-        }
-
-        return null;
-    }
-
-    /**
-     * @param  ReflectionAttribute<object>  $attribute
-     */
-    private static function mapValue(ReflectionAttribute $attribute, string $directional): mixed
-    {
-        $instance = $attribute->newInstance();
-
-        return $directional === self::MAP_OUTPUT_NAME ? ($instance->output ?? null) : ($instance->input ?? null);
-    }
-
-    /**
-     * A map value applied to a property: a known mapper's transform, a literal (where it counts as one),
-     * or null where it is neither.
-     */
-    private static function mapped(mixed $value, string $property, bool $literal): ?string
-    {
-        if (is_int($value)) {
-            $value = (string) $value;
-        }
-
-        if (! is_string($value) || $value === '') {
-            return null;
-        }
-
-        if (interface_exists(self::NAME_MAPPER) && is_a($value, self::NAME_MAPPER, true)) {
-            return DataClassReflector::mapWithMapper($value, $property);
-        }
-
-        return $literal ? $value : $property;
     }
 
     /**

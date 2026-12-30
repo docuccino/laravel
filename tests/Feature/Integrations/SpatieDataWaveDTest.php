@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Composer\InstalledVersions;
 use Docuccino\Core\Extensions\BuiltIn\DefaultTypeMappers;
 use Docuccino\Core\Extensions\Schema\ComponentRegistry;
 use Docuccino\Core\Extensions\Schema\SchemaConverter;
@@ -18,14 +19,22 @@ use Docuccino\Laravel\Integrations\SpatieData\DataClassReflector;
 use Docuccino\Laravel\Integrations\SpatieData\DataSchema;
 use Docuccino\Laravel\Integrations\SpatieData\WrapResolver;
 use Docuccino\Laravel\Tests\Fixtures\SpatieData\AuthorData;
+use Docuccino\Laravel\Tests\Fixtures\SpatieData\CamelCasedData;
+use Docuccino\Laravel\Tests\Fixtures\SpatieData\CustomMappedData;
+use Docuccino\Laravel\Tests\Fixtures\SpatieData\DirectionallyMappedData;
 use Docuccino\Laravel\Tests\Fixtures\SpatieData\HelperContextProblemData;
+use Docuccino\Laravel\Tests\Fixtures\SpatieData\LiteralNamedData;
 use Docuccino\Laravel\Tests\Fixtures\SpatieData\NestedTransformDisabledData;
 use Docuccino\Laravel\Tests\Fixtures\SpatieData\NestedUnwrappedData;
 use Docuccino\Laravel\Tests\Fixtures\SpatieData\OwnResponseProblemData;
 use Docuccino\Laravel\Tests\Fixtures\SpatieData\PlainCasedData;
 use Docuccino\Laravel\Tests\Fixtures\SpatieData\ProblemDocumentData;
+use Docuccino\Laravel\Tests\Fixtures\SpatieData\ReversedNameMapper;
 use Docuccino\Laravel\Tests\Fixtures\SpatieData\WrappedData;
 use Illuminate\Routing\Router;
+use Spatie\LaravelData\Mappers\SnakeCaseMapper;
+use Spatie\LaravelData\Mappers\StudlyCaseMapper;
+use Spatie\LaravelData\Support\DataConfig;
 use Workbench\App\Http\Controllers\FormController;
 
 /**
@@ -300,4 +309,92 @@ it('applies distinct input and output global strategies independently', function
 
     expect($reflector->inputName(PlainCasedData::class, 'displayName'))->toBe('display_name')
         ->and($reflector->outputName(PlainCasedData::class, 'displayName'))->toBe('DisplayName');
+});
+
+/*
+ * The names laravel-data gives, per property and global strategy: a property's own map, then its class's,
+ * then the application's strategy. Where a release before 4.24 differs, its names follow: it put the
+ * strategy before the class and ignored a literal there.
+ */
+dataset('names laravel-data gives', [
+    'the class alone' => [CamelCasedData::class, 'fleet_number', null, null, ['fleetNumber', 'fleetNumber']],
+    'the class and a global strategy' => [CamelCasedData::class, 'fleet_number', SnakeCaseMapper::class, StudlyCaseMapper::class, ['fleetNumber', 'fleetNumber'], ['fleet_number', 'FleetNumber']],
+    'a global strategy on the way out only' => [CamelCasedData::class, 'fleet_number', null, SnakeCaseMapper::class, ['fleetNumber', 'fleetNumber'], ['fleetNumber', 'fleet_number']],
+    'a global strategy on the way in only' => [CamelCasedData::class, 'fleet_number', SnakeCaseMapper::class, null, ['fleetNumber', 'fleetNumber'], ['fleet_number', 'fleetNumber']],
+    'a global strategy alone' => [PlainCasedData::class, 'displayName', SnakeCaseMapper::class, StudlyCaseMapper::class, ['display_name', 'DisplayName']],
+    'a property map over both' => [CamelCasedData::class, 'own_ref', StudlyCaseMapper::class, StudlyCaseMapper::class, ['ref', 'ref']],
+    'a property map one way, the class the other' => [CamelCasedData::class, 'display_name', null, null, ['displayName', 'label']],
+    'a property map one way, the class and a global strategy the other' => [CamelCasedData::class, 'display_name', StudlyCaseMapper::class, StudlyCaseMapper::class, ['displayName', 'label'], ['DisplayName', 'label']],
+    // A map for one direction beats a map for both, whichever is written first, on a property as on a class.
+    'a property map for both ways and one for each' => [DirectionallyMappedData::class, 'fleet_number', null, null, ['in', 'out']],
+    'a class map for both ways and one for each' => [DirectionallyMappedData::class, 'display_name', null, null, ['displayName', 'DisplayName']],
+    'laravel-data\'s mapper written as an object' => [DirectionallyMappedData::class, 'ownRef', null, null, ['own_ref', 'own_ref']],
+    'a literal on the class' => [LiteralNamedData::class, 'fleet_number', null, null, ['everything', 'everything'], ['fleet_number', 'fleet_number']],
+    'a literal on the class and a global strategy' => [LiteralNamedData::class, 'fleet_number', StudlyCaseMapper::class, null, ['everything', 'everything'], ['FleetNumber', 'fleet_number']],
+]);
+
+it('names a property as the installed laravel-data does', function (string $fqcn, string $property, ?string $globalInput, ?string $globalOutput, array $names, ?array $before424 = null): void {
+    bootLaravelData(null);
+    config()->set('data.name_mapping_strategy', ['input' => $globalInput, 'output' => $globalOutput]);
+    app()->forgetInstance(DataConfig::class);
+    $expected = version_compare((string) InstalledVersions::getVersion('spatie/laravel-data'), '4.24', '>=') ? $names : $before424 ?? $names;
+
+    $theirs = app(DataConfig::class)->getDataClass($fqcn)->properties[$property];
+    expect([$theirs->inputMappedName ?? $property, $theirs->outputMappedName ?? $property])->toBe($expected);
+
+    $reflector = app(DataClassReflector::class);
+    expect([$reflector->inputName($fqcn, $property), $reflector->outputName($fqcn, $property)])->toBe($expected);
+})->with('names laravel-data gives');
+
+it('names a property in the order of either release, whichever is installed', function (string $fqcn, string $property, ?string $globalInput, ?string $globalOutput, array $names, ?array $before424 = null): void {
+    foreach ([[true, $names], [false, $before424 ?? $names]] as [$classMapFirst, $expected]) {
+        $reflector = new DataClassReflector($globalInput, $globalOutput, $classMapFirst);
+        expect([$reflector->inputName($fqcn, $property), $reflector->outputName($fqcn, $property)])->toBe($expected);
+    }
+})->with('names laravel-data gives');
+
+/*
+ * The diagnostic is owed exactly where the published name is not the one laravel-data uses, so each row is
+ * asked of laravel-data as well.
+ */
+it('reports a mapper exactly where the name it gives is not the one published', function (string $fqcn, string $property, ?string $global, bool $input, ?string $reported, ?string $before424 = null): void {
+    bootLaravelData(null);
+    config()->set('data.name_mapping_strategy', ['input' => $global, 'output' => $global]);
+    app()->forgetInstance(DataConfig::class);
+
+    $theirs = app(DataConfig::class)->getDataClass($fqcn)->properties[$property];
+    $reported = version_compare((string) InstalledVersions::getVersion('spatie/laravel-data'), '4.24', '>=') ? $reported : $before424 ?? $reported;
+    $sent = ($input ? $theirs->inputMappedName : $theirs->outputMappedName) ?? $property;
+    $reflector = app(DataClassReflector::class);
+    $published = $input ? $reflector->inputName($fqcn, $property) : $reflector->outputName($fqcn, $property);
+
+    expect($reflector->unreadMapper($fqcn, $property, $input))->toBe($reported)
+        ->and($published === (string) $sent)->toBe($reported === null);
+})->with([
+    'a literal that is also a class name' => [DirectionallyMappedData::class, 'opened_at', null, true, null],
+    'a literal on the class' => [LiteralNamedData::class, 'fleet_number', null, true, null],
+    'the application\'s mapper on the class' => [CustomMappedData::class, 'displayName', null, true, ReversedNameMapper::class],
+    'the application\'s mapper as the global strategy' => [PlainCasedData::class, 'displayName', ReversedNameMapper::class, false, ReversedNameMapper::class],
+    // Which of the two names it depends on the release.
+    'the application\'s mapper as the global strategy, and laravel-data\'s on the class' => [CamelCasedData::class, 'fleet_number', ReversedNameMapper::class, true, null, ReversedNameMapper::class],
+    'the application\'s mapper as an object, on the way in' => [DirectionallyMappedData::class, 'closed_at', null, true, ReversedNameMapper::class],
+    'and on the way out, where another map names it' => [DirectionallyMappedData::class, 'closed_at', null, false, null],
+]);
+
+it('reports an unread mapper once, on the side of the API that uses it', function (): void {
+    $metadata = [
+        CustomMappedData::class => new ClassMetadata(CustomMappedData::class, [new PropertyMetadata('displayName', ScalarT::string())]),
+        DirectionallyMappedData::class => new ClassMetadata(DirectionallyMappedData::class, [new PropertyMetadata('closed_at', ScalarT::string())]),
+    ];
+    $responses = static function (string $fqcn) use ($metadata): array {
+        $components = new ComponentRegistry;
+        (new SchemaConverter([new DataSchema, ...DefaultTypeMappers::all()], new StubTypeEngine(classes: $metadata), $components))->toSchema(new ClassT($fqcn));
+
+        return array_column(diagnosticsCoded($components->diagnostics(), 'spatie-data.unknown-mapper'), 'message');
+    };
+
+    expect($responses(CustomMappedData::class))->toHaveCount(1)
+        ->and($responses(CustomMappedData::class)[0])->toContain(ReversedNameMapper::class)->toContain('responses')
+        // Its mapper is for requests alone.
+        ->and($responses(DirectionallyMappedData::class))->toBe([]);
 });

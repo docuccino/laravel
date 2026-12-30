@@ -90,7 +90,7 @@ it('reads each spelling of a plain copy as the column it copies', function (stri
 
 it('reads the names laravel-data reads and writes each property under', function (string $data, array $built, array $carried, ?string $globalInput = null, ?string $globalOutput = null): void {
     $reflector = new DataClassReflector($globalInput, $globalOutput);
-    $columns = new DataColumns(reflector: $reflector, globalInputMapper: $globalInput, globalOutputMapper: $globalOutput);
+    $columns = new DataColumns(reflector: $reflector);
 
     expect(dataCarried($data, $built, columns: $columns, reflector: $reflector))->toBe($carried);
 })->with([
@@ -102,27 +102,15 @@ it('reads the names laravel-data reads and writes each property under', function
     'a mapped output name, by the constructor' => [FleetVanData::class, [DataConstruction::arguments([[Van::class, BodyColumns::PRIMARY_KEY], [Van::class, 'fleet_number'], [Van::class, 'plate']])], ['id' => [Van::class, 'id'], 'fleet_number' => [Van::class, 'fleet_number'], 'registration' => [Van::class, 'plate']]],
     // Camel-cased in, `fleetNumber` is snake-cased again by the model before it reads the attribute.
     'a model snake-casing the name it is asked for' => [CamelVanData::class, [DataConstruction::model(Van::class)], ['id' => [Van::class, 'id'], 'fleetNumber' => [Van::class, 'fleet_number']]],
-    // A global strategy decides a property's name before its class's map does, which the published schema
-    // does not mirror: the schema's `fleetNumber` is a member laravel-data sends as `fleet_number`.
-    'a global strategy over a class map' => [CamelVanData::class, [DataConstruction::model(Van::class)], ['id' => [Van::class, 'id']], 'Spatie\\LaravelData\\Mappers\\SnakeCaseMapper', 'Spatie\\LaravelData\\Mappers\\SnakeCaseMapper'],
-    // What an application's own mapper does is code this does not run, and nor is one handed over as an object.
+    // The names are the reflector's, so a global strategy reaches them in the same order.
+    'a class map over a global strategy' => [CamelVanData::class, [DataConstruction::model(Van::class)], ['id' => [Van::class, 'id'], 'fleetNumber' => [Van::class, 'fleet_number']], 'Spatie\\LaravelData\\Mappers\\SnakeCaseMapper', 'Spatie\\LaravelData\\Mappers\\SnakeCaseMapper'],
+    // What an application's own mapper does is code this does not run; laravel-data's own reads the same handed over as an object.
     'a mapper the application wrote' => [OwnMapperVanData::class, [DataConstruction::model(Van::class)], ['id' => [Van::class, 'id']]],
-    'a mapper handed over as an object' => [HandedMapperVanData::class, [DataConstruction::model(Van::class)], ['id' => [Van::class, 'id']]],
+    'a mapper handed over as an object' => [HandedMapperVanData::class, [DataConstruction::model(Van::class)], ['id' => [Van::class, 'id'], 'fleet_number' => [Van::class, 'fleet_number']]],
     // A dotted input name reads a nested key, which neither a model attribute nor a flat payload has.
     'a nested input name, from() a model' => [NestedInputVanData::class, [DataConstruction::model(Van::class)], ['id' => [Van::class, 'id']]],
     'a nested input name, from() an array' => [NestedInputVanData::class, [DataConstruction::payload(['id' => [Van::class, 'id'], 'registration.plate' => [Van::class, 'plate']])], ['id' => [Van::class, 'id']]],
 ]);
-
-/**
- * The schema publishes what its own reading of the names says. Where laravel-data sends a property under
- * another name, a member the schema publishes under that name is some other property's, or nothing sent.
- */
-it('carries a member only where the schema names the property as laravel-data does', function (): void {
-    $snake = 'Spatie\\LaravelData\\Mappers\\SnakeCaseMapper';
-    $columns = new DataColumns(reflector: new DataClassReflector(null, $snake), globalOutputMapper: $snake);
-
-    expect(dataCarried(CamelVanData::class, [DataConstruction::model(Van::class)], ['id', 'fleet_number', 'fleetNumber'], $columns))->toBe(['id' => [Van::class, 'id']]);
-});
 
 it('reads the attribute under the very name it is asked for where the model does not snake-case it', function (): void {
     expect(dataCarried(LiteralVanData::class, [DataConstruction::model(LiteralVan::class)]))

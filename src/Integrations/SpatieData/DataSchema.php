@@ -146,6 +146,7 @@ final class DataSchema implements TypeToSchema
             // Every name the deny-list was weighed against, the hidden ones included — a Data class hides
             // by the PROPERTY's name, so this is the property list and not the mapped keys below.
             $considered = [];
+            $unread = [];
             foreach ($metadata->properties as $property) {
                 $considered[] = $property->name;
 
@@ -165,6 +166,10 @@ final class DataSchema implements TypeToSchema
 
                 $key = $this->reflector->outputName($fqcn, $property->name);
                 $keys[$property->name] = $key;
+                $mapper = $this->reflector->unreadMapper($fqcn, $property->name, input: false);
+                if ($mapper !== null) {
+                    $unread[$mapper] = DataClassReflector::unreadMapperDiagnostic($fqcn, $mapper, input: false);
+                }
                 $properties[$key] = $schema;
 
                 // Required even when nullable — spatie still emits the key carrying `null`, so
@@ -174,7 +179,7 @@ final class DataSchema implements TypeToSchema
                 }
             }
 
-            foreach (SchemaIdentity::unmatchedHidden($fqcn, $considered) as $diagnostic) {
+            foreach ([...array_values($unread), ...SchemaIdentity::unmatchedHidden($fqcn, $considered)] as $diagnostic) {
                 $context->diagnostic($diagnostic);
             }
 

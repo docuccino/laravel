@@ -8,7 +8,7 @@ use Spatie\LaravelData\Attributes\MapName;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\Mappers\SnakeCaseMapper;
 
-/** A van whose plate is renamed by a mapper handed over as an object, which this does not read. */
+/** A van whose plate is renamed by a mapper handed over as an object. */
 final class HandedMapperVanData extends Data
 {
     public function __construct(

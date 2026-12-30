@@ -111,7 +111,7 @@ it('documents an application-defined mapper unmapped rather than guessing its tr
 
     expect($reflector->outputName(ScreamingMappedData::class, 'displayName'))->toBe('displayName')
         ->and($reflector->inputName(ScreamingMappedData::class, 'displayName'))->toBe('displayName')
-        ->and($reflector->unrecognisedMappers(ScreamingMappedData::class))->toBe([ScreamingNameMapper::class]);
+        ->and($reflector->unreadMapper(ScreamingMappedData::class, 'displayName', input: false))->toBe(ScreamingNameMapper::class);
 });
 
 it('keys a mapper name the installed package does not ship as the literal it is', function (): void {
@@ -200,7 +200,7 @@ it('reports an unreadable mapper inherited from a base, and keys past it by the 
     $reflector = new DataClassReflector;
 
     expect($reflector->outputName(ScreamingDescendantData::class, 'displayName'))->toBe('displayName')
-        ->and($reflector->unrecognisedMappers(ScreamingDescendantData::class))->toBe([ScreamingNameMapper::class]);
+        ->and($reflector->unreadMapper(ScreamingDescendantData::class, 'displayName', input: false))->toBe(ScreamingNameMapper::class);
 });
 
 it('pins that an inherited application mapper really does rename the subclass\'s keys', function (): void {

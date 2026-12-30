@@ -6,6 +6,8 @@ namespace Docuccino\Laravel\Integrations\SpatieData;
 
 use Docuccino\Attributes\Hidden as DocuccinoHidden;
 use Docuccino\Attributes\HiddenFromRequest;
+use Docuccino\Core\Diagnostics\Diagnostic;
+use Docuccino\Core\Diagnostics\Severity;
 use Docuccino\Core\Extensions\Schema\EnumReflection;
 use Docuccino\Core\Extensions\Schema\SchemaIdentity;
 use Docuccino\Core\Inference\DType\ClassT;
@@ -60,11 +62,13 @@ final class DataClassReflector
      * The global name-mapping strategy (`config('data.name_mapping_strategy.{input,output}')`) as
      * built-in mapper FQCNs, injected by the service provider so this class stays vendor-import-free.
      * A global mapper (commonly `SnakeCaseMapper`) renames every property key that carries no explicit
-     * map attribute — spatie's `NameMappersResolver` falls back to config only in that branch.
+     * map attribute, before or after a map on its class: laravel-data 4.24 put the class first
+     * (`$classMapFirst`).
      */
     public function __construct(
         private readonly ?string $globalInputMapper = null,
         private readonly ?string $globalOutputMapper = null,
+        private readonly bool $classMapFirst = true,
     ) {}
 
     /**
@@ -98,6 +102,8 @@ final class DataClassReflector
     private const MAP_INPUT_NAME = 'Spatie\\LaravelData\\Attributes\\MapInputName';
 
     private const MAP_NAME = 'Spatie\\LaravelData\\Attributes\\MapName';
+
+    private const NAME_MAPPER = 'Spatie\\LaravelData\\Mappers\\NameMapper';
 
     private const COMPUTED = 'Spatie\\LaravelData\\Attributes\\Computed';
 
@@ -661,47 +667,6 @@ final class DataClassReflector
     }
 
     /**
-     * Mapper FQCNs used on the class or its properties that aren't recognised built-ins. The caller
-     * turns these into a diagnostic, so an unknown mapper never silently mis-keys the schema.
-     *
-     * The class half reads the whole chain ({@see classChain()}), because that is the set
-     * {@see mappedName()} keys from: a mapper reported by neither is one that renames every key with
-     * nothing said about it.
-     *
-     * @return list<string>
-     */
-    public function unrecognisedMappers(string $fqcn): array
-    {
-        $chain = self::classChain($fqcn);
-        if ($chain === []) {
-            return [];
-        }
-
-        $found = [];
-
-        $candidates = [];
-        foreach ($chain as $class) {
-            $candidates = [...$candidates, ...$class->getAttributes()];
-        }
-        foreach ($chain[0]->getProperties() as $property) {
-            $candidates = [...$candidates, ...$property->getAttributes()];
-        }
-
-        foreach ($candidates as $attribute) {
-            if (! in_array($attribute->getName(), [self::MAP_NAME, self::MAP_INPUT_NAME, self::MAP_OUTPUT_NAME], true)) {
-                continue;
-            }
-            foreach ($attribute->getArguments() as $argument) {
-                if (is_string($argument) && ! isset(self::MAPPERS[$argument]) && class_exists($argument) && ! in_array($argument, $found, true)) {
-                    $found[] = $argument;
-                }
-            }
-        }
-
-        return $found;
-    }
-
-    /**
      * The rule string laravel-data writes for a validation attribute: the attribute's own `keyword()`, then
      * the `parameters()` it reports, as laravel-data's `RuleDenormalizer` joins them. An object attribute is the
      * rule string its own `getRule()` builds ({@see builtRule()}), and null where that is an object. Null too where
@@ -814,68 +779,83 @@ final class DataClassReflector
         return $names;
     }
 
-    /** Output key, honouring `#[MapOutputName]` / `#[MapName]`, else the property name. */
+    /** What {@see unreadMapper()} found, reported where the names it leaves unmapped are recovered. */
+    public static function unreadMapperDiagnostic(string $fqcn, string $mapper, bool $input, ?string $routeSignature = null): Diagnostic
+    {
+        return new Diagnostic(
+            severity: Severity::Info,
+            code: 'spatie-data.unknown-mapper',
+            message: sprintf('Data class %s uses an unrecognised name mapper %s for its %s, so the names recovered for its properties are the properties\' own, unmapped.', $fqcn, $mapper, $input ? 'requests' : 'responses'),
+            routeSignature: $routeSignature,
+        );
+    }
+
+    /** Output key, or the property's own name where nothing readable maps it ({@see mappedName()}). */
     public function outputName(string $fqcn, string $property): string
     {
-        return $this->mappedName($fqcn, $property, self::MAP_OUTPUT_NAME, $this->globalOutputMapper) ?? $property;
+        return $this->mappedName($fqcn, $property, input: false) ?? $property;
     }
 
-    /** Input key, honouring `#[MapInputName]` / `#[MapName]`, else the property name. */
+    /** Input key, or the property's own name where nothing readable maps it ({@see mappedName()}). */
     public function inputName(string $fqcn, string $property): string
     {
-        return $this->mappedName($fqcn, $property, self::MAP_INPUT_NAME, $this->globalInputMapper) ?? $property;
+        return $this->mappedName($fqcn, $property, input: true) ?? $property;
     }
 
-    private function mappedName(string $fqcn, string $property, string $directional, ?string $globalMapper): ?string
+    /**
+     * The name laravel-data gives a property in one direction, as `NameMappersResolver` and
+     * `DataPropertyFactory` resolve it: the property's own map, else the class's, else the global strategy.
+     * Before 4.24 the global strategy came second, and a literal on the class was ignored. Null where the property is not there, or its mapper is one this
+     * cannot read.
+     */
+    public function mappedName(string $fqcn, string $property, bool $input): ?string
+    {
+        return $this->naming($fqcn, $property, $input)['name'] ?? null;
+    }
+
+    /**
+     * The mapper that names a property in one direction where this cannot read it, so the name published is
+     * the property's own and not the one laravel-data uses. Null wherever {@see mappedName()} answers.
+     */
+    public function unreadMapper(string $fqcn, string $property, bool $input): ?string
+    {
+        $naming = $this->naming($fqcn, $property, $input);
+        if ($naming === null || $naming['name'] !== null) {
+            return null;
+        }
+
+        return is_object($naming['map']) ? $naming['map']::class : (is_string($naming['map']) ? $naming['map'] : null);
+    }
+
+    /**
+     * The map governing a property in one direction, and the name it gives.
+     *
+     * @return array{map: mixed, name: ?string}|null null where the property is not there
+     */
+    private function naming(string $fqcn, string $property, bool $input): ?array
     {
         $reflection = $this->property($fqcn, $property);
         if ($reflection === null) {
             return null;
         }
 
-        // Precedence: property-level beats class-level, directional beats symmetric MapName. Each class
-        // level is the whole chain nearest-first ({@see classChain()}), which is the order spatie's own
-        // `first()` answers in — so a directional map on a base still beats a symmetric one on the leaf.
-        $sources = [
-            $reflection->getAttributes($directional),
-            $reflection->getAttributes(self::MAP_NAME),
-            self::chainAttributes($fqcn, $directional),
-            self::chainAttributes($fqcn, self::MAP_NAME),
-        ];
-
-        $anyMapAttribute = false;
-        foreach ($sources as $attributes) {
-            if ($attributes !== []) {
-                $anyMapAttribute = true;
-            }
-            $resolved = $this->resolveMapped($this->mapValue($attributes, $directional), $property);
-            if ($resolved !== null) {
-                return $resolved;
-            }
+        $map = self::mapValue($reflection->getAttributes(), $input);
+        if ($map !== null) {
+            return ['map' => $map, 'name' => self::resolveMapped($map, $property, literal: true)];
         }
 
-        // The global strategy applies only when no map attribute governs the property — that's where
-        // spatie's NameMappersResolver consults config. An unrecognised one yields the property name.
-        if (! $anyMapAttribute && $globalMapper !== null) {
-            return self::mapWithMapper($globalMapper, $property);
-        }
-
-        return null;
-    }
-
-    /**
-     * One class-level attribute's occurrences down the chain, nearest declaration first.
-     *
-     * @return list<ReflectionAttribute<object>>
-     */
-    private static function chainAttributes(string $fqcn, string $attribute): array
-    {
-        $found = [];
+        $attributes = [];
         foreach (self::classChain($fqcn) as $class) {
-            $found = [...$found, ...$class->getAttributes($attribute)];
+            array_push($attributes, ...$class->getAttributes());
+        }
+        $map = self::mapValue($attributes, $input);
+
+        $global = $input ? $this->globalInputMapper : $this->globalOutputMapper;
+        if ($global !== null && ($map === null || ! $this->classMapFirst)) {
+            return ['map' => $global, 'name' => self::mapWithMapper($global, $property)];
         }
 
-        return $found;
+        return ['map' => $map, 'name' => $map === null ? $property : self::resolveMapped($map, $property, literal: $this->classMapFirst)];
     }
 
     /**
@@ -906,45 +886,52 @@ final class DataClassReflector
     }
 
     /**
-     * The first map attribute's raw value — either a literal key or a mapper FQCN.
+     * What the governing map attribute holds — a literal, a mapper FQCN or a mapper object — or null where
+     * there is none. A directional map beats a symmetric one, wherever in `$attributes` either stands.
      *
      * @param  list<ReflectionAttribute<object>>  $attributes
      */
-    private function mapValue(array $attributes, string $directional): ?string
+    private static function mapValue(array $attributes, bool $input): mixed
     {
-        if ($attributes === []) {
-            return null;
+        foreach ([$input ? self::MAP_INPUT_NAME : self::MAP_OUTPUT_NAME, self::MAP_NAME] as $wanted) {
+            foreach ($attributes as $attribute) {
+                if ($attribute->getName() === $wanted) {
+                    $instance = $attribute->newInstance();
+
+                    return $input ? ($instance->input ?? null) : ($instance->output ?? null);
+                }
+            }
         }
 
-        $instance = $attributes[0]->newInstance();
-        $value = $directional === self::MAP_OUTPUT_NAME
-            ? ($instance->output ?? null)
-            : ($instance->input ?? null);
-
-        return is_string($value) ? $value : (is_int($value) ? (string) $value : null);
+        return null;
     }
 
     /**
-     * A map value resolved to the documented key: a known mapper applies its transform, a literal is
-     * itself, and an unknown mapper class yields null so the caller falls back to the property name.
+     * A map value applied to a property: a known mapper's transform, the literal (where one counts), or
+     * null for a mapper this cannot read, whose FQCN must never leak as the key.
      */
-    private function resolveMapped(?string $value, string $property): ?string
+    private static function resolveMapped(mixed $value, string $property, bool $literal): ?string
     {
-        if ($value === null || $value === '') {
+        if (is_int($value)) {
+            $value = (string) $value;
+        }
+
+        // laravel-data's own mappers take no arguments, so one written as an object is its class.
+        if (is_object($value)) {
+            return self::mapWithMapper($value::class, $property);
+        }
+
+        if (! is_string($value) || $value === '') {
             return null;
         }
 
-        // What counts as a mapper is a function of the version the app resolved: spatie only treats a
-        // string as one when the class exists, and otherwise uses it verbatim as the key. So a name that
-        // isn't installed — a mapper from a later release, say — is a literal here too, exactly as the
-        // running application would key it.
-        if (! class_exists($value)) {
-            return $value;
+        // Spatie treats a string as a mapper only where the installed release has that class, and as a
+        // literal otherwise, so a mapper from a later release is a literal here too.
+        if (is_a($value, self::NAME_MAPPER, true)) {
+            return self::mapWithMapper($value, $property);
         }
 
-        // A recognised mapper transforms; an unrecognised one yields null so the caller falls back to the
-        // property name, since its FQCN must never leak as the key. unrecognisedMappers() reports it.
-        return self::mapWithMapper($value, $property);
+        return $literal ? $value : $property;
     }
 
     /**

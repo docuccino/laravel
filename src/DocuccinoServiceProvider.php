@@ -434,7 +434,7 @@ final class DocuccinoServiceProvider extends PackageServiceProvider
             $vendor = new VendorRoutePolicy($app->basePath('vendor'));
 
             return new QueryBuilderParametersExtension(
-                QueryBuilderConfig::fromInstalled($config, self::spatieQueryBuilderVersion()),
+                QueryBuilderConfig::fromInstalled($config, self::installedVersion('spatie/laravel-query-builder')),
                 isVendorFile: $vendor->isVendorFile(...),
             );
         });
@@ -443,7 +443,7 @@ final class DocuccinoServiceProvider extends PackageServiceProvider
             /** @var array<string, mixed> $config */
             $config = (array) config('query-builder', []);
 
-            return new QueryBuilderConfigDigestContributor(QueryBuilderConfig::fromInstalled($config, self::spatieQueryBuilderVersion()));
+            return new QueryBuilderConfigDigestContributor(QueryBuilderConfig::fromInstalled($config, self::installedVersion('spatie/laravel-query-builder')));
         });
 
         // Passport's oauth2 scheme (and the cache digest below) need facts that only live on the
@@ -487,6 +487,7 @@ final class DocuccinoServiceProvider extends PackageServiceProvider
             return new DataClassReflector(
                 globalInputMapper: self::stringConfig('data.name_mapping_strategy.input'),
                 globalOutputMapper: self::stringConfig('data.name_mapping_strategy.output'),
+                classMapFirst: version_compare(self::installedVersion('spatie/laravel-data') ?? '4.24', '4.24', '>='),
             );
         });
 
@@ -505,8 +506,6 @@ final class DocuccinoServiceProvider extends PackageServiceProvider
             return new DataColumns(
                 reflector: $app->make(DataClassReflector::class),
                 wrap: new WrapResolver(self::stringConfig('data.wrap')),
-                globalInputMapper: self::stringConfig('data.name_mapping_strategy.input'),
-                globalOutputMapper: self::stringConfig('data.name_mapping_strategy.output'),
                 normalizers: SpatieDataDigestContributor::normalizers(config('data.normalizers')),
                 castTypes: array_keys(self::dataClassMap('data.casts', [])),
                 transformerTypes: array_keys(self::dataClassMap('data.transformers', [])),
@@ -574,18 +573,18 @@ final class DocuccinoServiceProvider extends PackageServiceProvider
     }
 
     /**
-     * The installed spatie/laravel-query-builder version, off Composer's runtime API. No extra cache
+     * A package's installed version, off Composer's runtime API. No extra cache
      * keying: the app's composer.lock is already in {@see BuildFingerprint}, so an upgrade retires
      * warm fragments on its own.
      */
-    private static function spatieQueryBuilderVersion(): ?string
+    private static function installedVersion(string $package): ?string
     {
         if (! class_exists(InstalledVersions::class)) {
             return null;
         }
 
         try {
-            return InstalledVersions::getVersion('spatie/laravel-query-builder');
+            return InstalledVersions::getVersion($package);
         } catch (Throwable) {
             return null;
         }
