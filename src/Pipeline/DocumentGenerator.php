@@ -33,6 +33,7 @@ use Docuccino\Core\Pipeline\FragmentCache;
 use Docuccino\Core\Pipeline\GenerationResult;
 use Docuccino\Core\Pipeline\OperationFragment;
 use Docuccino\Core\Pipeline\OperationPipeline;
+use Docuccino\Core\Pipeline\RestoredComponents;
 use Docuccino\Core\Provenance\MessagePaths;
 use Docuccino\Core\Provenance\RootRelativeSourcePathResolver;
 use Docuccino\Core\SpecValidation\Finding;
@@ -660,7 +661,7 @@ final class DocumentGenerator
         if ($cached !== null) {
             // Warm hit: restore components without waking the type engine (design §10), then stamp
             // through the same call the cold path below uses, so warm ids are cold ids.
-            return $this->stamped($this->restoreComponents($cached, $components), $operationId);
+            return $this->stamped(RestoredComponents::restore($cached, $components), $operationId);
         }
 
         // Snapshot the shared registry: a route that throws mid-build rolls back, so it can't leave
@@ -749,7 +750,7 @@ final class DocumentGenerator
         $cacheKey = $cache->key($webhook->cacheSignature(), $documentScope, $fragmentHash, $extensionClasses);
         $cached = $cache->get($cacheKey);
         if ($cached !== null) {
-            return $this->stamped($this->restoreComponents($cached, $components), $operationId);
+            return $this->stamped(RestoredComponents::restore($cached, $components), $operationId);
         }
 
         $snapshot = $components->snapshot();
@@ -944,68 +945,6 @@ final class DocumentGenerator
         }
 
         return array_values(array_unique($names));
-    }
-
-    /**
-     * Put a cached fragment's components back without waking the type engine, and hand back the
-     * fragment on the slots they ACTUALLY landed in. A component the fragment recorded as `Foo` can
-     * land as `Foo_2` when a route added since this fragment was cached registered a different class
-     * under `Foo` first — and then the restored operation's `$ref` would silently point at the other
-     * class's shape. So anything that moved is repointed, in the fragment and in the bodies it just
-     * filed.
-     *
-     * Each schema goes back in under the name it ASKED for rather than the slot it was cached in, so
-     * that a suffix is re-earned against this build's registry: deleting the route that owned the
-     * plain name has to give it back to the survivor, and nothing invalidates the survivor's fragment.
-     * (Which name a schema is finally PUBLISHED under is settled from the finished registry by
-     * {@see ComponentNames}, which is why a warm build names things exactly as a cold one does.)
-     */
-    private function restoreComponents(OperationFragment $fragment, ComponentRegistry $components): OperationFragment
-    {
-        $schemas = [];
-        foreach ($fragment->componentSchemas as $name => $schema) {
-            $asked = $fragment->componentSchemaBases[$name] ?? (string) $name;
-            $actual = $components->registerSchema($asked, $schema, $fragment->componentSchemaIds[$name] ?? null);
-            if ($actual !== (string) $name) {
-                $schemas[(string) $name] = $actual;
-            }
-        }
-
-        $responses = [];
-        foreach ($fragment->componentResponses as $name => $response) {
-            $actual = $components->registerResponse($name, $response, $fragment->componentResponseBases[$name] ?? null);
-            if ($actual !== $name) {
-                $responses[$name] = $actual;
-            }
-        }
-
-        // Security schemes go back in under the name they were cached with: unlike a schema name, that
-        // name is vocabulary the registrar chose (`passport`, `sanctumStateful`), never a slot derived
-        // from a class. A suffix is still possible — two routes referencing scopes the other doesn't
-        // build two different `passport` definitions — so a slot that moved is repointed too.
-        $securitySchemes = [];
-        foreach ($fragment->componentSecuritySchemes as $name => $scheme) {
-            $actual = $components->registerSecurityScheme((string) $name, $scheme, $fragment->componentSecuritySchemeBases[$name] ?? null);
-            if ($actual !== (string) $name) {
-                $securitySchemes[(string) $name] = $actual;
-            }
-        }
-
-        if ($schemas === [] && $responses === [] && $securitySchemes === []) {
-            return $fragment;
-        }
-
-        // The bodies went in carrying the names this fragment was cached with, so re-file them on the
-        // ones they now point at. Only components this fragment's identities still hold are touched.
-        foreach ($fragment->componentSchemas as $name => $schema) {
-            $components->replaceSchema(
-                $schemas[$name] ?? (string) $name,
-                ComponentNames::rename($schema, $schemas),
-                $fragment->componentSchemaIds[$name] ?? null,
-            );
-        }
-
-        return $fragment->withRenamedComponents($schemas, $responses, $securitySchemes);
     }
 
     /**
