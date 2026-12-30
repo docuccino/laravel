@@ -143,7 +143,6 @@ it('keeps what a nested member is stated to be when its object is declared again
         ->and($object['required'] ?? [])->toBe($required ? [$member] : []);
 })->with([
     'a sibling' => ['filter[a][b]', 'array{x: int}', 'filter[a][c]'],
-    'the same member' => ['filter[a][b]', 'array{x: int}', 'filter[a][b]'],
     'a level deeper' => ['filter[a][b][d]', 'array{x: int}', 'filter[a][b][e]'],
     'an object declared as text' => ['filter[a][b]', 'string', 'filter[a][c]'],
 ])->with(['required' => true, 'not required' => false]);
@@ -163,3 +162,20 @@ it('keeps what a class says of a nested member when its action declares the obje
     expect($filter['schema']['properties']['a']['required'])->toBe(['c'])
         ->and($filter['required'])->toBeTrue();
 });
+
+it('requires a nested member as its action says, whatever its class says', function (?bool $ofAction, bool $ofClass, bool $required, array $between = []): void {
+    $filter = attributeParameters([
+        new QueryParameter('filter[a][b]', type: 'int', required: $ofAction),
+        ...$between,
+        new QueryParameter('filter[a][b]', type: 'string', required: $ofClass),
+    ], deepObjectFilterContainer(...))['filter'];
+
+    expect($filter['schema']['properties']['a']['required'] ?? [])->toBe($required ? ['b'] : [])
+        ->and($filter['schema']['properties']['a']['properties']['b']['type'])->toBe('integer');
+})->with([
+    'the action takes it back' => [false, true, false],
+    'the action adds it' => [true, false, true],
+    'the action says nothing' => [null, true, true],
+    'the action declares the object too, and takes it back' => [false, true, false, [new QueryParameter('filter', type: 'array{x?: int}')]],
+    'the action declares the object too, and adds it' => [true, false, true, [new QueryParameter('filter', type: 'array{x?: int}')]],
+]);

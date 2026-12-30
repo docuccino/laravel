@@ -7,7 +7,6 @@ namespace Docuccino\Laravel\Integrations\QueryBuilder;
 use Docuccino\Core\Diagnostics\Diagnostic;
 use Docuccino\Core\Diagnostics\Severity;
 use Docuccino\Core\Draft\OperationDraft;
-use Docuccino\Core\Draft\SchemaDraft;
 use Docuccino\Core\Extensions\Context\OperationContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
@@ -35,9 +34,9 @@ final class QueryBuilderUntypedFilterExtension implements OperationExtension
 
     public function handle(OperationDraft $operation, OperationContext $context): void
     {
-        foreach (UntypedFilters::recorded($context) as $parameter => $filters) {
+        foreach (UntypedFilters::recorded($context) as $of => $filters) {
             foreach ($filters as $filter) {
-                $schema = $this->publishedSchema($operation, $context, (string) $parameter, $filter);
+                $schema = $operation->memberSchema((string) $of, $filter);
 
                 if ($schema === null || ! $schema->saysNothingAboutTheInstance()) {
                     continue;
@@ -49,42 +48,13 @@ final class QueryBuilderUntypedFilterExtension implements OperationExtension
                     message: sprintf('Filter "%s" is handled by your own code and nothing types its value, so it is documented with no type at all.', $filter),
                     routeSignature: $context->route()->signature(),
                     help: sprintf(
-                        'Add #[QueryParameter(name: \'%s\', type: \'string\')] to the action to give "%s" a documented type — or, for a custom filter class, #[QueryParameter(type: \'string\')] on the class, which types it on every route that registers it.',
-                        $this->declarationName($context, (string) $parameter, $filter),
+                        'Add #[QueryParameter(name: \'%s[%s]\', type: \'string\')] to the action to give "%s" a documented type — or, for a custom filter class, #[QueryParameter(type: \'string\')] on the class, which types it on every route that registers it.',
+                        $of,
+                        $filter,
                         $filter,
                     ),
                 ));
             }
         }
-    }
-
-    /**
-     * The name a route-level `#[QueryParameter]` documents this filter under: the published parameter,
-     * or under deepObject the bracketed member the route-level attribute layer patches — the same
-     * address {@see publishedSchema()} reads, so the declaration the help spells lands where it looked.
-     */
-    private function declarationName(OperationContext $context, string $parameter, string $filter): string
-    {
-        return $context->representation()->filtersDeepObject() ? sprintf('%s[%s]', $parameter, $filter) : $parameter;
-    }
-
-    /**
-     * The schema the document publishes for one filter, or null where no such node exists — the recorded
-     * parameter, and within it the property a deepObject representation nests it under
-     * ({@see QueryBuilderParameters::filterParameter()}).
-     */
-    private function publishedSchema(OperationDraft $operation, OperationContext $context, string $parameter, string $filter): ?SchemaDraft
-    {
-        if (! $operation->hasParameter('query', $parameter)) {
-            return null;
-        }
-
-        $schema = $operation->parameter('query', $parameter)->schema();
-
-        if (! $context->representation()->filtersDeepObject()) {
-            return $schema;
-        }
-
-        return $schema->hasProperty($filter) ? $schema->property($filter) : null;
     }
 }

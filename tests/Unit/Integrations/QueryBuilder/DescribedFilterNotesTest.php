@@ -22,11 +22,12 @@ it('keeps what a filter accepts beneath the description its author writes, in ei
 
     $parameters = attributeParameters(
         $described === null ? [] : [new QueryParameter('filter[status]', description: $described)],
-        static function (OperationDraft $operation) use ($facts, $style): void {
-            foreach ((new QueryBuilderParameters)->build($facts, new RepresentationPolicy(filterStyle: $style)) as $spec) {
-                $spec->applyTo($operation->parameter('query', $spec->name), Contribution::integration('query-builder'));
+        static function (OperationDraft $operation) use ($facts): void {
+            foreach ((new QueryBuilderParameters)->build($facts, Contribution::integration('query-builder')) as $fact) {
+                $operation->state($fact);
             }
         },
+        new RepresentationPolicy(filterStyle: $style),
     );
 
     $published = $style === 'deepObject'
@@ -48,8 +49,8 @@ it('names the filter integration beside the author of a described filter', funct
     $parameters = attributeParameters(
         [new QueryParameter('filter[status]', description: 'The state to list.')],
         static function (OperationDraft $operation) use ($facts): void {
-            foreach ((new QueryBuilderParameters)->build($facts, new RepresentationPolicy) as $spec) {
-                $spec->applyTo($operation->parameter('query', $spec->name), Contribution::integration('query-builder'));
+            foreach ((new QueryBuilderParameters)->build($facts, Contribution::integration('query-builder')) as $fact) {
+                $operation->state($fact);
             }
         },
     );

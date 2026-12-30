@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace Docuccino\Laravel\Integrations\Validation;
 
 use Docuccino\Core\Extensions\Contracts\SchemaContext;
+use Docuccino\Core\Extensions\Schema\ListValueNames;
 use Docuccino\Core\Extensions\Validation\RecoveredRequest;
 use Docuccino\Core\Extensions\Validation\RuleSet;
 use Docuccino\Core\Extensions\Validation\TaggedVariants;
 use Docuccino\Core\Extensions\Validation\ValidationRule;
 use Docuccino\Laravel\Integrations\Validation\Transformers\ChoiceRuleTransformer;
-use Docuccino\Laravel\Support\ListValueNames;
 
 /**
  * Finds the objects whose members are partitioned by one of them — the tag — and proves each one exactly or

@@ -687,7 +687,7 @@ final class DocumentGenerator
                 return null;
             }
 
-            $operation = $keepsFacts ? OperationDraft::keepingFacts() : new OperationDraft;
+            $operation = $keepsFacts ? OperationDraft::keepingFacts($context->representation()) : new OperationDraft($context->representation());
             $this->pipeline->run($operation, $context, $resolved);
             $diagnostics = $this->analysisDiagnostics($context, $signature);
 

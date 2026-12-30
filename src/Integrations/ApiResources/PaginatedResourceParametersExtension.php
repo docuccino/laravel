@@ -16,7 +16,6 @@ use Docuccino\Laravel\Integrations\Support\PaginatedResponseBody;
 use Docuccino\Laravel\Integrations\Support\PaginationTerminalVisitor;
 use Docuccino\Laravel\Integrations\Support\PaginatorPageKey;
 use Docuccino\Laravel\Integrations\Support\PaginatorPageParameter;
-use Docuccino\Laravel\Integrations\Support\QueryParameterSpec;
 
 /**
  * The request half of a paginated resource collection: off the same trace that
@@ -53,17 +52,16 @@ final class PaginatedResourceParametersExtension implements OperationExtension
         $contribution = Contribution::integration('api-resources', $context->actionSource());
 
         $key = PaginatorPageKey::of($visitor->terminal, $visitor->kind, $visitor->outermostArgs);
-        $spec = $key === null ? null : PaginatorPageParameter::for($visitor->kind, $key);
-        if ($spec !== null && ! $this->alreadyStated($operation, $spec, $visitor->kind)) {
-            $operation->state(self::fact($spec, $contribution));
+        $page = $key === null ? null : PaginatorPageParameter::for($contribution, $visitor->kind, $key);
+        if ($page !== null && ! $this->alreadyStated($operation, $page, $visitor->kind)) {
+            $operation->state($page);
         }
 
         // The size key rides the same trace, and only where it was proven — a chain sized at its call site
         // states nothing here, exactly as the Query-Builder producer states nothing.
         $size = $visitor->pageSize();
         if ($size !== null && ! $operation->hasParameter('query', $size->key)) {
-            // The server falls back to its default whatever the request's rules say of a value that is sent.
-            $operation->state(self::fact(PaginatorPageParameter::size($size), $contribution, defaultUnchecked: $size->default !== null));
+            $operation->state(PaginatorPageParameter::size($contribution, $size));
         }
 
         // Last, because a size key's own file is only known once the recovery has run — the reader resolves
@@ -76,23 +74,9 @@ final class PaginatedResourceParametersExtension implements OperationExtension
      * under the framework default some other producer would have used. Either way a second key can only
      * contradict the first, and a document that names two ways to page is worse than one that names one.
      */
-    private function alreadyStated(OperationDraft $operation, QueryParameterSpec $spec, string $kind): bool
+    private function alreadyStated(OperationDraft $operation, ParameterFact $page, string $kind): bool
     {
-        return $operation->hasParameter('query', $spec->name)
-            || $operation->hasParameter('query', PaginatorPageParameter::for($kind)->name);
-    }
-
-    private static function fact(QueryParameterSpec $spec, Contribution $by, bool $defaultUnchecked = false): ParameterFact
-    {
-        return new ParameterFact(
-            'query',
-            $spec->name,
-            array_diff_key($spec->schema, ['default' => true]),
-            required: false,
-            by: $by,
-            description: $spec->description,
-            default: $spec->schema['default'] ?? null,
-            defaultUnchecked: $defaultUnchecked,
-        );
+        return $operation->hasParameter('query', $page->name)
+            || $operation->hasParameter('query', PaginatorPageParameter::name($kind));
     }
 }

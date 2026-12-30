@@ -7,8 +7,9 @@ use Docuccino\Attributes\HeaderParameter;
 use Docuccino\Attributes\PathParameter;
 use Docuccino\Attributes\QueryParameter;
 use Docuccino\Core\Draft\OperationDraft;
+use Docuccino\Core\Extensions\Context\RepresentationPolicy;
+use Docuccino\Core\Facts\ParameterFact;
 use Docuccino\Core\Patch\Contribution;
-use Docuccino\Laravel\Integrations\Support\QueryParameterSpec;
 
 /*
  * The `format` argument every parameter attribute carries: it lands as the OAS `format` keyword on the
@@ -36,15 +37,10 @@ it('keeps an explicit format beside the type string it refines', function (): vo
 
 it('puts a bracketed attribute format on the deepObject property it patches', function (): void {
     $seed = static function (OperationDraft $operation): void {
-        (new QueryParameterSpec(
-            name: 'filter',
-            schema: ['type' => 'object', 'properties' => ['since' => ['type' => 'string']]],
-            style: 'deepObject',
-            explode: true,
-        ))->applyTo($operation->parameter('query', 'filter'), Contribution::integration('query-builder'));
+        $operation->state(new ParameterFact('query', 'since', ['type' => 'string'], false, Contribution::integration('query-builder'), memberOf: 'filter'));
     };
 
-    $params = attributeParameters([new QueryParameter(name: 'filter[since]', format: 'date-time')], $seed);
+    $params = attributeParameters([new QueryParameter(name: 'filter[since]', format: 'date-time')], $seed, new RepresentationPolicy(filterStyle: 'deepObject'));
 
     expect($params['filter']['schema']['properties']['since']['format'])->toBe('date-time')
         ->and($params)->not->toHaveKey('filter[since]');

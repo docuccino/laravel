@@ -22,6 +22,7 @@ use Docuccino\Laravel\Integrations\QueryBuilder\QueryBuilderParametersExtension;
 use Docuccino\Laravel\Tests\Support\BundledBuild;
 use Docuccino\Laravel\Tests\Support\BundledParametersExtension;
 use Docuccino\Laravel\Tests\Support\BundledPathExtension;
+use Docuccino\Laravel\Tests\Support\BundledQueryBuilderExtension;
 use Docuccino\Laravel\Tests\Support\CountingTypeEngine;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
 use Illuminate\Http\Middleware\ValidatePostSize;
@@ -269,11 +270,11 @@ it('builds another document from another bundle', function (Closure $change): vo
 it('runs each stand-in where the extensions it replaces start, and nothing that writes between them', function (): void {
     [$direct, $after] = operationExtensionsBesideStandIns('signed', OperationPhase::Parameters);
 
-    // Only the Query Builder's parameters are not facts yet, and it runs before all of the others but the path.
+    // The Query Builder's 400 is not a fact yet, so it has a stand-in of its own.
     expect(array_slice($direct, 0, 3))->toBe([PathParametersExtension::class, QueryBuilderParametersExtension::class, AttributeParametersExtension::class])
         ->and($after)->toBe([
             BundledPathExtension::class,
-            QueryBuilderParametersExtension::class,
+            BundledQueryBuilderExtension::class,
             ...array_fill(0, count($direct) - 2, BundledParametersExtension::class),
         ]);
 });

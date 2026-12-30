@@ -114,6 +114,19 @@ it('creates a request body from attributes when none was inferred', function ():
         ]);
 });
 
+it('publishes the first of two declarations of one field in one place', function (): void {
+    $body = runBodyParameters([
+        new BodyParameter('name', type: 'string', description: 'First.', required: false),
+        new BodyParameter('age', type: 'int'),
+        new BodyParameter('name', type: 'int', description: 'Second.', required: true),
+    ]);
+
+    expect($body)->toBe(['content' => ['application/json' => ['schema' => [
+        'type' => 'object',
+        'properties' => ['name' => ['type' => 'string', 'description' => 'First.'], 'age' => ['type' => 'integer']],
+    ]]]]);
+});
+
 /**
  * The patch above can only keep siblings it can already read, so the attribute extension's position
  * behind every body recoverer is the invariant that makes it a patch at all. Read off the resolved,

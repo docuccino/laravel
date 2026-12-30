@@ -6,9 +6,7 @@ use Docuccino\Core\Extensions\Context\RepresentationPolicy;
 use Docuccino\Inference\PhpStan\Tests\Support\FixtureRunner;
 use Docuccino\Laravel\Integrations\QueryBuilder\QbEntry;
 use Docuccino\Laravel\Integrations\QueryBuilder\QueryBuilderFacts;
-use Docuccino\Laravel\Integrations\QueryBuilder\QueryBuilderParameters;
 use Docuccino\Laravel\Integrations\Support\PaginatorPageKey;
-use Docuccino\Laravel\Integrations\Support\QueryParameterSpec;
 use Docuccino\Laravel\Integrations\Support\RequestPageSizeKey;
 
 /**
@@ -121,7 +119,7 @@ it('emits the recovered page-size key beside the page key', function (): void {
         : null;
 
     $byName = [];
-    foreach ((new QueryBuilderParameters)->build($facts, new RepresentationPolicy) as $spec) {
+    foreach (publishedQueryBuilder($facts, new RepresentationPolicy) as $spec) {
         $byName[$spec->name] = $spec;
     }
 
@@ -144,7 +142,7 @@ it('claims no page-size key when the terminal takes its size from the call site'
 })->group('fixture');
 
 it('turns the real-engine harvest into bracketed query parameters', function (): void {
-    $specs = (new QueryBuilderParameters)->build(factsFromRealHarvest(), new RepresentationPolicy);
+    $specs = publishedQueryBuilder(factsFromRealHarvest(), new RepresentationPolicy);
 
     $byName = [];
     foreach ($specs as $spec) {
@@ -163,12 +161,12 @@ it('turns the real-engine harvest into bracketed query parameters', function ():
 })->group('fixture');
 
 it('turns the real-engine harvest into a deepObject filter param under the deepObject policy', function (): void {
-    $specs = (new QueryBuilderParameters)->build(
+    $specs = publishedQueryBuilder(
         factsFromRealHarvest(),
         new RepresentationPolicy(filterStyle: 'deepObject'),
     );
 
-    $filter = array_values(array_filter($specs, static fn (QueryParameterSpec $s): bool => $s->name === 'filter'));
+    $filter = array_values(array_filter($specs, static fn (object $s): bool => $s->name === 'filter'));
 
     expect($filter)->toHaveCount(1);
     expect($filter[0]->style)->toBe('deepObject')

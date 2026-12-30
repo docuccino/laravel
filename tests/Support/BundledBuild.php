@@ -23,6 +23,7 @@ use Docuccino\Laravel\Integrations\ApiResources\PaginatedResourceParametersExten
 use Docuccino\Laravel\Integrations\JsonApiPaginate\JsonApiPaginateParametersExtension;
 use Docuccino\Laravel\Integrations\Passport\PassportSecurityExtension;
 use Docuccino\Laravel\Integrations\Permission\PermissionExtension;
+use Docuccino\Laravel\Integrations\QueryBuilder\QueryBuilderParametersExtension;
 use Docuccino\Laravel\Integrations\Sanctum\SanctumAbilitiesExtension;
 use Docuccino\Laravel\Integrations\Sanctum\SanctumSecurityExtension;
 use Docuccino\Laravel\Integrations\SpatieData\DataPartialsExtension;
@@ -148,6 +149,7 @@ final class BundledBuild
         ] as $extension) {
             app()->instance($extension, new BundledParametersExtension);
         }
+        app()->instance(QueryBuilderParametersExtension::class, new BundledQueryBuilderExtension(app(QueryBuilderParametersExtension::class)));
         app()->instance(RequestHeadersExtension::class, new BundledHeadersExtension($bundle));
         app()->instance(SecurityExtension::class, new BundledSecurityExtension($bundle));
         foreach ([AttributeSecurityExtension::class, PassportSecurityExtension::class, PermissionExtension::class, SanctumAbilitiesExtension::class, SanctumSecurityExtension::class] as $extension) {

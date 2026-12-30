@@ -4,20 +4,18 @@ declare(strict_types=1);
 
 namespace Docuccino\Laravel\Integrations\QueryBuilder;
 
-use Docuccino\Core\Extensions\Context\RepresentationPolicy;
 use Docuccino\Core\Extensions\Schema\EnumDecoration;
+use Docuccino\Core\Facts\ParameterFact;
+use Docuccino\Core\Patch\Contribution;
 use Docuccino\Laravel\Integrations\Support\PaginatorPageParameter;
-use Docuccino\Laravel\Integrations\Support\QueryParameterSpec;
-use Docuccino\Laravel\Support\ListValueNames;
 
 /**
- * Turns recovered {@see QueryBuilderFacts} into query-parameter specs. The facts themselves are
- * policy-independent; this is the only place their EXPRESSION is decided — bracketed `filter[status]`
- * params vs one `filter` deep-object, comma-serialised enum lists for sort/include and each sparse-fieldset group, pagination,
- * and how a column cast surfaces (an enum becomes a comma-serialised array so Spatie's whereIn split
- * stays valid; a native cast is just its scalar type). Names and the effective delimiter come from
- * {@see QueryBuilderConfig}; the filter/fields shapes and the enum naming policy from the
- * {@see RepresentationPolicy}; per-value prose from the entry's comment or a {@see ListValueProse}.
+ * Turns recovered {@see QueryBuilderFacts} into what a request may send: each filter and each sparse-fieldset
+ * group as a member of its parameter, closed lists for sort and include, pagination, and how a column cast
+ * surfaces (an enum becomes a comma-separated list so Spatie's whereIn split stays valid; a native cast is just
+ * its scalar type). Whether members are published apart or in one object, and what a list's values are named,
+ * is the document's to say and so {@see ParameterFact}'s to read. Names and the effective delimiter come from
+ * {@see QueryBuilderConfig}; per-value prose from the entry's comment or a {@see ListValueProse}.
  * Pure and deterministic, so every branch is dataset-testable.
  *
  * @phpstan-type LegalizedInclude array{name: string, source: 'entry'|'partial'|'count'|'exists', base: string}
@@ -90,23 +88,25 @@ final class QueryBuilderParameters
     ];
 
     /**
-     * @return list<QueryParameterSpec>
+     * What the endpoint accepts, whichever way the document publishes it.
+     *
+     * @return list<ParameterFact>
      */
-    public function build(QueryBuilderFacts $facts, RepresentationPolicy $policy, QueryBuilderConfig $config = new QueryBuilderConfig, ?ListValueProse $describer = null): array
+    public function build(QueryBuilderFacts $facts, Contribution $by, QueryBuilderConfig $config = new QueryBuilderConfig, ?ListValueProse $describer = null): array
     {
         return [
-            ...$this->filterParameters($facts, $policy, $config),
-            ...$this->sortParameters($facts, $policy, $config, $describer),
-            ...$this->includeParameters($facts, $policy, $config, $describer),
-            ...$this->fieldParameters($facts, $policy, $config, $describer),
-            ...$this->paginationParameters($facts),
+            ...$this->filterParameters($facts, $by, $config),
+            ...$this->sortParameters($facts, $by, $config, $describer),
+            ...$this->includeParameters($facts, $by, $config, $describer),
+            ...$this->fieldParameters($facts, $by, $config, $describer),
+            ...$this->paginationParameters($facts, $by),
         ];
     }
 
     /**
-     * @return list<QueryParameterSpec>
+     * @return list<ParameterFact>
      */
-    private function filterParameters(QueryBuilderFacts $facts, RepresentationPolicy $policy, QueryBuilderConfig $config): array
+    private function filterParameters(QueryBuilderFacts $facts, Contribution $by, QueryBuilderConfig $config): array
     {
         if ($facts->filters === []) {
             return [];
@@ -117,45 +117,28 @@ final class QueryBuilderParameters
             $filters[$filter->name] = self::either($filters[$filter->name] ?? $filter, $filter);
         }
 
-        if ($policy->filtersDeepObject()) {
-            $properties = [];
-            $notes = [];
-            foreach ($filters as $filter) {
-                $filterConfig = $config->forFilter($filter);
-                $properties[$filter->name] = $this->filterProperty($filter, $policy, $filterConfig);
-                $note = self::filterNotes($filter, $policy, $filterConfig);
-                if ($note !== null) {
-                    $notes[$filter->name] = $note;
-                }
-            }
-
-            return [new QueryParameterSpec(
-                name: $config->filter,
-                schema: ['type' => 'object', 'properties' => $properties],
-                description: 'Filter the result set.',
-                style: 'deepObject',
-                explode: true,
-                propertyNotes: $notes,
-            )];
-        }
-
-        $specs = [];
+        $parameters = [new ParameterFact('query', $config->filter, null, required: false, by: $by, description: 'Filter the result set.', group: true)];
         foreach ($filters as $filter) {
             // A filter's own delimiter decides how its values split, so it is read under that one.
             $filterConfig = $config->forFilter($filter);
-            [$schema, $style, $explode] = $this->filterSchema($filter, $policy, $filterConfig);
-            $specs[] = new QueryParameterSpec(
-                name: self::filterParameter($filter->name, $policy, $config),
-                schema: $schema,
-                description: $this->filterDescription($filter, $policy, $filterConfig),
-                style: $style,
-                explode: $explode,
+            $schema = self::valueSchema($filter, $filterConfig);
+            $notes = self::filterNotes($filter, $filterConfig);
+            $parameters[] = new ParameterFact(
+                'query',
+                $filter->name,
+                $schema,
+                required: false,
+                by: $by,
+                description: self::filterDescription($filter, $notes, $filterConfig),
+                default: self::schemaDefault($filter, $schema, $filterConfig)[0] ?? null,
                 example: $filter->example,
-                notes: self::filterNotes($filter, $policy, $filterConfig),
+                paraphrased: $notes === null ? [] : [$notes],
+                commaSeparated: self::isWhereIn($filter) && $filterConfig->splitsOnComma(),
+                memberOf: $config->filter,
             );
         }
 
-        return $specs;
+        return $parameters;
     }
 
     /**
@@ -175,29 +158,17 @@ final class QueryBuilderParameters
     }
 
     /**
-     * `[schema, style, explode]` for a bracketed filter: its {@see valueSchema()}, carrying comma style
-     * only where that is the whereIn array.
-     *
-     * @return array{0: array<string, mixed>, 1: string|null, 2: bool|null}
-     */
-    private function filterSchema(QbEntry $filter, RepresentationPolicy $policy, QueryBuilderConfig $config): array
-    {
-        $schema = self::withDefault(self::valueSchema($filter, $policy, $config), $filter, $config);
-
-        return self::isWhereIn($filter) && $config->splitsOnComma() ? [$schema, 'form', false] : [$schema, null, null];
-    }
-
-    /**
-     * The schema a filter's value is published with, in either representation: the soft-delete filter is
-     * a fixed enum, an enum-typed one the effective whereIn shape ({@see whereInSchema()}), a resolved
+     * The schema a filter's value is published with: the soft-delete filter is a fixed enum, an enum-typed
+     * one the effective whereIn shape ({@see whereInSchema()}), a resolved
      * column its scalar schema, everything else {@see schemaWithoutColumn()}.
      *
      * @return array<string, mixed>
      */
-    private static function valueSchema(QbEntry $filter, RepresentationPolicy $policy, QueryBuilderConfig $config): array
+    private static function valueSchema(QbEntry $filter, QueryBuilderConfig $config): array
     {
         if ($filter->kind === 'trashed') {
-            return self::trashedSchema($policy->enumNaming);
+            // Never a `whereIn` array, since only one mode can be selected.
+            return ['type' => 'string', 'enum' => self::TRASHED_VALUES];
         }
 
         if (self::isWhereIn($filter) && $filter->columnSchema !== null) {
@@ -216,7 +187,7 @@ final class QueryBuilderParameters
      * The enum whereIn shape under the effective delimiter: the comma-serialised array on the default,
      * the item schema itself when nothing splits (one value per request is then the whole contract),
      * and the vague-true plain string under any other separator — the comma-array form would document
-     * a wire form Spatie rejects. {@see commaListSpec()} is the sort/include analogue.
+     * a wire form Spatie rejects. {@see listParameter()} is the sort/include analogue.
      *
      * @param  array<string, mixed>  $columnSchema
      * @return array<string, mixed>
@@ -252,64 +223,6 @@ final class QueryBuilderParameters
     public static function typesNothing(QbEntry $filter): bool
     {
         return $filter->columnSchema === null && in_array($filter->kind, self::OPAQUE_KINDS, true);
-    }
-
-    /**
-     * The query parameter one filter's value is published under — its own bracketed key, or the single
-     * object parameter the deepObject representation nests every filter in. Public because a report about
-     * what the document published has to be addressed where the filter actually landed
-     * ({@see UntypedFilters}).
-     */
-    public static function filterParameter(string $name, RepresentationPolicy $policy, QueryBuilderConfig $config): string
-    {
-        return $policy->filtersDeepObject() ? $config->filter : $config->filterKey($name);
-    }
-
-    /**
-     * A filter as a deepObject property — description inline, since a property can't carry style/explode.
-     *
-     * @return array<string, mixed>
-     */
-    private function filterProperty(QbEntry $filter, RepresentationPolicy $policy, QueryBuilderConfig $config): array
-    {
-        $schema = self::valueSchema($filter, $policy, $config);
-
-        $schema['description'] = $this->filterDescription($filter, $policy, $config);
-        if ($filter->example !== null) {
-            $schema['example'] = $filter->example;
-        }
-
-        return self::withDefault($schema, $filter, $config);
-    }
-
-    /**
-     * A string enum, never a `whereIn` array — only one mode can be selected. Decorated like every other
-     * published value set: a fixed set is still a set a generated client has to name its members from.
-     *
-     * @return array<string, mixed>
-     */
-    private static function trashedSchema(string $naming): array
-    {
-        return EnumDecoration::apply(
-            ['type' => 'string', 'enum' => self::TRASHED_VALUES],
-            $naming,
-            ListValueNames::names(self::TRASHED_VALUES),
-            [],
-        );
-    }
-
-    /**
-     * @param  array<string, mixed>  $schema
-     * @return array<string, mixed>
-     */
-    private static function withDefault(array $schema, QbEntry $filter, QueryBuilderConfig $config): array
-    {
-        $default = self::schemaDefault($filter, $schema, $config);
-        if ($default !== null) {
-            $schema['default'] = $default[0];
-        }
-
-        return $schema;
     }
 
     /**
@@ -364,13 +277,11 @@ final class QueryBuilderParameters
     }
 
     /** A filter's description: its comment (else the kind's contract sentence), plus its notes. */
-    private function filterDescription(QbEntry $filter, RepresentationPolicy $policy, QueryBuilderConfig $config): string
+    private static function filterDescription(QbEntry $filter, ?string $notes, QueryBuilderConfig $config): string
     {
         // The entry's own comment describes THIS filter, so it still outranks a per-kind sentence, which
         // describes every filter of that kind.
         $base = $filter->comment ?? self::filterKindDescription($filter, $config);
-
-        $notes = self::filterNotes($filter, $policy, $config);
         if ($notes === null) {
             return $base;
         }
@@ -388,7 +299,7 @@ final class QueryBuilderParameters
      * accepts nothing more. True whatever describes the filter, so a description an author writes over it
      * keeps these beneath.
      */
-    private static function filterNotes(QbEntry $filter, RepresentationPolicy $policy, QueryBuilderConfig $config): ?string
+    private static function filterNotes(QbEntry $filter, QueryBuilderConfig $config): ?string
     {
         $notes = [];
         if ($filter->enumTyped) {
@@ -397,7 +308,7 @@ final class QueryBuilderParameters
         if (self::matchesEmptyAsNull($filter)) {
             $notes[] = self::NULLABLE_NOTE;
         }
-        if ($filter->hasDefault && self::schemaDefault($filter, self::valueSchema($filter, $policy, $config), $config) === null) {
+        if ($filter->hasDefault && self::schemaDefault($filter, self::valueSchema($filter, $config), $config) === null) {
             $notes[] = self::defaultsSentence(array_map(
                 static fn (string|int|float|bool|null $value): string => match (true) {
                     is_bool($value) => $value ? 'true' : 'false',
@@ -445,9 +356,9 @@ final class QueryBuilderParameters
      * enum regardless of strict mode — exactly as `filter[trashed]` and enum-cast filters already are.
      * Strict mode governs only the documented 400, which travels separately.
      *
-     * @return list<QueryParameterSpec>
+     * @return list<ParameterFact>
      */
-    private function sortParameters(QueryBuilderFacts $facts, RepresentationPolicy $policy, QueryBuilderConfig $config, ?ListValueProse $describer): array
+    private function sortParameters(QueryBuilderFacts $facts, Contribution $by, QueryBuilderConfig $config, ?ListValueProse $describer): array
     {
         if ($facts->sorts === []) {
             return [];
@@ -467,7 +378,7 @@ final class QueryBuilderParameters
             }
         }
 
-        return [self::commaListSpec($config->sort, self::sortValues($facts), $description, $config, $policy->enumNaming, $descriptions, $facts->defaultSorts, $facts->partial('sorts'))];
+        return [self::listParameter($config->sort, self::sortValues($facts), $description, $by, $config, $descriptions, $facts->partial('sorts'), $facts->defaultSorts)];
     }
 
     /**
@@ -519,9 +430,9 @@ final class QueryBuilderParameters
     }
 
     /**
-     * @return list<QueryParameterSpec>
+     * @return list<ParameterFact>
      */
-    private function includeParameters(QueryBuilderFacts $facts, RepresentationPolicy $policy, QueryBuilderConfig $config, ?ListValueProse $describer): array
+    private function includeParameters(QueryBuilderFacts $facts, Contribution $by, QueryBuilderConfig $config, ?ListValueProse $describer): array
     {
         if ($facts->includes === []) {
             return [];
@@ -548,7 +459,7 @@ final class QueryBuilderParameters
             }
         }
 
-        return [self::commaListSpec($config->include, $values, $description, $config, $policy->enumNaming, $descriptions, partial: $facts->partial('includes'))];
+        return [self::listParameter($config->include, $values, $description, $by, $config, $descriptions, $facts->partial('includes'))];
     }
 
     /**
@@ -569,8 +480,13 @@ final class QueryBuilderParameters
     }
 
     /**
-     * The one comma-serialised list parameter (`form`, `explode: false`, items enumming `$values`) sort,
-     * include and the bracketed fields groups share, its schema and degrades from {@see listSchema()}.
+     * The one list parameter sort, include and each sparse-fieldset group share: a closed set of `$values`, sent
+     * together with a comma between them. Every degrade is the same one: the vague-true plain string wherever
+     * {@see QueryBuilderConfig::mintsNames()} says no list reaches the document (below v7, whose minting grammar
+     * differed and whose config keys we don't read; or under a delimiter the comma form would misdescribe) and where
+     * `$partial` says the trace lost an entry of THIS list, so the recovered values are true but their set is not;
+     * the separator named in prose where it is not the comma; one value when nothing splits. The collision report
+     * reads the same predicates.
      *
      * A default (Spatie's `defaultSort`) lands on the schema only where every value is a member of the
      * emitted enum — a defaultSort needs no allow-listing, and a default violating its own schema would
@@ -580,59 +496,43 @@ final class QueryBuilderParameters
      * @param  list<string>  $values
      * @param  array<string, string>  $descriptions  prose keyed by value
      * @param  list<string>  $defaults
+     * @param  string|null  $memberOf  the parameter `$name` is one key of
      */
-    private static function commaListSpec(string $name, array $values, string $description, QueryBuilderConfig $config, string $naming, array $descriptions, array $defaults = [], bool $partial = false): QueryParameterSpec
+    private static function listParameter(string $name, array $values, string $description, Contribution $by, QueryBuilderConfig $config, array $descriptions, bool $partial, array $defaults = [], ?string $memberOf = null, bool $keyOptional = false): ParameterFact
     {
-        [$schema, $description, $comma] = self::listSchema($values, $description, $config, $naming, $descriptions, $partial);
+        $listed = $config->mintsNames() && ! $partial;
+        $comma = $listed && $config->splitsOnComma();
+        // The core names the values.
+        $schema = $listed
+            ? EnumDecoration::apply(['type' => 'string', 'enum' => $values], 'none', [], $descriptions)
+            : ['type' => 'string'];
+
+        if (! $listed && ! $config->legacyPackage()) {
+            // A pre-v7 install configured the delimiter another way, so there is no separator to name.
+            $description .= self::separatorNote($config);
+        }
 
         $onSchema = $comma && $defaults !== [] && array_diff($defaults, $values) === [];
-        if ($onSchema) {
+        if (! $onSchema && $defaults !== []) {
+            $description .= ' '.self::defaultsSentence($defaults);
+        }
+
+        return new ParameterFact(
+            'query',
+            $name,
+            $comma ? self::commaList($schema) : $schema,
+            required: false,
+            by: $by,
+            description: $description,
             // The defaultSort chain as written, an array because several defaults compose.
-            $schema['default'] = $defaults;
-        }
-
-        $description = self::withDefaultsNote($description, $onSchema ? [] : $defaults);
-
-        // Every sentence here is the allow-list's, so all of it stays beneath a description someone else
-        // writes: the values, what `-` means, the separator and a default the schema could not carry.
-        return $comma
-            ? new QueryParameterSpec($name, $schema, $description, style: 'form', explode: false, notes: $description)
-            : new QueryParameterSpec($name, $schema, $description, notes: $description);
-    }
-
-    /**
-     * The schema half of the comma list, shared with each sparse-fieldset group — every degrade
-     * identical: the vague-true plain string wherever {@see QueryBuilderConfig::mintsNames()} says no
-     * enum reaches the document (below v7, whose minting grammar differed and whose config keys we
-     * don't read; or under a delimiter the comma-array form would misdescribe) and where `$partial`
-     * says the trace lost an entry of THIS list, so the recovered values are true but their set is
-     * not; the separator named in prose where it is not the comma; the single-value item schema when
-     * nothing splits. A degraded string has no enum to decorate, and the collision report reads the
-     * same predicates.
-     *
-     * @param  list<string>  $values
-     * @param  array<string, string>  $descriptions  prose keyed by value
-     * @return array{0: array<string, mixed>, 1: string, 2: bool} schema, description, whether the comma form applies
-     */
-    private static function listSchema(array $values, string $description, QueryBuilderConfig $config, string $naming, array $descriptions, bool $partial = false): array
-    {
-        if (! $config->mintsNames() || $partial) {
-            // A pre-v7 install configured the delimiter another way, so there is no separator to name.
-            $note = $config->legacyPackage() ? '' : self::separatorNote($config);
-
-            return [['type' => 'string'], $description.$note, false];
-        }
-
-        $items = EnumDecoration::apply(
-            ['type' => 'string', 'enum' => $values],
-            $naming,
-            ListValueNames::names($values),
-            $descriptions,
+            default: $onSchema ? $defaults : null,
+            // Every sentence here is the allow-list's, so all of it stays beneath a description someone else
+            // writes: the values, what `-` means, the separator and a default the schema could not carry.
+            paraphrased: [$description],
+            commaSeparated: $comma,
+            memberOf: $memberOf,
+            keyOptional: $keyOptional,
         );
-
-        return $config->splitsOnComma()
-            ? [self::commaList($items), $description, true]
-            : [$items, $description, false];
     }
 
     /** The separator named in prose, where values split on something other than the comma the array form serialises. */
@@ -641,20 +541,6 @@ final class QueryBuilderParameters
         return $config->splitsOnComma() || $config->delimiter === ''
             ? ''
             : sprintf(' Values are separated by `%s`.', $config->delimiter);
-    }
-
-    /**
-     * States `$defaults` in prose where the schema cannot truthfully carry them.
-     *
-     * @param  list<string>  $defaults
-     */
-    private static function withDefaultsNote(string $description, array $defaults): string
-    {
-        if ($defaults === []) {
-            return $description;
-        }
-
-        return $description.' '.self::defaultsSentence($defaults);
     }
 
     /**
@@ -739,7 +625,7 @@ final class QueryBuilderParameters
     }
 
     /**
-     * The comma-serialised array schema half of {@see commaListSpec()} / {@see whereInSchema()}.
+     * The array the comma form is, of what each value is.
      *
      * @param  array<string, mixed>  $items
      * @return array<string, mixed>
@@ -751,64 +637,41 @@ final class QueryBuilderParameters
 
     /**
      * One parameter per recovered fields type-group, each an enum of that group's allow-listed
-     * columns — the same closed-set rule and the same degrades as sort/include ({@see listSchema()}).
+     * columns — the same closed-set rule and the same degrades as sort/include ({@see listParameter()}).
      * Spatie validates a request key against the qualifier written in the allow-list
      * (`ensureAllFieldsExist()` prepends and diffs, with no case conversion of its own), which is
-     * exactly the grouping here; the bare group is also accepted unbracketed (`fields=id` parses to
-     * the subject table).
+     * exactly the grouping here; the bare group is `_` to it, and is accepted unbracketed too, so
+     * `fields=id` is the shorter way to ask the same of the subject table.
      *
      * Per-value prose: the entry's own comment, and for the bare (subject-model) group the column's
      * `@property` docblock. A `type.` prefix names a related table this pass can't statically map to
      * a model, so those groups stay undescribed rather than guessed at.
      *
-     * @return list<QueryParameterSpec>
+     * @return list<ParameterFact>
      */
-    private function fieldParameters(QueryBuilderFacts $facts, RepresentationPolicy $policy, QueryBuilderConfig $config, ?ListValueProse $describer): array
+    private function fieldParameters(QueryBuilderFacts $facts, Contribution $by, QueryBuilderConfig $config, ?ListValueProse $describer): array
     {
         if ($facts->fields === []) {
             return [];
         }
 
-        $groups = self::fieldValues($facts->fields);
-
-        if ($policy->filtersDeepObject()) {
-            $properties = [];
-            $notes = [];
-            foreach ($groups as $type => $columns) {
-                $type = (string) $type;
-                $key = $type === '' ? '_' : $type;
-                $prose = sprintf('Fields to return: %s.', implode(', ', $columns));
-                [$schema, $prose] = self::listSchema($columns, $prose, $config, $policy->enumNaming, self::fieldDescriptions($facts, $type, $columns, $describer), $facts->partial('fields'));
-                $schema['description'] = $prose;
-                $properties[$key] = $schema;
-                $notes[$key] = $prose;
-            }
-
-            return [new QueryParameterSpec(
-                name: $config->fields,
-                schema: ['type' => 'object', 'properties' => $properties],
-                description: 'Request a sparse fieldset.',
-                style: 'deepObject',
-                explode: true,
-                propertyNotes: $notes,
-            )];
-        }
-
-        $specs = [];
-        foreach ($groups as $type => $columns) {
+        $parameters = [new ParameterFact('query', $config->fields, null, required: false, by: $by, description: 'Request a sparse fieldset.', group: true)];
+        foreach (self::fieldValues($facts->fields) as $type => $columns) {
             $type = (string) $type;
-            $specs[] = self::commaListSpec(
-                $type === '' ? $config->fields : $config->fieldsKey($type),
+            $parameters[] = self::listParameter(
+                $type === '' ? '_' : $type,
                 $columns,
                 sprintf('Fields to return: %s.', implode(', ', $columns)),
+                $by,
                 $config,
-                $policy->enumNaming,
                 self::fieldDescriptions($facts, $type, $columns, $describer),
-                partial: $facts->partial('fields'),
+                $facts->partial('fields'),
+                memberOf: $config->fields,
+                keyOptional: $type === '',
             );
         }
 
-        return $specs;
+        return $parameters;
     }
 
     /**
@@ -867,14 +730,16 @@ final class QueryBuilderParameters
     private static function fieldParts(string $name): array
     {
         $sep = strrpos($name, '.');
+        // `_` is what Spatie calls the group of a bare field.
+        $type = $sep === false || substr($name, 0, $sep) === '_' ? '' : substr($name, 0, $sep);
 
-        return $sep === false ? ['', $name] : [substr($name, 0, $sep), substr($name, $sep + 1)];
+        return [$type, $sep === false ? $name : substr($name, $sep + 1)];
     }
 
     /**
-     * @return list<QueryParameterSpec>
+     * @return list<ParameterFact>
      */
-    private function paginationParameters(QueryBuilderFacts $facts): array
+    private function paginationParameters(QueryBuilderFacts $facts, Contribution $by): array
     {
         if (! $facts->paginates) {
             return [];
@@ -882,11 +747,11 @@ final class QueryBuilderParameters
 
         // The page selector is minted once for the whole adapter, so this and the resource-collection
         // producer cannot drift apart — including on a key the call site renamed.
-        $page = $facts->pageKey === null ? null : PaginatorPageParameter::for($facts->paginationKind, $facts->pageKey);
+        $page = $facts->pageKey === null ? null : PaginatorPageParameter::for($by, $facts->paginationKind, $facts->pageKey);
 
         // A size key only where the trace proved the endpoint reads one; a chain sized at the call site
         // contributes nothing beside its page key.
-        $size = $facts->pageSize === null ? null : PaginatorPageParameter::size($facts->pageSize);
+        $size = $facts->pageSize === null ? null : PaginatorPageParameter::size($by, $facts->pageSize);
 
         return array_values(array_filter([$page, $size]));
     }

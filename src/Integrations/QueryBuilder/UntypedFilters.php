@@ -9,25 +9,25 @@ use Docuccino\Core\Extensions\Context\RouteNotes;
 
 /**
  * The filters this route recovered that the integration could not type
- * ({@see QueryBuilderParameters::typesNothing()}), each against the query parameter it was PUBLISHED
- * under — so {@see QueryBuilderUntypedFilterExtension}'s end-of-build report is addressed at the node
- * the parameters pass wrote, never at one re-derived from config. A {@see OperationContext::notes()} channel
- * because the two are separate passes, and it rides the operation fragment so a warm hit still reports.
+ * ({@see QueryBuilderParameters::typesNothing()}), each against the parameter it was STATED a member of, so
+ * {@see QueryBuilderUntypedFilterExtension}'s end-of-build report never re-derives one from config. A
+ * {@see OperationContext::notes()} channel because the two are separate passes, and it rides the operation
+ * fragment so a warm hit still reports.
  */
 final class UntypedFilters
 {
     private const string CHANNEL = 'query-builder.untyped-filter';
 
     /**
-     * @param  string  $parameter  the query parameter $filter's value was published under
+     * @param  string  $of  the query parameter $filter is one key of
      */
-    public static function record(OperationContext $context, string $parameter, string $filter): void
+    public static function record(OperationContext $context, string $of, string $filter): void
     {
-        $context->notes()->record(self::CHANNEL, $parameter, $filter);
+        $context->notes()->record(self::CHANNEL, $of, $filter);
     }
 
     /**
-     * Query parameter ⇒ the filters published under it, sorted by {@see RouteNotes::all()} so the report
+     * Query parameter ⇒ the filters that are a key of it, sorted by {@see RouteNotes::all()} so the report
      * never depends on the order the chain declared them.
      *
      * @return array<array-key, list<string>>

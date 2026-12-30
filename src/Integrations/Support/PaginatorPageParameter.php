@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace Docuccino\Laravel\Integrations\Support;
 
+use Docuccino\Core\Facts\ParameterFact;
+use Docuccino\Core\Patch\Contribution;
+
 /**
  * The one query parameter a Laravel paginator reads to select a page: `page` for the length-aware and
  * simple paginators, `cursor` for the cursor one. Every integration documenting a Laravel-paginated
@@ -21,21 +24,21 @@ final class PaginatorPageParameter
      * The page selector for a paginator kind, under the key {@see PaginatorPageKey} read off its call. An
      * unrecognised kind is treated as length-aware, as {@see PaginationEnvelope} treats it.
      */
-    public static function for(?string $kind, ?string $name = null): QueryParameterSpec
+    public static function for(Contribution $by, ?string $kind, ?string $name = null): ParameterFact
     {
+        $name ??= self::name($kind);
+
         if ($kind === 'cursor') {
-            return new QueryParameterSpec(
-                $name ?? 'cursor',
-                ['type' => 'string'],
-                'Opaque cursor for the next/previous page.',
-            );
+            return new ParameterFact('query', $name, ['type' => 'string'], required: false, by: $by, description: 'Opaque cursor for the next/previous page.');
         }
 
-        return new QueryParameterSpec(
-            $name ?? 'page',
-            ['type' => 'integer', 'default' => 1, 'minimum' => 1],
-            'Page number.',
-        );
+        return new ParameterFact('query', $name, ['type' => 'integer', 'minimum' => 1], required: false, by: $by, description: 'Page number.', default: 1);
+    }
+
+    /** The key a paginator reads where its call names none. */
+    public static function name(?string $kind): string
+    {
+        return $kind === 'cursor' ? 'cursor' : 'page';
     }
 
     /**
@@ -45,15 +48,20 @@ final class PaginatorPageParameter
      * The schema states the type and nothing else: an application clamps an out-of-range size to its
      * nearest bound far more often than it rejects one, and a `minimum`/`maximum` recovered from a clamp
      * would tell a consumer their value is invalid when it is merely adjusted. A `default` rides along only
-     * where the read itself was written with a literal fallback.
+     * where the read itself was written with a literal fallback, which the server uses whatever the request's
+     * rules say of a size that is sent.
      */
-    public static function size(RequestPageSizeKey $recovered): QueryParameterSpec
+    public static function size(Contribution $by, RequestPageSizeKey $recovered): ParameterFact
     {
-        $schema = ['type' => 'integer'];
-        if ($recovered->default !== null) {
-            $schema['default'] = $recovered->default;
-        }
-
-        return new QueryParameterSpec($recovered->key, $schema, 'Number of items per page.');
+        return new ParameterFact(
+            'query',
+            $recovered->key,
+            ['type' => 'integer'],
+            required: false,
+            by: $by,
+            description: 'Number of items per page.',
+            default: $recovered->default,
+            defaultUnchecked: $recovered->default !== null,
+        );
     }
 }

@@ -9,10 +9,10 @@ use Docuccino\Core\Extensions\Contracts\RuleTransformer;
 use Docuccino\Core\Extensions\Contracts\SchemaContext;
 use Docuccino\Core\Extensions\Schema\EnumComponent;
 use Docuccino\Core\Extensions\Schema\EnumDecoration;
+use Docuccino\Core\Extensions\Schema\ListValueNames;
 use Docuccino\Core\Extensions\Validation\ValidationField;
 use Docuccino\Core\Extensions\Validation\ValidationRule;
 use Docuccino\Laravel\Integrations\Validation\ChoiceValues;
-use Docuccino\Laravel\Support\ListValueNames;
 use stdClass;
 
 /**

@@ -12,12 +12,12 @@ use Docuccino\Core\Extensions\Context\DocumentContext;
 use Docuccino\Core\Extensions\Context\RepresentationPolicy;
 use Docuccino\Core\Extensions\Schema\ComponentNames;
 use Docuccino\Core\Extensions\Schema\EnumDecoration;
+use Docuccino\Core\Extensions\Schema\ListValueNames;
 use Docuccino\Core\Identity\IdentityGenerator;
 use Docuccino\Core\Support\Arr;
 use Docuccino\Core\Versioning\VersionOrder;
 use Docuccino\Laravel\Config\ConfiguredDocuments;
 use Docuccino\Laravel\Support\HeaderNames;
-use Docuccino\Laravel\Support\ListValueNames;
 
 /**
  * The `X-Api-Version` header a client pins a version with. {@see declareIn()} is the whole of the job,

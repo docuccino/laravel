@@ -167,7 +167,7 @@ it('carries the splitting switch through every copy', function (): void {
 it('brackets filter and fields member keys under the effective parameter names', function (): void {
     $config = QueryBuilderConfig::fromArray(['parameters' => ['filter' => 'f', 'fields' => 'flds']]);
 
-    expect($config->filterKey('status'))->toBe('f[status]')
+    expect($config->filter)->toBe('f')
         ->and($config->fieldsKey('articles'))->toBe('flds[articles]');
 });
 

@@ -21,6 +21,7 @@ use Docuccino\Core\Tests\Support\StubTypeEngine;
 use Docuccino\Laravel\Integrations\ApiResources\PaginatedResourceParametersExtension;
 use Docuccino\Laravel\Integrations\QueryBuilder\QueryBuilderParametersExtension;
 use Docuccino\Laravel\Integrations\Support\PageSizeDefaultExtension;
+use Docuccino\Laravel\Integrations\Support\PaginatorPageParameter;
 use Docuccino\Laravel\Integrations\Support\RequestPageSizeKey;
 use Docuccino\Laravel\Registry\DefaultExtensions;
 use Docuccino\Laravel\Tests\Support\TraceScript;
@@ -144,31 +145,16 @@ it("leaves a default a higher layer wrote alone, since it is that author's state
         engine: new StubTypeEngine,
         document: new DocumentConfig('default', []),
     );
-    PageSizeDefaultExtension::record($context, new RequestPageSizeKey('per_page', 50));
-
     $operation = new OperationDraft;
+    $operation->state(PaginatorPageParameter::size(Contribution::integration('api-resources'), new RequestPageSizeKey('per_page', 50)));
     $schema = $operation->parameter('query', 'per_page')->schema();
-    $schema->set('type', 'integer', Contribution::integration('api-resources'));
     $schema->set('default', 50, Contribution::attribute());
     $schema->set('maximum', 20, Contribution::integration('form-request'));
 
     (new PageSizeDefaultExtension)->handle($operation, $context);
 
     expect($schema->resolvedField('default'))->toBe(50)
-        ->and($operation->freeze()->parameters[0]->toArray())->not->toHaveKey('description');
-});
-
-it('records nothing for a size read without a literal fallback', function (): void {
-    $context = new RouteContext(
-        route: new RouteDescriptor(['GET'], 'api/articles'),
-        actionRef: new ActionRef('', 'App\\Articles', 'index'),
-        attributes: new AttributeSet([]),
-        engine: new StubTypeEngine,
-        document: new DocumentConfig('default', []),
-    );
-    PageSizeDefaultExtension::record($context, new RequestPageSizeKey('per_page'));
-
-    expect($context->notes()->all())->toBe([]);
+        ->and($operation->freeze()->parameters[0]->toArray())->toHaveKey('description', 'Number of items per page.');
 });
 
 it('runs in every document, after the request phase has bounded the key', function (): void {

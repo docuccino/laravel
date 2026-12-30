@@ -10,7 +10,6 @@ use Docuccino\Laravel\Integrations\QueryBuilder\QbEntry;
 use Docuccino\Laravel\Integrations\QueryBuilder\QueryBuilderConfig;
 use Docuccino\Laravel\Integrations\QueryBuilder\QueryBuilderFacts;
 use Docuccino\Laravel\Integrations\QueryBuilder\QueryBuilderParameters;
-use Docuccino\Laravel\Integrations\Support\QueryParameterSpec;
 use Docuccino\Laravel\Integrations\Support\RequestPageSizeKey;
 
 /**
@@ -24,6 +23,8 @@ function enumColumnSchema(): array
         'type' => 'string',
         'enum' => ['draft', 'published', 'archived'],
         'x-enum-descriptions' => ['Not yet.', 'Live.', ''],
+        'x-enum-varnames' => ['Draft', 'Published', 'Archived'],
+        'x-enumNames' => ['Draft', 'Published', 'Archived'],
     ];
 }
 
@@ -55,7 +56,7 @@ it('expresses filters as flat bracketed params by default, with kind description
         $f->filters = [new QbEntry('status', 'exact'), new QbEntry('email', 'partial')];
     });
 
-    $byName = specsByName((new QueryBuilderParameters)->build($facts, bracketedPolicy()));
+    $byName = specsByName(publishedQueryBuilder($facts, bracketedPolicy()));
 
     expect(array_keys($byName))->toBe(['filter[status]', 'filter[email]']);
     expect($byName['filter[status]']->schema)->toBe(['type' => 'string'])
@@ -68,7 +69,7 @@ it('expresses filters as a single deepObject param under the deepObject policy',
         $f->filters = [new QbEntry('status', 'exact'), new QbEntry('email', 'partial')];
     });
 
-    $specs = (new QueryBuilderParameters)->build($facts, deepObjectPolicy());
+    $specs = publishedQueryBuilder($facts, deepObjectPolicy());
 
     expect($specs)->toHaveCount(1);
     expect($specs[0]->name)->toBe('filter')
@@ -89,7 +90,7 @@ it('expresses sort as a comma-serialised enum array', function (): void {
         $f->defaultSorts = ['name'];
     });
 
-    $specs = (new QueryBuilderParameters)->build($facts, bracketedPolicy());
+    $specs = publishedQueryBuilder($facts, bracketedPolicy());
 
     expect($specs)->toHaveCount(1);
     expect($specs[0]->name)->toBe('sort')
@@ -114,7 +115,7 @@ it('composes several default sorts into an array default, a descending one as wr
         $f->defaultSorts = ['-issued_at', 'total'];
     });
 
-    $schema = (new QueryBuilderParameters)->build($facts, bracketedPolicy())[0]->schema;
+    $schema = publishedQueryBuilder($facts, bracketedPolicy())[0]->schema;
 
     expect($schema['default'])->toBe(['-issued_at', 'total'])
         ->and($schema['items']['enum'])->toContain('-issued_at');
@@ -131,7 +132,7 @@ it('drops a default sort outside its own enum into the description', function (a
         $f->defaultSorts = $defaults;
     });
 
-    $spec = (new QueryBuilderParameters)->build($facts, bracketedPolicy())[0];
+    $spec = publishedQueryBuilder($facts, bracketedPolicy())[0];
 
     if ($onSchema) {
         expect($spec->schema['default'])->toBe($defaults)
@@ -162,7 +163,7 @@ it('degrades every comma-form list under a custom delimiter', function (): void 
     });
     $config = new QueryBuilderConfig(delimiter: '|');
 
-    $byName = specsByName((new QueryBuilderParameters)->build($facts, bracketedPolicy(), $config));
+    $byName = specsByName(publishedQueryBuilder($facts, bracketedPolicy(), $config));
 
     expect($byName['sort']->schema)->toBe(['type' => 'string'])
         ->and($byName['sort']->style)->toBeNull()
@@ -175,7 +176,7 @@ it('degrades every comma-form list under a custom delimiter', function (): void 
         ->and($byName['filter[status]']->description)->toContain('Accepts a `|`-separated list of values (matched as `whereIn`).')
         ->and($byName['filter[status]']->description)->toContain('Values: draft, published, archived.');
 
-    $property = (new QueryBuilderParameters)->build($facts, deepObjectPolicy(), $config)[0]->schema['properties']['status'];
+    $property = publishedQueryBuilder($facts, deepObjectPolicy(), $config)[0]->schema['properties']['status'];
     expect($property['type'])->toBe('string')->and($property)->not->toHaveKey('items');
 });
 
@@ -186,7 +187,7 @@ it('emits single-value item schemas when an empty delimiter disables splitting',
     });
     $config = new QueryBuilderConfig(delimiter: '');
 
-    $byName = specsByName((new QueryBuilderParameters)->build($facts, bracketedPolicy(), $config));
+    $byName = specsByName(publishedQueryBuilder($facts, bracketedPolicy(), $config));
 
     // One value per request: the item enum IS the parameter's shape — decoration included — and no
     // list note is claimed.
@@ -213,11 +214,10 @@ it('reads a filter with its own delimiter under that delimiter, and every other 
             (new QbEntry('own', 'exact', internal: 'status', delimiter: $own))->withColumn(enumColumnSchema(), enumTyped: true),
         ];
     });
-    $parameters = new QueryBuilderParameters;
 
-    $byName = specsByName($parameters->build($facts, bracketedPolicy(), new QueryBuilderConfig(delimiter: $configured)));
-    $underOwn = specsByName($parameters->build($facts, bracketedPolicy(), new QueryBuilderConfig(delimiter: $own)));
-    $underConfigured = specsByName($parameters->build($facts, bracketedPolicy(), new QueryBuilderConfig(delimiter: $configured)));
+    $byName = specsByName(publishedQueryBuilder($facts, bracketedPolicy(), new QueryBuilderConfig(delimiter: $configured)));
+    $underOwn = specsByName(publishedQueryBuilder($facts, bracketedPolicy(), new QueryBuilderConfig(delimiter: $own)));
+    $underConfigured = specsByName(publishedQueryBuilder($facts, bracketedPolicy(), new QueryBuilderConfig(delimiter: $configured)));
 
     expect($byName['filter[own]']->schema)->toBe($schema)
         ->and($byName['filter[own]']->style)->toBe($style)
@@ -228,7 +228,7 @@ it('reads a filter with its own delimiter under that delimiter, and every other 
         ->and($byName['filter[status]']->schema)->not->toBe($schema)
         ->and($byName['sort']->schema)->toBe($underConfigured['sort']->schema);
 
-    $property = $parameters->build($facts, deepObjectPolicy(), new QueryBuilderConfig(delimiter: $configured))[0]->schema['properties']['own'];
+    $property = publishedQueryBuilder($facts, deepObjectPolicy(), new QueryBuilderConfig(delimiter: $configured))[0]->schema['properties']['own'];
     expect(array_diff_key($property, ['description' => true]))->toBe($schema);
 })->with([
     'a pipe under the comma is a string naming it' => [
@@ -256,11 +256,10 @@ it('publishes a filter without its own delimiter as a single value when splittin
             (new QbEntry('commas', 'exact', internal: 'status', delimiter: ','))->withColumn(enumColumnSchema(), enumTyped: true),
         ];
     });
-    $parameters = new QueryBuilderParameters;
 
-    $off = specsByName($parameters->build($facts, bracketedPolicy(), new QueryBuilderConfig(filterSplitting: false)));
-    $unsplit = specsByName($parameters->build($facts, bracketedPolicy(), new QueryBuilderConfig(delimiter: '')));
-    $on = specsByName($parameters->build($facts, bracketedPolicy(), new QueryBuilderConfig));
+    $off = specsByName(publishedQueryBuilder($facts, bracketedPolicy(), new QueryBuilderConfig(filterSplitting: false)));
+    $unsplit = specsByName(publishedQueryBuilder($facts, bracketedPolicy(), new QueryBuilderConfig(delimiter: '')));
+    $on = specsByName(publishedQueryBuilder($facts, bracketedPolicy(), new QueryBuilderConfig));
 
     expect($off['filter[status]']->schema)->toBe(enumColumnSchema())
         ->and($off['filter[status]']->style)->toBeNull()
@@ -288,7 +287,7 @@ it('degrades sort and include to plain strings on a pre-v7 package', function (i
     });
     $config = new QueryBuilderConfig(delimiter: '|', spatieMajor: $major);
 
-    $byName = specsByName((new QueryBuilderParameters)->build($facts, bracketedPolicy(), $config));
+    $byName = specsByName(publishedQueryBuilder($facts, bracketedPolicy(), $config));
 
     expect($byName['sort']->schema)->toBe(['type' => 'string'])
         ->and($byName['sort']->style)->toBeNull()
@@ -314,7 +313,7 @@ it('widens only the list an unresolved entry belongs to', function (string $buck
         $f->unresolvedLists = [$bucket => true];
     });
 
-    $byName = specsByName((new QueryBuilderParameters)->build($facts, bracketedPolicy()));
+    $byName = specsByName(publishedQueryBuilder($facts, bracketedPolicy()));
 
     foreach ($degraded as $name) {
         expect($byName[$name]->schema)->toBe(['type' => 'string'])
@@ -339,7 +338,7 @@ it('widens the deepObject fields properties of a partially recovered allow-list'
         $f->unresolvedLists = ['fields' => true];
     });
 
-    $specs = (new QueryBuilderParameters)->build($facts, deepObjectPolicy());
+    $specs = publishedQueryBuilder($facts, deepObjectPolicy());
 
     expect($specs[0]->schema['properties']['articles'])->toBe([
         'type' => 'string',
@@ -358,7 +357,7 @@ it('mints one form when the count and exists suffixes are the same, worded as th
     });
 
     $config = new QueryBuilderConfig(countSuffix: 'Tally', existsSuffix: 'Tally');
-    $items = (new QueryBuilderParameters)->build($facts, bracketedPolicy(), $config)[0]->schema['items'];
+    $items = publishedQueryBuilder($facts, bracketedPolicy(), $config)[0]->schema['items'];
 
     expect($items['enum'])->toBe(['customer', 'customerTally'])
         ->and($items['x-enum-descriptions'])->toBe(['', 'Count of related `customer` records.']);
@@ -370,7 +369,7 @@ it('strips the descending prefix off an allow-listed sort name and dedupes both 
         $f->sorts = [new QbEntry('-name', 'default'), new QbEntry('name', 'default')];
     });
 
-    $spec = (new QueryBuilderParameters)->build($facts, bracketedPolicy())[0];
+    $spec = publishedQueryBuilder($facts, bracketedPolicy())[0];
 
     // The description names the base too — "Sort by: -name, name" would restate the convention badly.
     expect($spec->schema['items']['enum'])->toBe(['name', '-name'])
@@ -382,7 +381,7 @@ it('expresses include as a comma-serialised enum array', function (): void {
         $f->includes = [new QbEntry('author', 'relationship'), new QbEntry('comments', 'relationship')];
     });
 
-    $specs = (new QueryBuilderParameters)->build($facts, bracketedPolicy());
+    $specs = publishedQueryBuilder($facts, bracketedPolicy());
 
     expect($specs[0]->name)->toBe('include')
         ->and($specs[0]->style)->toBe('form')
@@ -408,7 +407,7 @@ it('expands the include enum exactly as Spatie legalizes each allow-list entry',
         $f->includes = $includes;
     });
 
-    $specs = (new QueryBuilderParameters)->build($facts, bracketedPolicy(), $config ?? new QueryBuilderConfig);
+    $specs = publishedQueryBuilder($facts, bracketedPolicy(), $config ?? new QueryBuilderConfig);
 
     expect($specs[0]->schema['items']['enum'])->toBe($enum);
 })->with([
@@ -467,7 +466,7 @@ it('describes every include value when comment, docblock and derived text cover 
         $f->includes = [new QbEntry('entries', 'default')];
     });
 
-    $items = (new QueryBuilderParameters)->build($facts, bracketedPolicy(), describer: almanacDescriber())[0]->schema['items'];
+    $items = publishedQueryBuilder($facts, bracketedPolicy(), describer: almanacDescriber())[0]->schema['items'];
 
     expect($items['enum'])->toBe(['entries', 'entriesCount', 'entriesExists'])
         ->and($items['x-enumDescriptions'])->toBe([
@@ -487,7 +486,7 @@ it('lets an entry comment beat the relation docblock', function (): void {
         $f->includes = [(new QbEntry('entries', 'relationship'))->withColumn(null, enumTyped: false, comment: 'Entries, curated for the season.')];
     });
 
-    $items = (new QueryBuilderParameters)->build($facts, bracketedPolicy(), describer: almanacDescriber())[0]->schema['items'];
+    $items = publishedQueryBuilder($facts, bracketedPolicy(), describer: almanacDescriber())[0]->schema['items'];
 
     expect($items['x-enumDescriptions'])->toBe(['entries' => 'Entries, curated for the season.']);
 });
@@ -497,7 +496,7 @@ it('describes a dotted entry from its comment and the dot-less partial from its 
         $f->includes = [(new QbEntry('entries.notes', 'default'))->withColumn(null, enumTyped: false, comment: 'Each entry with its margin notes.')];
     });
 
-    $items = (new QueryBuilderParameters)->build($facts, bracketedPolicy(), describer: almanacDescriber())[0]->schema['items'];
+    $items = publishedQueryBuilder($facts, bracketedPolicy(), describer: almanacDescriber())[0]->schema['items'];
 
     expect($items['enum'])->toBe(['entries', 'entriesCount', 'entriesExists', 'entries.notes'])
         ->and($items['x-enumDescriptions'])->toBe([
@@ -513,7 +512,7 @@ it('withholds the value-keyed map when one include value has no prose, keeping t
         $f->includes = [new QbEntry('entries', 'default'), new QbEntry('errata', 'relationship')];
     });
 
-    $items = (new QueryBuilderParameters)->build($facts, bracketedPolicy(), describer: almanacDescriber())[0]->schema['items'];
+    $items = publishedQueryBuilder($facts, bracketedPolicy(), describer: almanacDescriber())[0]->schema['items'];
 
     expect($items)->not->toHaveKey('x-enumDescriptions')
         ->and($items['x-enum-descriptions'])->toBe([
@@ -529,7 +528,7 @@ it('emits no description members at all when nothing has prose', function (): vo
         $f->includes = [new QbEntry('errata', 'relationship')];
     });
 
-    $items = (new QueryBuilderParameters)->build($facts, bracketedPolicy(), describer: almanacDescriber())[0]->schema['items'];
+    $items = publishedQueryBuilder($facts, bracketedPolicy(), describer: almanacDescriber())[0]->schema['items'];
 
     expect($items)->not->toHaveKey('x-enumDescriptions')
         ->and($items)->not->toHaveKey('x-enum-descriptions');
@@ -540,7 +539,7 @@ it('describes sort values from comment or @property prose, marking the descendin
         $f->sorts = [new QbEntry('title', 'default')];
     });
 
-    $items = (new QueryBuilderParameters)->build($facts, bracketedPolicy(), describer: almanacDescriber())[0]->schema['items'];
+    $items = publishedQueryBuilder($facts, bracketedPolicy(), describer: almanacDescriber())[0]->schema['items'];
 
     expect($items['x-enumDescriptions'])->toBe([
         'title' => 'The almanac\'s display title.',
@@ -556,7 +555,7 @@ it('lets a sort comment beat the @property prose and gaps an undescribed sibling
         ];
     });
 
-    $items = (new QueryBuilderParameters)->build($facts, bracketedPolicy(), describer: almanacDescriber())[0]->schema['items'];
+    $items = publishedQueryBuilder($facts, bracketedPolicy(), describer: almanacDescriber())[0]->schema['items'];
 
     expect($items)->not->toHaveKey('x-enumDescriptions')
         ->and($items['x-enum-descriptions'])->toBe(['Alphabetical.', 'Alphabetical. (descending)', '', '']);
@@ -567,8 +566,8 @@ it('emits neither names nor descriptions under a legacy package or the none nami
         $f->sorts = [new QbEntry('title', 'default')];
     });
 
-    $legacy = (new QueryBuilderParameters)->build($facts, bracketedPolicy(), new QueryBuilderConfig(spatieMajor: 6), almanacDescriber())[0];
-    $none = (new QueryBuilderParameters)->build($facts, new RepresentationPolicy(enumNaming: 'none'), describer: almanacDescriber())[0];
+    $legacy = publishedQueryBuilder($facts, bracketedPolicy(), new QueryBuilderConfig(spatieMajor: 6), almanacDescriber())[0];
+    $none = publishedQueryBuilder($facts, new RepresentationPolicy(enumNaming: 'none'), describer: almanacDescriber())[0];
 
     expect($legacy->schema)->toBe(['type' => 'string'])
         ->and($none->schema['items'])->not->toHaveKey('x-enum-varnames')
@@ -591,7 +590,7 @@ it('expresses each sparse-fieldset group as a comma-serialised enum of its colum
         ];
     });
 
-    $byName = specsByName((new QueryBuilderParameters)->build($facts, bracketedPolicy()));
+    $byName = specsByName(publishedQueryBuilder($facts, bracketedPolicy()));
 
     expect(array_keys($byName))->toBe(['fields[articles]', 'fields[author]']);
     expect($byName['fields[articles]']->style)->toBe('form')
@@ -603,12 +602,26 @@ it('expresses each sparse-fieldset group as a comma-serialised enum of its colum
         ->and($byName['fields[author]']->schema['items']['enum'])->toBe(['name']);
 });
 
+it('publishes a field of the group Spatie calls `_` beside the bare ones, which are of that group', function (): void {
+    $facts = factsWith(function (QueryBuilderFacts $f): void {
+        $f->fields = [new QbEntry('id', 'field'), new QbEntry('_.name', 'field')];
+    });
+
+    $bracketed = publishedQueryBuilder($facts, bracketedPolicy());
+    $object = publishedQueryBuilder($facts, deepObjectPolicy());
+
+    expect(array_column($bracketed, 'name'))->toBe(['fields'])
+        ->and($bracketed[0]->schema['items']['enum'])->toBe(['id', 'name'])
+        ->and(array_keys($object[0]->schema['properties']))->toBe(['_'])
+        ->and($object[0]->schema['properties']['_']['items']['enum'])->toBe(['id', 'name']);
+});
+
 it('groups a bare field under the unbracketed fields name and describes it from its @property prose', function (): void {
     $facts = factsWith(function (QueryBuilderFacts $f): void {
         $f->fields = [new QbEntry('title', 'field'), new QbEntry('issued_at', 'field')];
     });
 
-    $byName = specsByName((new QueryBuilderParameters)->build($facts, bracketedPolicy(), describer: almanacDescriber()));
+    $byName = specsByName(publishedQueryBuilder($facts, bracketedPolicy(), describer: almanacDescriber()));
 
     expect(array_keys($byName))->toBe(['fields']);
     // `issued_at` has no @property prose, so the value-keyed map is withheld and the array carries the gap.
@@ -626,7 +639,7 @@ it('lets a fields entry comment beat the column prose, and leaves prefixed group
         ];
     });
 
-    $byName = specsByName((new QueryBuilderParameters)->build($facts, bracketedPolicy(), describer: almanacDescriber()));
+    $byName = specsByName(publishedQueryBuilder($facts, bracketedPolicy(), describer: almanacDescriber()));
 
     expect($byName['fields']->schema['items']['x-enumDescriptions'])->toBe(['title' => 'The short display title.'])
         // The author group's `title` is a RELATED table's column; @property prose belongs to the
@@ -640,7 +653,7 @@ it('splits a fields entry on its last dot, mirroring how Spatie keys the request
         $f->fields = [new QbEntry('schema.articles.title', 'field')];
     });
 
-    $byName = specsByName((new QueryBuilderParameters)->build($facts, bracketedPolicy()));
+    $byName = specsByName(publishedQueryBuilder($facts, bracketedPolicy()));
 
     expect(array_keys($byName))->toBe(['fields[schema.articles]'])
         ->and($byName['fields[schema.articles]']->schema['items']['enum'])->toBe(['title']);
@@ -651,7 +664,7 @@ it('degrades every sparse-fieldset group like the other lists', function (QueryB
         $f->fields = [new QbEntry('articles.title', 'field'), new QbEntry('articles.body', 'field')];
     });
 
-    $spec = specsByName((new QueryBuilderParameters)->build($facts, bracketedPolicy(), $config))['fields[articles]'];
+    $spec = specsByName(publishedQueryBuilder($facts, bracketedPolicy(), $config))['fields[articles]'];
 
     expect($spec->schema)->toBe($schema)
         ->and($spec->description)->toBe($description)
@@ -679,7 +692,7 @@ it('groups sparse fields into a single deepObject fields param whose properties 
         $f->fields = [new QbEntry('title', 'field'), new QbEntry('articles.title', 'field'), new QbEntry('author.name', 'field')];
     });
 
-    $specs = (new QueryBuilderParameters)->build($facts, deepObjectPolicy(), describer: almanacDescriber());
+    $specs = publishedQueryBuilder($facts, deepObjectPolicy(), describer: almanacDescriber());
 
     expect($specs)->toHaveCount(1);
     expect($specs[0]->name)->toBe('fields')
@@ -702,7 +715,7 @@ it('adds the selector the terminal reads, under the name that terminal was given
         $f->pageKey = $pageKey;
     });
 
-    expect(array_keys(specsByName((new QueryBuilderParameters)->build($facts, bracketedPolicy()))))->toBe($expectedNames);
+    expect(array_keys(specsByName(publishedQueryBuilder($facts, bracketedPolicy()))))->toBe($expectedNames);
 })->with([
     'length' => ['length', 'paginate', 'page', ['page']],
     'simple' => ['simple', 'simplePaginate', 'page', ['page']],
@@ -722,7 +735,7 @@ it('never claims a page-size key, which the terminal takes from the call site an
         $f->pageKey = 'page';
     });
 
-    expect(specsByName((new QueryBuilderParameters)->build($facts, bracketedPolicy())))->not->toHaveKey('per_page');
+    expect(specsByName(publishedQueryBuilder($facts, bracketedPolicy())))->not->toHaveKey('per_page');
 });
 
 it('adds the page-size key the trace proved the endpoint reads, beside the page key', function (?int $default, array $expectedSchema): void {
@@ -734,7 +747,7 @@ it('adds the page-size key the trace proved the endpoint reads, beside the page 
         $f->pageSize = new RequestPageSizeKey('per_page', $default);
     });
 
-    $byName = specsByName((new QueryBuilderParameters)->build($facts, bracketedPolicy()));
+    $byName = specsByName(publishedQueryBuilder($facts, bracketedPolicy()));
 
     expect(array_keys($byName))->toBe(['page', 'per_page'])
         ->and($byName['per_page']->schema)->toBe($expectedSchema)
@@ -756,12 +769,12 @@ it('names the app\'s own page-size key, never the one Laravel happens to spell',
         $f->pageSize = new RequestPageSizeKey('limit');
     });
 
-    expect(array_keys(specsByName((new QueryBuilderParameters)->build($facts, bracketedPolicy()))))
+    expect(array_keys(specsByName(publishedQueryBuilder($facts, bracketedPolicy()))))
         ->toBe(['page', 'limit']);
 });
 
 it('contributes nothing when no facts were recovered', function (): void {
-    expect((new QueryBuilderParameters)->build(new QueryBuilderFacts, bracketedPolicy()))->toBe([]);
+    expect(publishedQueryBuilder(new QueryBuilderFacts, bracketedPolicy()))->toBe([]);
 });
 
 // --- Enum-cast / column-typed exact filters (comma/whereIn array modelling, feature 1) ---
@@ -771,7 +784,7 @@ it('models an enum-typed exact filter as a comma-serialised array in the bracket
         $f->filters = [(new QbEntry('status', 'exact'))->withColumn(enumColumnSchema(), enumTyped: true)];
     });
 
-    $byName = specsByName((new QueryBuilderParameters)->build($facts, bracketedPolicy()));
+    $byName = specsByName(publishedQueryBuilder($facts, bracketedPolicy()));
 
     // Comma form: array of the enum values, style form + explode false serialises to `filter[status]=a,b`.
     expect($byName['filter[status]']->schema)->toBe(['type' => 'array', 'items' => enumColumnSchema()])
@@ -785,7 +798,7 @@ it('models an enum-typed exact filter as an array property under the deepObject 
         $f->filters = [(new QbEntry('status', 'exact'))->withColumn(enumColumnSchema(), enumTyped: true)];
     });
 
-    $specs = (new QueryBuilderParameters)->build($facts, deepObjectPolicy());
+    $specs = publishedQueryBuilder($facts, deepObjectPolicy());
 
     expect($specs[0]->schema['properties']['status'])->toBe([
         'type' => 'array',
@@ -799,7 +812,7 @@ it('emits a native (non-enum) cast schema as its scalar type keeping the plain-s
         $f->filters = [(new QbEntry('active', 'exact'))->withColumn(['type' => 'boolean'], enumTyped: false)];
     });
 
-    $byName = specsByName((new QueryBuilderParameters)->build($facts, bracketedPolicy()));
+    $byName = specsByName(publishedQueryBuilder($facts, bracketedPolicy()));
 
     // No array wrapping, no whereIn note, no style override — churn control for non-enum filters.
     expect($byName['filter[active]']->schema)->toBe(['type' => 'boolean'])
@@ -818,8 +831,8 @@ it('leaves an untypable filter untyped only where the kind is user code', functi
         $f->filters = [new QbEntry('thing', $kind)];
     });
 
-    $bracketed = specsByName((new QueryBuilderParameters)->build($facts, bracketedPolicy()))['filter[thing]']->schema;
-    $property = (new QueryBuilderParameters)->build($facts, deepObjectPolicy())[0]->schema['properties']['thing'];
+    $bracketed = specsByName(publishedQueryBuilder($facts, bracketedPolicy()))['filter[thing]']->schema;
+    $property = publishedQueryBuilder($facts, deepObjectPolicy())[0]->schema['properties']['thing'];
 
     expect($bracketed['type'] ?? null)->toBe($type)
         ->and($property['type'] ?? null)->toBe($type)
@@ -856,7 +869,7 @@ it('leaves an untypable filter untyped only where the kind is user code', functi
  * published as a value the schema itself calls invalid.
  */
 it('publishes a filter default as an instance of the schema beside it, and in prose where it cannot be', function (QbEntry $filter, string $delimiter, ?array $default, string $notes): void {
-    $byName = specsByName((new QueryBuilderParameters)->build(
+    $byName = specsByName(publishedQueryBuilder(
         factsWith(function (QueryBuilderFacts $f) use ($filter): void {
             $f->filters = [$filter];
         }),
@@ -942,13 +955,14 @@ it('publishes a filter default inside the deepObject property it belongs to, as 
         ];
     });
 
-    $spec = (new QueryBuilderParameters)->build($facts, deepObjectPolicy())[0];
+    $spec = publishedQueryBuilder($facts, deepObjectPolicy())[0];
     $properties = $spec->schema['properties'];
 
     expect($properties['status']['default'])->toBe(['published'])
         ->and($properties['score'])->not->toHaveKey('default')
         ->and($properties['score']['description'])->toBe('Exact match on `score`. Defaults to `10`, `20`.')
-        ->and($spec->propertyNotes['score'])->toBe('Defaults to `10`, `20`.');
+        // Said again beneath a description an author writes, which the schema's own prose would be replaced by.
+        ->and(array_column((new QueryBuilderParameters)->build($facts, Contribution::integration('query-builder')), 'paraphrased', 'name')['score'])->toBe(['Defaults to `10`, `20`.']);
 });
 
 it('appends the nullable note to the description without adding a null enum case', function (): void {
@@ -958,7 +972,7 @@ it('appends the nullable note to the description without adding a null enum case
         ];
     });
 
-    $byName = specsByName((new QueryBuilderParameters)->build($facts, bracketedPolicy()));
+    $byName = specsByName(publishedQueryBuilder($facts, bracketedPolicy()));
 
     expect($byName['filter[status]']->description)
         ->toBe('Exact match on `status`. Accepts a comma-separated list of values (matched as `whereIn`). An empty value matches rows that have no value.')
@@ -986,7 +1000,7 @@ it('says what an empty value does only for the filter kind where it matches rows
         $f->filters = [new QbEntry('status', $kind, nullable: true)];
     });
 
-    $description = specsByName((new QueryBuilderParameters)->build($facts, bracketedPolicy()))['filter[status]']->description;
+    $description = specsByName(publishedQueryBuilder($facts, bracketedPolicy()))['filter[status]']->description;
 
     expect(str_contains((string) $description, 'An empty value matches rows that have no value.'))->toBe($kind === 'exact')
         ->and((string) $description)->not->toContain('null');
@@ -999,7 +1013,7 @@ it('says nothing about an empty value for an exact match through a relation', fu
         $f->filters = [new QbEntry('author', 'exact', internal: 'author.name', nullable: true)];
     });
 
-    expect(specsByName((new QueryBuilderParameters)->build($facts, bracketedPolicy()))['filter[author]']->description)
+    expect(specsByName(publishedQueryBuilder($facts, bracketedPolicy()))['filter[author]']->description)
         ->toBe('Exact match on `author`.');
 });
 
@@ -1008,7 +1022,7 @@ it('uses a leading comment as the description, overriding the kind sentence', fu
         $f->filters = [new QbEntry('status', 'exact', comment: 'The lifecycle status.')];
     });
 
-    $byName = specsByName((new QueryBuilderParameters)->build($facts, bracketedPolicy()));
+    $byName = specsByName(publishedQueryBuilder($facts, bracketedPolicy()));
 
     expect($byName['filter[status]']->description)->toBe('The lifecycle status.');
 });
@@ -1022,7 +1036,7 @@ it('follows the package config renamed parameter names', function (): void {
     });
 
     $config = new QueryBuilderConfig(filter: 'f', sort: 's', include: 'inc', fields: 'flds');
-    $names = array_map(static fn (QueryParameterSpec $s): string => $s->name, (new QueryBuilderParameters)->build($facts, bracketedPolicy(), $config));
+    $names = array_map(static fn (object $s): string => $s->name, publishedQueryBuilder($facts, bracketedPolicy(), $config));
 
     expect($names)->toBe(['f[status]', 's', 'inc', 'flds[articles]']);
 });
@@ -1034,7 +1048,7 @@ it('expresses the trashed filter as a fixed with/only enum in both policies', fu
         $f->filters = [new QbEntry('trashed', 'trashed')];
     });
 
-    $schema = $extract((new QueryBuilderParameters)->build($facts, $policy));
+    $schema = $extract(publishedQueryBuilder($facts, $policy));
 
     expect($schema['type'])->toBe('string')
         ->and($schema['enum'])->toBe(['with', 'only']);
@@ -1048,7 +1062,7 @@ it('describes the trashed filter with its with/only/omit contract', function ():
         $f->filters = [new QbEntry('trashed', 'trashed')];
     });
 
-    $byName = specsByName((new QueryBuilderParameters)->build($facts, bracketedPolicy()));
+    $byName = specsByName(publishedQueryBuilder($facts, bracketedPolicy()));
 
     expect($byName['filter[trashed]']->description)->toContain('with')
         ->and($byName['filter[trashed]']->description)->toContain('only')
@@ -1062,7 +1076,7 @@ it('models a scope/callback enum column as a SINGLE enum value, not a whereIn ar
         $f->filters = [(new QbEntry('status', $kind))->withColumn(enumColumnSchema(), enumTyped: false)];
     });
 
-    $byName = specsByName((new QueryBuilderParameters)->build($facts, bracketedPolicy()));
+    $byName = specsByName(publishedQueryBuilder($facts, bracketedPolicy()));
 
     expect($byName['filter[status]']->schema)->toBe(enumColumnSchema())
         ->and($byName['filter[status]']->style)->toBeNull()
@@ -1074,7 +1088,7 @@ it('threads a custom-filter example onto the parameter in both policies', functi
         $f->filters = [(new QbEntry('score', 'custom'))->withColumn(['type' => 'integer'], enumTyped: false, comment: 'Minimum score.', example: 42)];
     });
 
-    [$example, $description] = $extract((new QueryBuilderParameters)->build($facts, $policy));
+    [$example, $description] = $extract(publishedQueryBuilder($facts, $policy));
 
     expect($example)->toBe(42)
         ->and($description)->toContain('Minimum score.');
@@ -1101,7 +1115,7 @@ it('describes every filter kind as a contract, degrading an unknown kind to the 
         $f->filters = [new QbEntry('thing', $kind)];
     });
 
-    $byName = specsByName((new QueryBuilderParameters)->build($facts, bracketedPolicy()));
+    $byName = specsByName(publishedQueryBuilder($facts, bracketedPolicy()));
 
     expect($byName['filter[thing]']->description)->toBe($expected);
 })->with([
@@ -1150,7 +1164,7 @@ it('merges configured kind sentences over the built-in table, kind by kind', fun
     });
 
     $config = (new QueryBuilderConfig)->withFilterDescriptions($configured);
-    $byName = specsByName((new QueryBuilderParameters)->build($facts, bracketedPolicy(), $config));
+    $byName = specsByName(publishedQueryBuilder($facts, bracketedPolicy(), $config));
 
     expect([
         $byName['filter[status]']->description,
@@ -1196,7 +1210,7 @@ it('interpolates %field% in a configured sentence, and only that', function (str
     });
 
     $config = (new QueryBuilderConfig)->withFilterDescriptions(['exact' => $sentence]);
-    $byName = specsByName((new QueryBuilderParameters)->build($facts, bracketedPolicy(), $config));
+    $byName = specsByName(publishedQueryBuilder($facts, bracketedPolicy(), $config));
 
     expect($byName['filter[status]']->description)->toBe($expected);
 })->with([
@@ -1223,7 +1237,7 @@ it('appends every note after a configured lead in the same order as after a defa
     });
 
     $config = (new QueryBuilderConfig)->withFilterDescriptions($sentence === '' ? [] : ['exact' => $sentence]);
-    $byName = specsByName((new QueryBuilderParameters)->build($facts, bracketedPolicy(), $config));
+    $byName = specsByName(publishedQueryBuilder($facts, bracketedPolicy(), $config));
 
     expect($byName['filter[status]']->description)->toBe($expected);
 })->with([
@@ -1239,7 +1253,7 @@ it('composes the custom-separator notes after a configured lead too', function (
     });
 
     $config = (new QueryBuilderConfig(delimiter: '|'))->withFilterDescriptions(['exact' => 'Matches `%field%` exactly.']);
-    $byName = specsByName((new QueryBuilderParameters)->build($facts, bracketedPolicy(), $config));
+    $byName = specsByName(publishedQueryBuilder($facts, bracketedPolicy(), $config));
 
     expect($byName['filter[status]']->description)->toBe(
         'Matches `status` exactly. Accepts a `|`-separated list of values (matched as `whereIn`). Values: draft, published, archived.',
@@ -1259,7 +1273,7 @@ it('lets an entry comment beat a configured kind sentence', function (): void {
     });
 
     $config = (new QueryBuilderConfig)->withFilterDescriptions(['exact' => 'Matches `%field%` exactly.']);
-    $byName = specsByName((new QueryBuilderParameters)->build($facts, bracketedPolicy(), $config));
+    $byName = specsByName(publishedQueryBuilder($facts, bracketedPolicy(), $config));
 
     expect($byName['filter[status]']->description)->toBe('The lifecycle stage of the invoice.')
         ->and($byName['filter[email]']->description)->toBe('Matches `email` exactly.');
@@ -1280,8 +1294,8 @@ it('emits identical parameters with no configuration and with an empty one', fun
         $f->sorts = [new QbEntry('name', 'default')];
     });
 
-    $bare = (new QueryBuilderParameters)->build($facts, $policy);
-    $empty = (new QueryBuilderParameters)->build($facts, $policy, (new QueryBuilderConfig)->withFilterDescriptions([]));
+    $bare = publishedQueryBuilder($facts, $policy);
+    $empty = publishedQueryBuilder($facts, $policy, (new QueryBuilderConfig)->withFilterDescriptions([]));
 
     expect($empty)->toEqual($bare);
 })->with([
@@ -1302,8 +1316,8 @@ it('builds the same description whatever order the configured kinds were written
         $config = (new QueryBuilderConfig)->withFilterDescriptions($configured);
 
         return array_map(
-            static fn (QueryParameterSpec $spec): ?string => $spec->description,
-            specsByName((new QueryBuilderParameters)->build($facts, bracketedPolicy(), $config)),
+            static fn (object $spec): ?string => $spec->description,
+            specsByName(publishedQueryBuilder($facts, bracketedPolicy(), $config)),
         );
     };
 
@@ -1323,7 +1337,7 @@ it('names the public filter key in the prose, never the internal column', functi
         $f->filters = [new QbEntry('status', 'exact', internal: 'status_code')];
     });
 
-    $description = specsByName((new QueryBuilderParameters)->build($facts, bracketedPolicy()))['filter[status]']->description;
+    $description = specsByName(publishedQueryBuilder($facts, bracketedPolicy()))['filter[status]']->description;
 
     expect($description)->toBe('Exact match on `status`.')
         ->and($description)->not->toContain('status_code');
@@ -1337,7 +1351,7 @@ it('names the public filter key in the prose, never the internal column', functi
  * that was not is how "Include related resources: author, author." shipped next to `enum: [author]`.
  */
 it('publishes a repeated allow-list value once, in the enum, the names and the prose', function (callable $mutate, string $parameter, array $enum, array $names, string $description): void {
-    $byName = specsByName((new QueryBuilderParameters)->build(factsWith($mutate), bracketedPolicy()));
+    $byName = specsByName(publishedQueryBuilder(factsWith($mutate), bracketedPolicy()));
     $spec = $byName[$parameter];
 
     $items = $spec->schema['items'] ?? $spec->schema;
@@ -1385,9 +1399,9 @@ it('describes a filter registered twice as no more than a filter where the two d
         $f->filters = [...$filters, new QbEntry('other', 'exact')];
     });
     $published = static function (RepresentationPolicy $policy) use ($facts): array {
-        $operation = new OperationDraft;
-        foreach ((new QueryBuilderParameters)->build($facts, $policy) as $spec) {
-            $spec->applyTo($operation->parameter('query', $spec->name), Contribution::integration('query-builder'));
+        $operation = new OperationDraft($policy);
+        foreach ((new QueryBuilderParameters)->build($facts, Contribution::integration('query-builder')) as $fact) {
+            $operation->state($fact);
         }
         // What is written over a description keeps the notes beneath it, so they show whose they are.
         (new DeepObjectMembers($operation))->schemaFor('filter[status]')?->set('description', 'Of the author.', Contribution::attribute());
@@ -1489,7 +1503,7 @@ it('says how a filter registered twice matches only where the two are the same',
 
     $config = (new QueryBuilderConfig)->withFilterDescriptions(['callback' => 'Runs our own code.']);
 
-    expect(specsByName((new QueryBuilderParameters)->build($facts, bracketedPolicy(), $config))['filter[status]']->description)->toBe($description);
+    expect(specsByName(publishedQueryBuilder($facts, bracketedPolicy(), $config))['filter[status]']->description)->toBe($description);
 })->with([
     'the same twice' => [[new QbEntry('status', 'exact', comment: 'Its state.'), new QbEntry('status', 'exact', comment: 'Its state.')], 'Its state.'],
     'two matches' => [[new QbEntry('status', 'exact'), new QbEntry('status', 'partial')], 'Filters the result set by `status`.'],
@@ -1504,7 +1518,7 @@ it('describes a sort or an include registered twice by the first', function (str
     });
 
     foreach ([bracketedPolicy(), deepObjectPolicy()] as $policy) {
-        $spec = specsByName((new QueryBuilderParameters)->build($facts, $policy))[$parameter];
+        $spec = specsByName(publishedQueryBuilder($facts, $policy))[$parameter];
         expect($spec->schema['items']['x-enumDescriptions']['author'])->toBe('The first.');
     }
 })->with([

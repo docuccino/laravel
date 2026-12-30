@@ -7,8 +7,8 @@ namespace Docuccino\Laravel\Versioning;
 use Docuccino\Core\Diagnostics\Diagnostic;
 use Docuccino\Core\Diagnostics\Severity;
 use Docuccino\Core\Extensions\Schema\EnumDecoration;
+use Docuccino\Core\Extensions\Schema\ListValueNames;
 use Docuccino\Core\Identity\IdentityGenerator;
-use Docuccino\Laravel\Support\ListValueNames;
 
 /**
  * The two value-set verbs as the transformer applies them, which is one edit with a switch: whether the

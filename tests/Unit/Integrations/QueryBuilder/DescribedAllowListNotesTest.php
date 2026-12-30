@@ -29,11 +29,11 @@ function allowListParameters(string $delimiter, string $style, array $attributes
     $facts->includes = [new QbEntry('posts', 'default')];
     $facts->fields = [new QbEntry('id', 'default'), new QbEntry('posts.title', 'default')];
 
-    return attributeParameters($attributes, static function (OperationDraft $operation) use ($facts, $delimiter, $style): void {
-        foreach ((new QueryBuilderParameters)->build($facts, new RepresentationPolicy(filterStyle: $style), new QueryBuilderConfig(delimiter: $delimiter)) as $spec) {
-            $spec->applyTo($operation->parameter('query', $spec->name), Contribution::integration('query-builder'));
+    return attributeParameters($attributes, static function (OperationDraft $operation) use ($facts, $delimiter): void {
+        foreach ((new QueryBuilderParameters)->build($facts, Contribution::integration('query-builder'), new QueryBuilderConfig(delimiter: $delimiter)) as $fact) {
+            $operation->state($fact);
         }
-    });
+    }, new RepresentationPolicy(filterStyle: $style));
 }
 
 it('keeps what an allow-list settles beneath the description its author writes', function (string $delimiter, string $parameter, string $facts): void {
@@ -81,8 +81,8 @@ it('keeps one integration\'s facts beneath another integration\'s description of
     $facts = new QueryBuilderFacts;
     $facts->includes = [new QbEntry('posts', 'default')];
     $queryBuilder = static function (OperationDraft $operation) use ($facts): void {
-        foreach ((new QueryBuilderParameters)->build($facts, new RepresentationPolicy) as $spec) {
-            $spec->applyTo($operation->parameter('query', $spec->name), Contribution::integration('query-builder'));
+        foreach ((new QueryBuilderParameters)->build($facts, Contribution::integration('query-builder')) as $fact) {
+            $operation->state($fact);
         }
     };
 

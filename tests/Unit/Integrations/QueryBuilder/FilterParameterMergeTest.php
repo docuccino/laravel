@@ -33,12 +33,12 @@ function mergedFilterParameters(array $filters, string $representation): array
 {
     $policy = new RepresentationPolicy(filterStyle: $representation);
 
-    $op = new OperationDraft;
+    $op = new OperationDraft($policy);
     $facts = new QueryBuilderFacts;
     $facts->filters = $filters;
 
-    foreach ((new QueryBuilderParameters)->build($facts, $policy) as $spec) {
-        $spec->applyTo($op->parameter('query', $spec->name), Contribution::integration('query-builder'));
+    foreach ((new QueryBuilderParameters)->build($facts, Contribution::integration('query-builder')) as $fact) {
+        $op->state($fact);
     }
 
     // The validation side: the app validates the co-required filters in a separate method.

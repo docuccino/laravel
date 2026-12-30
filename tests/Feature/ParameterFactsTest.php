@@ -104,8 +104,13 @@ beforeEach(function (): void {
 
     $documents = [];
     foreach (['path', 'declared', 'found', 'headers'] as $key) {
-        $documents[$key] = ['info' => ['title' => $key, 'version' => '1.0.0'], 'routes' => ['include' => ["api/{$key}/*"]]];
+        $documents[$key] = ['info' => ['title' => $key, 'version' => '1.0.0'], 'routes' => ['include' => ["api/{$key}/*"], 'exclude' => ['api/declared/objects/*']]];
     }
+    $documents['objects'] = [
+        'info' => ['title' => 'objects', 'version' => '1.0.0'],
+        'routes' => ['include' => ['api/declared/objects/*']],
+        'representation' => ['filters' => 'deepObject'],
+    ];
     setDocuments($documents);
 });
 
@@ -113,7 +118,7 @@ beforeEach(function (): void {
 it('sends few types whole, and each for a reason that is known', function (): void {
     $literal = [];
     $typed = 0;
-    foreach (['path', 'declared', 'found', 'headers'] as $key) {
+    foreach (['path', 'declared', 'objects', 'found', 'headers'] as $key) {
         foreach (json_decode(BundledBuild::collect($key)[0], true)['operations'] as $operation) {
             foreach ($operation['facts'] as $fact) {
                 $typed += isset($fact['type']) || isset($fact['schema']) ? 1 : 0;
@@ -126,8 +131,6 @@ it('sends few types whole, and each for a reason that is known', function (): vo
 
     expect($typed)->toBeGreaterThan(50)
         ->and(array_keys($literal))->toBe([
-            // Its values have names, which are the core's to give once it names an enum itself.
-            '{"type":"string","enum":["draft","published"],"x-enum-varnames":["Draft","Published"],"x-enumNames":["Draft","Published"]}',
             // Members of an object written in place.
             '{"type":"object","properties":{"x":{"type":"integer"},"y":{"type":"integer"}},"required":["x"]}',
         ]);
@@ -142,6 +145,7 @@ it('builds the same document from its facts, cold, warm and in parallel', functi
 })->with([
     'of a path' => ['path', ['route-binding.untyped', 'route-constraint.unportable']],
     'declared by an author' => ['declared', []],
+    'declared by an author of an object' => ['objects', []],
     'found of what an action returns' => ['found', []],
     'read off a request' => ['headers', []],
 ]);
@@ -174,9 +178,11 @@ it('builds another document from a bundle with none of the facts', function (str
 
 /** The first declaration of a part is the one published, and the trail lists what it overruled as it was written. */
 it('keeps what a class says beneath what its action says', function (): void {
-    $paths = json_decode(BundledBuild::from(BundledBuild::collect('declared')[0], 'declared')[0], true)['paths'];
-    $plain = paramsByName($paths['/api/declared/plain/both']['get']);
-    $objects = paramsByName($paths['/api/declared/objects/both']['get']);
+    // Both written before either is read back, since reading one stands in for whatever finds the parameters.
+    $bundles = ['plain' => BundledBuild::collect('declared')[0], 'objects' => BundledBuild::collect('objects')[0]];
+    $both = static fn (string $key, string $filter): array => paramsByName(json_decode(BundledBuild::from($bundles[$filter], $key)[0], true)['paths']["/api/declared/{$filter}/both"]['get']);
+    $plain = $both('declared', 'plain');
+    $objects = $both('objects', 'objects');
     $overrode = static fn (array $of): array => array_map(
         static fn (array $entry): array => [$entry['field'], $entry['value'] ?? null],
         $of['x-docuccino']['provenance'][0]['overrode'],
@@ -190,14 +196,14 @@ it('keeps what a class says beneath what its action says', function (): void {
         ->and($overrode($plain['X-Tenant']))->toBe([['required', true], ['description', 'Of the class.']])
         ->and($objects)->not->toHaveKey('filter[status]')
         ->and($objects['filter']['schema']['properties']['status'])->toMatchArray(['type' => 'string', 'description' => 'Of the action.', 'example' => 'draft'])
-        // One list holds every member that is required, and there what is said last is what holds.
-        ->and($objects['filter']['schema']['required'])->toBe(['status']);
+        // One list holds every member that is required, and the action takes this one off it.
+        ->and($objects['filter']['schema'])->not->toHaveKey('required');
 });
 
 /** What replaces an object takes its members away, and leaves standing which of them the author requires. */
 it('lets an object declared after its members replace them', function (string $action, array $schema): void {
-    [$json, $direct] = BundledBuild::collect('declared');
-    foreach ([$direct[0], BundledBuild::from($json, 'declared')[0]] as $document) {
+    [$json, $direct] = BundledBuild::collect('objects');
+    foreach ([$direct[0], BundledBuild::from($json, 'objects')[0]] as $document) {
         $filter = paramsByName(json_decode($document, true)['paths']["/api/declared/objects/{$action}"]['get'])['filter']['schema'];
         unset($filter['x-docuccino'], $filter['properties']['status']['x-docuccino']);
 
@@ -205,7 +211,7 @@ it('lets an object declared after its members replace them', function (string $a
     }
 })->with([
     'an object' => ['thenObjectAlone', ['type' => 'object', 'properties' => ['x' => ['type' => 'integer'], 'y' => ['type' => 'integer']], 'required' => ['x', 'status']]],
-    'an object, and a member again' => ['thenObject', ['type' => 'object', 'properties' => ['status' => []], 'required' => ['x', 'status', 'kept']]],
+    'an object, and a member again' => ['thenObject', ['type' => 'object', 'properties' => ['status' => []], 'required' => ['x', 'kept']]],
     'text' => ['thenString', ['type' => 'string', 'required' => ['status']]],
     'either of two types' => ['thenUnion', ['anyOf' => [['type' => 'integer'], ['type' => 'string']], 'required' => ['status']]],
 ]);
@@ -235,7 +241,7 @@ it('makes the same parameters from the facts an operation is left with', functio
     $replayed = [];
     foreach (glob($directory.'/*.json') ?: [] as $file) {
         $fragment = json_decode((string) file_get_contents($file), true)['fragment'];
-        if (! str_starts_with($fragment['path'], '/api/declared/plain/') || str_contains($fragment['path'], 'every')) {
+        if (str_contains($fragment['path'], 'every')) {
             continue;
         }
 
@@ -260,7 +266,6 @@ it('makes the same parameters from the facts an operation is left with', functio
 
 /** What a value a request may send is has to be the same set, however the fact of it was written. */
 it('states a closed set of values whole, and no set it could not read', function (): void {
-    setDocuments(['path' => [...documentSettings('path'), 'representation' => ['enums' => ['naming' => 'none']]]]);
     $facts = [];
     foreach (json_decode(BundledBuild::collect('path')[0], true)['operations'] as $operation) {
         $facts[basename(dirname($operation['path']))] = $operation['facts'];

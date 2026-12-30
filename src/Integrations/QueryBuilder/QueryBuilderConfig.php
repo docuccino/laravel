@@ -228,12 +228,6 @@ final readonly class QueryBuilderConfig
         return ! $this->legacyPackage() && ($this->splitsOnComma() || $this->delimiter === '');
     }
 
-    /** The bracketed `filter[<name>]`-style key for a filter member. */
-    public function filterKey(string $name): string
-    {
-        return sprintf('%s[%s]', $this->filter, $name);
-    }
-
     /** The bracketed `fields[<type>]`-style key for a sparse-fieldset member. */
     public function fieldsKey(string $type): string
     {

@@ -16,6 +16,7 @@ use Docuccino\Core\Extensions\Contracts\OperationPhase;
 use Docuccino\Core\Extensions\Ordering\ExtensionOrder;
 use Docuccino\Core\Extensions\Ordering\Priorities;
 use Docuccino\Core\Extensions\Schema\EnumReflection;
+use Docuccino\Core\Extensions\Schema\ListValueNames;
 use Docuccino\Core\Extensions\Validation\ResponseDraftApplier;
 use Docuccino\Core\Inference\ClassMetadata;
 use Docuccino\Core\Inference\ClassRef;
@@ -27,20 +28,18 @@ use Docuccino\Core\Patch\Contribution;
 use Docuccino\Core\Provenance\Source;
 use Docuccino\Core\TypeGrammar\TypeStringParser;
 use Docuccino\Laravel\Integrations\Eloquent\CastSchema;
-use Docuccino\Laravel\Integrations\Support\PageSizeDefaultExtension;
 use Docuccino\Laravel\Support\IgnoredResponses;
-use Docuccino\Laravel\Support\ListValueNames;
 use ReflectionClass;
 
 /**
  * Documents a `spatie/laravel-query-builder` list endpoint: a {@see QueryBuilderTraceVisitor} recovers the
  * subject model, allow-lists and pagination from the action and from the constructor of every builder
- * subclass it is handed, then each filter is typed by its column's cast and the facts become query
- * parameters under the document's representation policy and the package's own parameter names.
+ * subclass it is handed, then each filter is typed by its column's cast and stated as query parameters
+ * under the package's own names. Which layout they are published in is the document's to say.
  *
  * Writes at the integration layer, so docblocks and attributes still override.
  */
-// Priority beats the attribute parameter layer so a deepObject container emitted here already exists
+// Priority beats the attribute parameter layer so a `filter` that is one object already exists
 // when `#[QueryParameter('filter[child]')]` patches one of its properties.
 #[ExtensionOrder(priority: Priorities::EARLY)]
 final class QueryBuilderParametersExtension implements OperationExtension
@@ -95,11 +94,8 @@ final class QueryBuilderParametersExtension implements OperationExtension
 
         $config = $this->effectiveConfig($context);
 
-        foreach ($this->builder->build($facts, $context->representation(), $config, $describer) as $spec) {
-            $spec->applyTo($operation->parameter('query', $spec->name), $contribution);
-        }
-        if ($facts->paginates && $facts->pageSize !== null) {
-            PageSizeDefaultExtension::record($context, $facts->pageSize);
+        foreach ($this->builder->build($facts, $contribution, $config, $describer) as $fact) {
+            $operation->state($fact);
         }
 
         $this->reportUnresolved($facts, $context);
@@ -408,11 +404,7 @@ final class QueryBuilderParametersExtension implements OperationExtension
     {
         foreach ($facts->filters as $filter) {
             if (QueryBuilderParameters::typesNothing($filter)) {
-                UntypedFilters::record(
-                    $context,
-                    QueryBuilderParameters::filterParameter($filter->name, $context->representation(), $config),
-                    $filter->name,
-                );
+                UntypedFilters::record($context, $config->filter, $filter->name);
             }
         }
     }
@@ -467,7 +459,7 @@ final class QueryBuilderParametersExtension implements OperationExtension
 
     /**
      * The sort, include and fields value enums encode v7's minting grammar, so an older install
-     * degrades all three to plain strings ({@see QueryBuilderParameters::listSchema()}) — said only
+     * degrades all three to plain strings ({@see QueryBuilderParameters::listParameter()}) — said only
      * where one of those lists was actually recovered, per route the way {@see reportDefaultConfig()}
      * is.
      *

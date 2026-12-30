@@ -17,7 +17,6 @@ use Docuccino\Core\Extensions\Contracts\RouteBindingSchemaResolver;
 use Docuccino\Core\Extensions\Ordering\ExtensionOrder;
 use Docuccino\Core\Extensions\Ordering\Priorities;
 use Docuccino\Core\Extensions\Schema\DeclarationFiles;
-use Docuccino\Core\Extensions\Schema\EnumDecoration;
 use Docuccino\Core\Extensions\Schema\EnumReflection;
 use Docuccino\Core\Facts\ParameterFact;
 use Docuccino\Core\Inference\DType\EnumT;
@@ -26,7 +25,6 @@ use Docuccino\Core\Support\PortablePattern;
 use Docuccino\Laravel\Routing\BoundColumn;
 use Docuccino\Laravel\Routing\RouteConstraints;
 use Docuccino\Laravel\Routing\RouteTemplate;
-use Docuccino\Laravel\Support\ListValueNames;
 use ReflectionEnum;
 
 /**
@@ -178,7 +176,7 @@ final class PathParametersExtension implements OperationExtension
             return null;
         }
 
-        $schema = self::constraintSchema($expression, $context);
+        $schema = self::constraintSchema($expression);
         if ($schema === null) {
             $this->reportUnportableConstraint($context, $name, $expression);
         }
@@ -191,7 +189,7 @@ final class PathParametersExtension implements OperationExtension
      *
      * @return array<string, mixed>|null
      */
-    private static function constraintSchema(string $expression, RouteContext $context): ?array
+    private static function constraintSchema(string $expression): ?array
     {
         // The UUID shorthand spells its digits `\d`, which is Unicode-wide under the router's modifiers and
         // so no portable pattern; the format is what the shorthand states, and what a UUID-keyed binding
@@ -203,12 +201,7 @@ final class PathParametersExtension implements OperationExtension
 
         $values = PortablePattern::literals($expression);
         if ($values !== null) {
-            return EnumDecoration::apply(
-                ['type' => 'string', 'enum' => $values],
-                $context->representation()->enumNaming,
-                ListValueNames::names($values),
-                [],
-            );
+            return ['type' => 'string', 'enum' => $values];
         }
 
         $pattern = RouteConstraints::pattern($expression);

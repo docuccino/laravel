@@ -92,7 +92,7 @@ final class AttributeParametersExtension implements OperationExtension
     }
 
     /**
-     * Whether each member of an object is required, which the last declaration to say so decides.
+     * Whether each member of an object is required, which the first declaration to say so decides: an action's before its class's.
      *
      * @return array<array-key, bool>
      */
@@ -101,7 +101,7 @@ final class AttributeParametersExtension implements OperationExtension
         $required = [];
         foreach ($context->attributes()->all(QueryParameter::class) as $attribute) {
             if ($attribute->name !== null && $attribute->required !== null && $operation->hasMember($attribute->name)) {
-                $required[$attribute->name] = $attribute->required;
+                $required[$attribute->name] ??= $attribute->required;
             }
         }
 

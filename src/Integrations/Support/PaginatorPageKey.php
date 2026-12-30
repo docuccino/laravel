@@ -36,7 +36,7 @@ final class PaginatorPageKey
      */
     public static function of(?string $terminal, ?string $kind, ?array $args): ?string
     {
-        $default = PaginatorPageParameter::for($kind)->name;
+        $default = PaginatorPageParameter::name($kind);
 
         $argument = self::NAME_ARGUMENT[$terminal ?? ''] ?? null;
         if ($argument === null) {

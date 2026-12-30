@@ -68,7 +68,7 @@ function runUntypedFilterPasses(array $attributes = [], array $representation = 
         document: new DocumentConfig('default', [], representation: $representation),
     );
 
-    $operation = new OperationDraft;
+    $operation = new OperationDraft($context->representation());
     (new QueryBuilderParametersExtension)->handle($operation, $context);
     (new AttributeParametersExtension(new TypeStringParser))->handle($operation, $context);
     (new IgnoredParametersExtension)->handle($operation, $context);
