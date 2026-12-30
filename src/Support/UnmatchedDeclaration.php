@@ -81,7 +81,7 @@ final class UnmatchedDeclaration
             ),
             source: $source,
             routeSignature: $routeSignature,
-            help: 'Correct the status to one this operation documents, or delete the declaration. An ignore names one status, so a response the document publishes as a RANGE — `3XX` for a redirect nothing pins to a code — is not one it can drop. A status only some of a controller\'s actions answer with belongs on the class, where an action that never answers with it is not a mistake.',
+            help: 'Correct the status to one this operation documents, or delete the declaration. An ignore names one status, so a response the document publishes as a RANGE — `3XX` for a redirect whose status could not be read — is not one it can drop. A status only some of a controller\'s actions answer with belongs on the class, where an action that never answers with it is not a mistake.',
         );
     }
 

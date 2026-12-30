@@ -569,7 +569,7 @@
           "CarriedResponse"
         ],
         "responses": {
-          "3XX": {
+          "302": {
             "x-docuccino": {
               "provenance": [
                 {
@@ -593,7 +593,7 @@
                 }
               ]
             },
-            "description": "Redirect",
+            "description": "Found",
             "headers": {
               "Location": {
                 "description": "The URL to follow.",
@@ -891,7 +891,7 @@
     "document": {
       "id": "doc:default",
       "configHash": "dada0f543501a51b93b7f0f6b12ac9d3781268c2e4f97bf4c53149ee60ad6802",
-      "contentHash": "ea19fe16580ab9f1101cbb8eacc761168b41aab0c0cf02a6253da309697ed965"
+      "contentHash": "299f139cef38cbc1dd32ebdf5f1147c5735be10a9e77f4a6cfe8cf77105731f1"
     },
     "generator": {
       "name": "docuccino/laravel",

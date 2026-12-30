@@ -50,7 +50,7 @@ function carriedResponseAnalyses(): array
             new LiteralT(409),
             new LiteralT('text/html'),
         ]))]),
-        'redirect' => new ActionAnalysis(returns: [$at(new ClassT('Illuminate\\Http\\RedirectResponse'))]),
+        'redirect' => new ActionAnalysis(returns: [$at(new ClassT('Illuminate\\Http\\RedirectResponse', [new UnknownT('payload not folded'), new LiteralT(302)]))]),
         'subclass' => new ActionAnalysis(returns: [$at($json(
             new ArrayShapeT([new ArrayShapeField('message', new LiteralT('This resource is gone.'))]),
             new LiteralT(410),

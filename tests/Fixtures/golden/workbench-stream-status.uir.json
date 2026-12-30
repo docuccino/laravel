@@ -278,7 +278,7 @@
           "ExportStream"
         ],
         "responses": {
-          "3XX": {
+          "302": {
             "x-docuccino": {
               "provenance": [
                 {
@@ -302,7 +302,7 @@
                 }
               ]
             },
-            "description": "Redirect",
+            "description": "Found",
             "headers": {
               "Location": {
                 "description": "The URL to follow.",
@@ -953,7 +953,7 @@
     "document": {
       "id": "doc:default",
       "configHash": "dada0f543501a51b93b7f0f6b12ac9d3781268c2e4f97bf4c53149ee60ad6802",
-      "contentHash": "86b92c8cf628e1c431831c953b4bfc3d3addc40addb7c2d7b72bbda14811fc6f"
+      "contentHash": "23da6dbda1e01d79bbe4f08f9ce9326ad26d2b985834e6abac7b25d2ac6b0428"
     },
     "generator": {
       "name": "docuccino/laravel",

@@ -10,6 +10,9 @@ use Docuccino\Laravel\Engine\EngineConfigFile;
 use Docuccino\Laravel\Engine\EnginePackage;
 use Docuccino\Laravel\Engine\LazyTypeEngine;
 use Docuccino\Laravel\Support\Psr4Namespaces;
+use Illuminate\Contracts\Routing\ResponseFactory as ResponseFactoryContract;
+use Illuminate\Routing\Redirector;
+use Illuminate\Routing\ResponseFactory;
 
 /**
  * The build-environment half of the fragment-cache key (design §10): which engine actually resolved,
@@ -42,16 +45,22 @@ use Docuccino\Laravel\Support\Psr4Namespaces;
  */
 final readonly class BuildFingerprint
 {
+    /** What an action gets a redirector or response factory by; the engine asks each whether it is Laravel's own. */
+    public const array RESPONDERS = ['redirect', Redirector::class, ResponseFactoryContract::class, ResponseFactory::class];
+
     /**
      * @param  array<string, mixed>  $engineConfig  the `engine` bag
      * @param  string  $basePath  the application root, holding the `composer.lock` this digests
      * @param  array<string, string>  $aliases  the application's class aliases, alias → class
+     * @param  list<string>  $responders  the classes the application binds as its redirector and response factory,
+     *                                    which decide whether a redirect passed no status is sent with Laravel's
      */
     public function __construct(
         private array $engineConfig = [],
         private string $basePath = '',
         private EnginePackage $engine = new EnginePackage,
         private array $aliases = [],
+        private array $responders = [],
     ) {}
 
     /** The digest for a build about to run on `$engine`. */
@@ -70,6 +79,7 @@ final readonly class BuildFingerprint
             $this->psr4Digest(),
             $this->lockDigest(),
             Json::stable($this->aliases),
+            Json::stable($this->responders),
         ]));
     }
 

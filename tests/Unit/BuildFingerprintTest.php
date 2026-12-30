@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 use Docuccino\Core\Inference\NullTypeEngine;
 use Docuccino\Core\Inference\TypeEngine;
+use Docuccino\Inference\PhpStan\Support\TransportResponseCall;
+use Docuccino\Inference\PhpStan\Tests\Support\Fixtures\Routing\ProbeRedirector;
+use Docuccino\Inference\PhpStan\Tests\Support\Fixtures\Routing\ProbeResponseFactory;
 use Docuccino\Laravel\Engine\EnginePackage;
 use Docuccino\Laravel\Engine\LazyTypeEngine;
 use Docuccino\Laravel\Engine\TypeEngineFactory;
 use Docuccino\Laravel\Pipeline\BuildFingerprint;
 use Docuccino\Laravel\Support\Psr4Namespaces;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
+use Illuminate\Routing\Redirector;
 
 /**
  * The build-environment half of the fragment-cache key: everything about the engine and the app's
@@ -232,4 +236,23 @@ it('changes when the application adds a class alias, which the engine reads a ro
 
     expect($digest($framework))->toBe($digest($framework))
         ->not->toBe($digest([...$framework, 'Reply' => 'App\\Support\\Facades\\Reply']));
+});
+
+it('changes when the application binds a redirector or response factory of its own', function (): void {
+    $digest = static fn (array $responders): string => (new BuildFingerprint(responders: $responders))->digest(new NullTypeEngine);
+
+    expect($digest([Redirector::class]))->toBe($digest([Redirector::class]))
+        ->not->toBe($digest(['App\\Routing\\Redirector']));
+});
+
+it('is rebuilt with every name the engine asks for a redirector or response factory', function (string $binding): void {
+    $before = app(BuildFingerprint::class)->digest(new NullTypeEngine);
+    $theirs = is_a($binding === 'redirect' ? Redirector::class : $binding, Redirector::class, true) ? ProbeRedirector::class : ProbeResponseFactory::class;
+    app()->bind($binding, $theirs);
+
+    expect(app(BuildFingerprint::class)->digest(new NullTypeEngine))->not->toBe($before);
+})->with(array_keys(TransportResponseCall::MAKERS));
+
+it('asks for the names the engine asks for', function (): void {
+    expect(BuildFingerprint::RESPONDERS)->toBe(array_keys(TransportResponseCall::MAKERS));
 });

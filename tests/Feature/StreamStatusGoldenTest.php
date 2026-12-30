@@ -48,7 +48,7 @@ function streamStatusReturns(): array
         'relay' => $stated($stream, new UnknownT('status not folded')),
         'moved' => $stated($redirect, new LiteralT(301)),
         'finished' => $stated($redirect, new LiteralT(303)),
-        'latest' => new ClassT($redirect),
+        'latest' => $stated($redirect, new LiteralT(302)),
         'follow' => $stated($redirect, new UnknownT('status not folded')),
     ];
 }

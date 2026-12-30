@@ -44,10 +44,11 @@ it('recovers each guarded framework response class from an idiomatic action', fu
         'introspect',
         'Illuminate\\Http\\JsonResponse',
     ],
+    // A redirect made in sight carries its status; one a contract hands back does not.
     'redirect' => [
-        'app/Http/Controllers/SsoRedirectController.php',
-        'App\\Http\\Controllers\\SsoRedirectController',
-        'connection',
+        'app/Http/Controllers/RedirectStatusController.php',
+        'App\\Http\\Controllers\\RedirectStatusController',
+        'handed',
         'Illuminate\\Http\\RedirectResponse',
     ],
     'download' => [
@@ -76,7 +77,7 @@ it('keeps a really-recovered RedirectResponse out of components and documents it
     // The end-to-end version of the guard, over the type the analyser genuinely produced and the
     // metadata it genuinely reflects — `original`/`exception`/`headers`, which is what an unguarded
     // chain hoists as a component and references as the 200 body. A redirect carries no JSON at all,
-    // so what lands is a 3xx with a Location header and nothing else.
+    // so what lands is Laravel's 302 with a Location header and nothing else.
     $analysis = ActionAnalysis::fromArray(FixtureRunner::analyze(
         'app/Http/Controllers/SsoRedirectController.php',
         'App\\Http\\Controllers\\SsoRedirectController',
@@ -91,9 +92,9 @@ it('keeps a really-recovered RedirectResponse out of components and documents it
 
     [$responses, $document] = documentForReturn($returnType, [$fqcn => $metadata]);
 
-    expect(array_keys($responses))->toBe(['3XX'])
-        ->and($responses['3XX'])->not->toHaveKey('content')
-        ->and($responses['3XX']['headers'])->toHaveKey('Location')
+    expect(array_keys($responses))->toBe([302])
+        ->and($responses[302])->not->toHaveKey('content')
+        ->and($responses[302]['headers'])->toHaveKey('Location')
         ->and(typeSchemas($document))->toBe([]);
 })->group('fixture');
 

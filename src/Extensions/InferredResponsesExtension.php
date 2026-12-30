@@ -60,9 +60,10 @@ final class InferredResponsesExtension implements OperationExtension
     private const DEFAULT_STATUS = '200';
 
     /**
-     * The OAS range key a redirect documents under where no status was read for it: `RedirectResponse`
-     * takes any 3xx and the return site names none of them, so the range is what the code proves and 302
-     * would be a guess; a status the call states is published as itself ({@see frameworkResponse()}).
+     * The OAS range key a redirect documents under where no status was read for it: the call passes one
+     * nothing can read, or the redirect was made where the engine can't follow, and `RedirectResponse` takes
+     * any 3xx. A status the call states, and the 302 Laravel sends where it states none, arrive read and are
+     * published as themselves ({@see frameworkResponse()}).
      * Whether it is still there once every layer has spoken belongs to the document lint of the same name, not here: an
      * attribute retires it ({@see OperationDraft::supersedeStatusRange()}), and a diagnostic raised from
      * this side would tell an author who pinned the code to pin it again.
