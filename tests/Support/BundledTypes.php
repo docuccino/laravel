@@ -6,6 +6,7 @@ namespace Docuccino\Laravel\Tests\Support;
 
 use Closure;
 use Docuccino\Core\Document\Operation;
+use Docuccino\Core\Extensions\Context\RepresentationPolicy;
 use Docuccino\Core\Extensions\Schema\ComponentNames;
 use Docuccino\Core\Extensions\Schema\ComponentRegistry;
 use Docuccino\Core\Facts\FactsBundle;
@@ -27,7 +28,8 @@ final class BundledTypes
 
     private ?ComponentRegistry $components = null;
 
-    public function __construct(private readonly ?FactsBundle $bundle = null) {}
+    /** @param  string  $enumNaming  how the document spells the names of an enum */
+    public function __construct(private readonly ?FactsBundle $bundle = null, private readonly string $enumNaming = RepresentationPolicy::DEFAULT_ENUM_NAMING) {}
 
     /** What a build hands its generator: the one bound, if any is. */
     public static function assembling(): ?Closure
@@ -57,7 +59,7 @@ final class BundledTypes
     public function written(): array
     {
         $problems = new ValueReader;
-        $types = TypeFacts::of($this->components ?? new ComponentRegistry, $problems);
+        $types = TypeFacts::of($this->components ?? new ComponentRegistry, $problems, $this->enumNaming);
         expect($problems->problems())->toBe([]);
 
         return $types;

@@ -31,12 +31,14 @@ it('publishes the workbench document from the types of a bundle', function (): v
     BundledBuild::expectGolden('workbench.uir.json', generateDocument(...));
 });
 
-/** Lower this as a kind of type gets facts of its own. */
-it('still writes every type as a literal', function (): void {
+/** It may only fall. Three have a field with an example, and one a column that is a list or an object. */
+it('writes few types as a literal', function (): void {
     bindStubEngine();
     [$types] = BundledBuild::types(generateDocument(...));
+    $literals = array_filter($types, static fn (array $type): bool => isset($type['schema']));
 
-    expect(count(array_filter($types, static fn (array $type): bool => isset($type['schema']))))->toBeLessThanOrEqual(20)->toBeGreaterThan(0);
+    expect(count($types))->toBeGreaterThanOrEqual(20)
+        ->and(count($literals))->toBeLessThanOrEqual(4);
 });
 
 it('writes the same types whatever built them, and whatever order they were met in', function (): void {
@@ -79,7 +81,7 @@ it('leaves out a type named after a file of this machine, and says so', function
 
     expect($json)->not->toContain(basename(__FILE__))
         ->and($problems->problems())->toBe(['types.Value.identity is not text of 1 to 512 characters, none of them a control character.'])
-        ->and(FactsBundle::read($json)->problems())->toBe(['types.Order.schema leads to `#/components/schemas/Value`, which is no type that was read, so the type accepts anything.']);
+        ->and(FactsBundle::read($json)->problems())->toBe(['types.Order leads to `#/components/schemas/Value`, which is no type that was read, so the type accepts anything.']);
 });
 
 it('splits an identity into the type and which of its shapes this is', function (string $id, string $asked, array $stated): void {
@@ -87,7 +89,7 @@ it('splits an identity into the type and which of its shapes this is', function 
     $components->registerSchema($asked, ['type' => 'object'], $id);
 
     $type = array_values(TypeFacts::of($components))[0];
-    unset($type['schema']);
+    unset($type['fields']);
 
     expect($type)->toBe($stated);
 })->with([

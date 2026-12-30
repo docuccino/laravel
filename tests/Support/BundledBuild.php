@@ -7,6 +7,8 @@ namespace Docuccino\Laravel\Tests\Support;
 use Closure;
 use Docuccino\Core\Emit\UirEmitter;
 use Docuccino\Core\Extensions\BuiltIn\AttributeOverridesExtension;
+use Docuccino\Core\Extensions\Context\DocumentConfig;
+use Docuccino\Core\Extensions\Context\RepresentationPolicy;
 use Docuccino\Core\Facts\FactsBundle;
 use Docuccino\Core\Inference\TypeEngine;
 use Docuccino\Core\Pipeline\GenerationResult;
@@ -55,7 +57,7 @@ final class BundledBuild
         $collector = new FactsCollector;
         Docuccino::extend($collector);
         Docuccino::extend(new FactsCollectorEnd($collector));
-        [$types, $result] = self::types($build ?? static fn (): GenerationResult => generateDocument(key: $key));
+        [$types, $result] = self::types($build ?? static fn (): GenerationResult => generateDocument(key: $key), $key);
 
         return [$collector->bundle($types), self::outcome($result)];
     }
@@ -66,9 +68,9 @@ final class BundledBuild
      * @param  Closure(): GenerationResult  $build
      * @return array{array<string, array<string, mixed>>, GenerationResult}
      */
-    public static function types(Closure $build): array
+    public static function types(Closure $build, string $key = 'default'): array
     {
-        $types = new BundledTypes;
+        $types = new BundledTypes(enumNaming: RepresentationPolicy::fromConfig(self::config($key)->representation)->enumNaming);
         app()->instance(BundledTypes::class, $types);
 
         try {
@@ -135,14 +137,21 @@ final class BundledBuild
     /** The bundle, beside the settings of the document it is for. */
     public static function read(string $json, string $key): FactsBundle
     {
-        return FactsBundle::read($json, app(DocumentConfigFactory::class)->make($key, documentSettings($key))->documentSecurity());
+        $config = self::config($key);
+
+        return FactsBundle::read($json, $config->documentSecurity(), RepresentationPolicy::fromConfig($config->representation)->enumNaming);
+    }
+
+    private static function config(string $key): DocumentConfig
+    {
+        return app(DocumentConfigFactory::class)->make($key, documentSettings($key));
     }
 
     /** The document a bundle in any state makes. */
     public static function publish(FactsBundle $bundle, string $key): string
     {
         self::standIn($bundle);
-        $config = app(DocumentConfigFactory::class)->make($key, documentSettings($key));
+        $config = self::config($key);
 
         return (new UirEmitter)->emit(app(DocumentGenerator::class)->generate($config, app(TypeEngine::class), assembling: BundledTypes::assembling())->document);
     }
