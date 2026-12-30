@@ -121,12 +121,7 @@ final class RateLimitResponsesExtension implements OperationExtension
                 $body = $response->content((string) $mediaType);
 
                 $schema = is_array($media) && is_array($media['schema'] ?? null) ? $media['schema'] : [];
-                foreach ($schema as $keyword => $value) {
-                    if ($keyword === 'x-docuccino') {
-                        continue;
-                    }
-                    $body->set((string) $keyword, $value, $contribution);
-                }
+                $body->throwing($schema, $contribution, $response->bodyName());
 
                 // With whichever of its members the chain FILLED rather than read, for the reason core's
                 // response-draft merge states: the frozen body cannot say, and a copy that dropped the

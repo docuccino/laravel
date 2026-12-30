@@ -1,0 +1,536 @@
+{
+  "openapi": "3.2.0",
+  "jsonSchemaDialect": "https://spec.openapis.org/oas/3.2/dialect/base",
+  "info": {
+    "title": "API Documentation",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/api/refused/aborted": {
+      "get": {
+        "x-docuccino": {
+          "id": "op:v1:nfnlcgenyb4rogy4",
+          "provenance": [
+            {
+              "producer": "attribute",
+              "layer": "attribute",
+              "fields": [
+                "tags"
+              ],
+              "source": {
+                "file": "workbench/app/Http/Controllers/RefusalBesideAnswerController.php",
+                "line": 19,
+                "symbol": "Workbench\\App\\Http\\Controllers\\RefusalBesideAnswerController::aborted"
+              }
+            },
+            {
+              "producer": "fallback",
+              "layer": "fallback",
+              "fields": [
+                "operationId"
+              ]
+            }
+          ],
+          "uses": {
+            "responses": {
+              "404": {
+                "id": "res:v1:rsuwdvajlkdh7hqo",
+                "provenance": [
+                  {
+                    "producer": "fallback",
+                    "layer": "fallback",
+                    "fields": [
+                      "description"
+                    ]
+                  },
+                  {
+                    "producer": "fallback",
+                    "layer": "fallback",
+                    "fields": [
+                      "component"
+                    ],
+                    "source": {
+                      "file": "workbench/app/Http/Controllers/RefusalBesideAnswerController.php",
+                      "line": 19,
+                      "symbol": "Workbench\\App\\Http\\Controllers\\RefusalBesideAnswerController::aborted"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "operationId": "get.api.refused.aborted",
+        "tags": [
+          "RefusalBesideAnswer"
+        ],
+        "responses": {
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          }
+        }
+      }
+    },
+    "/api/refused/missingModel": {
+      "get": {
+        "x-docuccino": {
+          "id": "op:v1:c7hax2x3j5cgdkqs",
+          "provenance": [
+            {
+              "producer": "attribute",
+              "layer": "attribute",
+              "fields": [
+                "tags"
+              ],
+              "source": {
+                "file": "workbench/app/Http/Controllers/RefusalBesideAnswerController.php",
+                "line": 35,
+                "symbol": "Workbench\\App\\Http\\Controllers\\RefusalBesideAnswerController::missingModel"
+              }
+            },
+            {
+              "producer": "fallback",
+              "layer": "fallback",
+              "fields": [
+                "operationId"
+              ]
+            }
+          ],
+          "uses": {
+            "responses": {
+              "404": {
+                "id": "res:v1:doynml6xk3ghksfb",
+                "provenance": [
+                  {
+                    "producer": "integration:framework-errors",
+                    "layer": "integration",
+                    "fields": [
+                      "component",
+                      "description"
+                    ],
+                    "source": {
+                      "file": "workbench/app/Http/Controllers/RefusalBesideAnswerController.php",
+                      "line": 35,
+                      "symbol": "Workbench\\App\\Http\\Controllers\\RefusalBesideAnswerController::missingModel"
+                    },
+                    "overrode": [
+                      {
+                        "field": "description",
+                        "value": "Not Found",
+                        "producer": "fallback"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "operationId": "get.api.refused.missingModel",
+        "tags": [
+          "RefusalBesideAnswer"
+        ],
+        "responses": {
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          }
+        }
+      }
+    },
+    "/api/refused/rendered": {
+      "get": {
+        "x-docuccino": {
+          "id": "op:v1:rqxv7tv5qhsgb6da",
+          "provenance": [
+            {
+              "producer": "attribute",
+              "layer": "attribute",
+              "fields": [
+                "tags"
+              ],
+              "source": {
+                "file": "workbench/app/Http/Controllers/RefusalBesideAnswerController.php",
+                "line": 44,
+                "symbol": "Workbench\\App\\Http\\Controllers\\RefusalBesideAnswerController::rendered"
+              }
+            },
+            {
+              "producer": "fallback",
+              "layer": "fallback",
+              "fields": [
+                "operationId"
+              ]
+            }
+          ]
+        },
+        "operationId": "get.api.refused.rendered",
+        "tags": [
+          "RefusalBesideAnswer"
+        ],
+        "responses": {
+          "402": {
+            "x-docuccino": {
+              "id": "res:v1:ilv6hwhgbammcvpb",
+              "provenance": [
+                {
+                  "producer": "integration:inferred-handler",
+                  "layer": "integration",
+                  "fields": [
+                    "description"
+                  ],
+                  "source": {
+                    "file": "workbench/app/Http/Controllers/RefusalBesideAnswerController.php",
+                    "line": 44,
+                    "symbol": "Workbench\\App\\Http\\Controllers\\RefusalBesideAnswerController::rendered"
+                  },
+                  "overrode": [
+                    {
+                      "field": "description",
+                      "value": "Payment Required",
+                      "producer": "fallback"
+                    }
+                  ]
+                }
+              ]
+            },
+            "description": "Payment Required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "x-docuccino": {
+                    "provenance": [
+                      {
+                        "producer": "inference",
+                        "layer": "inference",
+                        "fields": [
+                          "anyOf"
+                        ],
+                        "confidence": 1
+                      },
+                      {
+                        "producer": "integration:inferred-handler",
+                        "layer": "integration",
+                        "fields": [
+                          "anyOf"
+                        ],
+                        "source": {
+                          "file": "workbench/app/Http/Controllers/RefusalBesideAnswerController.php",
+                          "line": 44,
+                          "symbol": "Workbench\\App\\Http\\Controllers\\RefusalBesideAnswerController::rendered"
+                        },
+                        "overrode": [
+                          {
+                            "field": "type",
+                            "value": "object",
+                            "producer": "inference"
+                          },
+                          {
+                            "field": "properties",
+                            "value": {
+                              "balance": {
+                                "const": 0,
+                                "type": "integer"
+                              }
+                            },
+                            "producer": "inference"
+                          },
+                          {
+                            "field": "required",
+                            "value": [
+                              "balance"
+                            ],
+                            "producer": "inference"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "balance": {
+                          "type": "integer",
+                          "const": 0
+                        }
+                      },
+                      "required": [
+                        "balance"
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "status": {
+                          "type": "integer",
+                          "const": 402
+                        },
+                        "title": {
+                          "type": "string",
+                          "const": "Payment Required"
+                        },
+                        "type": {
+                          "type": "string",
+                          "const": "https://example.test/problems/payment-required"
+                        }
+                      },
+                      "required": [
+                        "type",
+                        "title",
+                        "status"
+                      ]
+                    }
+                  ]
+                },
+                "example": {
+                  "type": "https://example.test/problems/payment-required",
+                  "title": "Payment Required",
+                  "status": 402
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/refused/sameShape": {
+      "get": {
+        "x-docuccino": {
+          "id": "op:v1:2efdhxujzz6bxvw7",
+          "provenance": [
+            {
+              "producer": "attribute",
+              "layer": "attribute",
+              "fields": [
+                "tags"
+              ],
+              "source": {
+                "file": "workbench/app/Http/Controllers/RefusalBesideAnswerController.php",
+                "line": 69,
+                "symbol": "Workbench\\App\\Http\\Controllers\\RefusalBesideAnswerController::sameShape"
+              }
+            },
+            {
+              "producer": "fallback",
+              "layer": "fallback",
+              "fields": [
+                "operationId"
+              ]
+            }
+          ]
+        },
+        "operationId": "get.api.refused.sameShape",
+        "tags": [
+          "RefusalBesideAnswer"
+        ],
+        "responses": {
+          "404": {
+            "x-docuccino": {
+              "id": "res:v1:aaty2qt5ep6ukkgt",
+              "provenance": [
+                {
+                  "producer": "integration:framework-errors",
+                  "layer": "integration",
+                  "fields": [
+                    "component",
+                    "description"
+                  ],
+                  "source": {
+                    "file": "workbench/app/Http/Controllers/RefusalBesideAnswerController.php",
+                    "line": 69,
+                    "symbol": "Workbench\\App\\Http\\Controllers\\RefusalBesideAnswerController::sameShape"
+                  },
+                  "overrode": [
+                    {
+                      "field": "description",
+                      "value": "Not Found",
+                      "producer": "fallback"
+                    }
+                  ]
+                }
+              ],
+              "facts": {
+                "component": "NotFound"
+              }
+            },
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "x-docuccino": {
+                    "provenance": [
+                      {
+                        "producer": "integration:framework-errors",
+                        "layer": "integration",
+                        "fields": [
+                          "properties",
+                          "required",
+                          "type"
+                        ],
+                        "source": {
+                          "file": "workbench/app/Http/Controllers/RefusalBesideAnswerController.php",
+                          "line": 69,
+                          "symbol": "Workbench\\App\\Http\\Controllers\\RefusalBesideAnswerController::sameShape"
+                        },
+                        "overrode": [
+                          {
+                            "field": "type",
+                            "value": "object",
+                            "producer": "inference"
+                          },
+                          {
+                            "field": "properties",
+                            "value": {
+                              "message": {
+                                "const": "Archived",
+                                "type": "string"
+                              }
+                            },
+                            "producer": "inference"
+                          },
+                          {
+                            "field": "required",
+                            "value": [
+                              "message"
+                            ],
+                            "producer": "inference"
+                          }
+                        ]
+                      }
+                    ]
+                  },
+                  "$ref": "#/components/schemas/NotFound"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/refused/thrown": {
+      "get": {
+        "x-docuccino": {
+          "id": "op:v1:dk4k5lcwmcpjv72p",
+          "provenance": [
+            {
+              "producer": "attribute",
+              "layer": "attribute",
+              "fields": [
+                "tags"
+              ],
+              "source": {
+                "file": "workbench/app/Http/Controllers/RefusalBesideAnswerController.php",
+                "line": 26,
+                "symbol": "Workbench\\App\\Http\\Controllers\\RefusalBesideAnswerController::thrown"
+              }
+            },
+            {
+              "producer": "fallback",
+              "layer": "fallback",
+              "fields": [
+                "operationId"
+              ]
+            }
+          ],
+          "uses": {
+            "responses": {
+              "404": {
+                "id": "res:v1:yqmdehf3lplzctln",
+                "provenance": [
+                  {
+                    "producer": "integration:framework-errors",
+                    "layer": "integration",
+                    "fields": [
+                      "component",
+                      "description"
+                    ],
+                    "source": {
+                      "file": "workbench/app/Http/Controllers/RefusalBesideAnswerController.php",
+                      "line": 26,
+                      "symbol": "Workbench\\App\\Http\\Controllers\\RefusalBesideAnswerController::thrown"
+                    },
+                    "overrode": [
+                      {
+                        "field": "description",
+                        "value": "Not Found",
+                        "producer": "fallback"
+                      }
+                    ]
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "operationId": "get.api.refused.thrown",
+        "tags": [
+          "RefusalBesideAnswer"
+        ],
+        "responses": {
+          "404": {
+            "$ref": "#/components/responses/Error404"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "NotFound": {
+        "x-docuccino": {
+          "id": "sch:v1:bvvuacym2wsq7ebk"
+        },
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ]
+      }
+    },
+    "responses": {
+      "Error404": {
+        "description": "Not Found",
+        "content": {
+          "application/json": {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "gone": {
+                      "type": "boolean",
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "gone"
+                  ]
+                },
+                {
+                  "$ref": "#/components/schemas/NotFound"
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  "x-docuccino": {
+    "document": {
+      "id": "doc:default",
+      "configHash": "dada0f543501a51b93b7f0f6b12ac9d3781268c2e4f97bf4c53149ee60ad6802",
+      "contentHash": "9f5e4226587f0a9485141f08139e3b03a99a24e3e38566b0459debfb1271a94e"
+    },
+    "generator": {
+      "name": "docuccino/laravel",
+      "version": "0.25.1",
+      "specVersion": "2.1.0",
+      "schema": "https://spec.docuccino.app/uir/2.1/schema.json"
+    }
+  }
+}

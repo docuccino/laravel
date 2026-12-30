@@ -16,6 +16,7 @@ use Docuccino\Core\Extensions\Schema\ClassAnnotations;
 use Docuccino\Core\Extensions\Schema\ComponentNames;
 use Docuccino\Core\Extensions\Schema\DeclarationFiles;
 use Docuccino\Core\Extensions\Validation\ResponseDraftApplier;
+use Docuccino\Core\Facts\ErrorName;
 use Docuccino\Core\Inference\SourceLocation;
 use Docuccino\Core\Inference\ThrowDisposition;
 use Docuccino\Core\Inference\ThrownException;
@@ -82,8 +83,6 @@ final class ErrorResponsesExtension implements OperationExtension
                 continue;
             }
 
-            $this->applier->apply($operation, $mapped->draft, $mapped->producer(), $this->throwSource($context, $throw));
-
             // The class that names the body is the one RENDERED: where the throw was translated, a name the
             // thrown class declares describes a body this server never sends.
             $rendered = $mapped->translated->exceptionFqcn ?? $throw->exceptionFqcn;
@@ -92,6 +91,13 @@ final class ErrorResponsesExtension implements OperationExtension
             }
 
             $declaration = DeclaredErrorComponent::on($rendered);
+            if ($declaration !== null && ComponentNames::isLegal($declaration->name) && DeclaredErrorComponent::mayReplace($mapped->draft->componentClaim(), $mapped->draft->componentClaimIsStatusDefault())) {
+                // Refused prose is reported where the name is applied to the response.
+                $refused = [];
+                $mapped->draft->bodyName(new ErrorName($declaration->name, description: ClassAnnotations::stated($declaration->declaredBy, $refused)));
+            }
+            $this->applier->apply($operation, $mapped->draft, $mapped->producer(), $this->throwSource($context, $throw));
+
             if ($declaration === null) {
                 continue;
             }
