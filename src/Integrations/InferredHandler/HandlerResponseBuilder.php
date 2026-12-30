@@ -248,6 +248,15 @@ final class HandlerResponseBuilder
         return true;
     }
 
+    /** @param  list<ReturnSite>  $returns  whether they are one answer that states its status and its body */
+    public static function isRead(array $returns): bool
+    {
+        $type = count($returns) === 1 ? $returns[0]->type : null;
+
+        return $type instanceof ClassT && $type->fqcn === FrameworkClasses::JSON_RESPONSE && self::statesBody($type->typeArgs[0] ?? null)
+            && ($type->typeArgs[1] ?? null) instanceof LiteralT && StatusCodes::of($type->typeArgs[1]) !== null;
+    }
+
     /**
      * Whether the recovered payload says what the body IS. `null` is the refiner declining outright (the
      * shape never came back), {@see UnknownT} is it saying the body did not fold; a void/never payload is a

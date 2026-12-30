@@ -49,7 +49,7 @@ function neverGuardAnalyses(): array
     // what its `void` twin beside it does.
     return [
         'traitNeverHttp' => new ActionAnalysis(returns: [$ok], throws: [$thrown('Symfony\\Component\\HttpKernel\\Exception\\HttpException', 409)]),
-        'traitNeverAbort' => new ActionAnalysis(returns: [$ok], throws: [$thrown('Symfony\\Component\\HttpKernel\\Exception\\HttpException', 404)]),
+        'traitNeverAbort' => new ActionAnalysis(returns: [$ok], throws: [$thrown('Symfony\\Component\\HttpKernel\\Exception\\NotFoundHttpException', 404)]),
         'traitNeverCustom' => new ActionAnalysis(returns: [$ok], throws: [$locked()]),
         'traitNeverValidation' => new ActionAnalysis(returns: [$ok], throws: [$thrown('Illuminate\\Validation\\ValidationException', 422)]),
         // A response thrown for the framework to send is the response the request gets.

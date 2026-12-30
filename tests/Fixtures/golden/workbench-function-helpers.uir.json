@@ -87,8 +87,8 @@
               "id": "res:v1:ojpwxmyzwxdiilin",
               "provenance": [
                 {
-                  "producer": "fallback",
-                  "layer": "fallback",
+                  "producer": "integration:framework-errors",
+                  "layer": "integration",
                   "fields": [
                     "component",
                     "description"
@@ -111,8 +111,8 @@
                   "x-docuccino": {
                     "provenance": [
                       {
-                        "producer": "fallback",
-                        "layer": "fallback",
+                        "producer": "integration:framework-errors",
+                        "layer": "integration",
                         "fields": [
                           "properties",
                           "required",
@@ -1080,7 +1080,7 @@
     "document": {
       "id": "doc:default",
       "configHash": "dada0f543501a51b93b7f0f6b12ac9d3781268c2e4f97bf4c53149ee60ad6802",
-      "contentHash": "e08287a65a98139432dc971ab5a7de8fbed4722d919ee5a4ca2e4ace3fa8dcd8"
+      "contentHash": "9ac94313699e62a80481fbc60c1e2ee22dc3ff38a86a3fd4bf34f98ec7ad64ac"
     },
     "generator": {
       "name": "docuccino/laravel",

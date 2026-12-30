@@ -47,7 +47,7 @@ function functionHelperAnalyses(): array
     // method does: the guard's error beside the 200, the response the helper builds rather than a 200.
     return [
         'globalHttp' => new ActionAnalysis(returns: [$ok], throws: [$thrown($http, 409)]),
-        'globalAbort' => new ActionAnalysis(returns: [$ok], throws: [$thrown($http, 404)]),
+        'globalAbort' => new ActionAnalysis(returns: [$ok], throws: [$thrown('Symfony\\Component\\HttpKernel\\Exception\\NotFoundHttpException', 404)]),
         'globalCustom' => new ActionAnalysis(returns: [$ok], throws: [$locked()]),
         'globalValidation' => new ActionAnalysis(returns: [$ok], throws: [$thrown('Illuminate\\Validation\\ValidationException', 422)]),
         // A response thrown for the framework to send is the response the request gets.

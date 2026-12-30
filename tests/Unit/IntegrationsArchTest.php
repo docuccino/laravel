@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Docuccino\Core\Facts\AuthorizationFact;
 use Docuccino\Core\Facts\ParameterFact;
 use Docuccino\Core\Facts\SecurityFact;
+use Docuccino\Laravel\Support\SubclassAnswers;
 
 /**
  * The dogfooding rule as a LIST: built-in integrations under `Docuccino\Laravel\Integrations\*` may
@@ -217,7 +218,12 @@ function internalsIntegrationsMayUse(): array
 {
     $why = 'An integration states what it found as a fact, and the shape of one is still a draft, so it cannot be promised to anyone yet.';
 
-    return [AuthorizationFact::class => $why, ParameterFact::class => $why, SecurityFact::class => $why];
+    return [
+        AuthorizationFact::class => $why,
+        ParameterFact::class => $why,
+        SecurityFact::class => $why,
+        SubclassAnswers::class => 'Implemented by the tier that reads the renderers, so the error extension can ask it without importing an integration.',
+    ];
 }
 
 /** Whether core marks a class `@internal`, the one reading both lists are held to. */

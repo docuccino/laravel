@@ -61,6 +61,7 @@ use Docuccino\Laravel\Engine\EnginePackage;
 use Docuccino\Laravel\Engine\TypeEngineFactory;
 use Docuccino\Laravel\Extensions\RecordedExamplesExtension;
 use Docuccino\Laravel\Http\DocsController;
+use Docuccino\Laravel\Integrations\InferredHandler\ExceptionRenderers;
 use Docuccino\Laravel\Integrations\InferredHandler\HandlerDeferralLog;
 use Docuccino\Laravel\Integrations\JsonApiPaginate\JsonApiPaginateConfig;
 use Docuccino\Laravel\Integrations\JsonApiPaginate\JsonApiPaginateConfigDigestContributor;
@@ -98,6 +99,7 @@ use Docuccino\Laravel\Support\GatePoliciesDigestContributor;
 use Docuccino\Laravel\Support\LeakageDigestContributor;
 use Docuccino\Laravel\Support\MiddlewareClasses;
 use Docuccino\Laravel\Support\RouteAuthentication;
+use Docuccino\Laravel\Support\SubclassAnswers;
 use Docuccino\Laravel\Versioning\RenamedResponseMembers;
 use Docuccino\Laravel\Versioning\Scaffold\ChangeStub;
 use Docuccino\Laravel\Versioning\VersionChangeCollector;
@@ -241,6 +243,7 @@ final class DocuccinoServiceProvider extends PackageServiceProvider
 
         // What writes a declaration's type into the document asks for the reading, not for PHP's grammar.
         $this->app->bind(DeclaredTypeParser::class, TypeStringParser::class);
+        $this->app->bind(SubclassAnswers::class, ExceptionRenderers::class);
 
         $this->app->when(DocumentConfigFactory::class)
             ->needs('$basePath')

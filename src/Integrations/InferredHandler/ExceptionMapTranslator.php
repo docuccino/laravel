@@ -39,7 +39,7 @@ final class ExceptionMapTranslator implements ExceptionTranslator
         }
 
         if ($mapping->target !== null) {
-            return $this->noted($context, $mapping, $exception, $exception->as($mapping->target, self::classStatus($mapping->target)));
+            return $this->noted($context, $mapping, $exception, $exception->as($mapping->target, self::classStatus($mapping->target))->exactly());
         }
 
         $ref = $mapping->ref($exception->exceptionFqcn);
@@ -86,8 +86,10 @@ final class ExceptionMapTranslator implements ExceptionTranslator
         }
 
         foreach ($analysis->throws as $throw) {
-            $translated = $exception->as($throw->exceptionFqcn, $throw->httpStatusHint, $throw->response);
-            $outcomes[$translated->identityKey()] ??= $translated;
+            $translated = $exception->as($throw->exceptionFqcn, $throw->httpStatusHint, $throw->response)->exactly($throw->isExactClass);
+            $known = $outcomes[$key = $translated->identityKey()] ?? $translated;
+            // Beside the exception itself, one of its class made elsewhere may be of a subclass.
+            $outcomes[$key] = $known->isExactClass && ! $translated->isExactClass ? $translated : $known;
         }
 
         return $outcomes;

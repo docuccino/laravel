@@ -8,6 +8,7 @@ use Docuccino\Core\Diagnostics\Diagnostic;
 use Docuccino\Core\Diagnostics\Severity;
 use Docuccino\Core\Draft\OperationDraft;
 use Docuccino\Core\Draft\ResponseDraft;
+use Docuccino\Core\Extensions\Context\MappedResponse;
 use Docuccino\Core\Extensions\Context\RouteContext;
 use Docuccino\Core\Extensions\Contracts\ExceptionToResponse;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
@@ -25,6 +26,7 @@ use Docuccino\Core\Provenance\Source;
 use Docuccino\Laravel\Exceptions\DeclaredErrorComponent;
 use Docuccino\Laravel\Support\ErrorComponentDiagnostic;
 use Docuccino\Laravel\Support\IgnoredResponses;
+use Docuccino\Laravel\Support\SubclassAnswers;
 
 /**
  * Turns the action's signalled exceptions into error responses (design §Errors): each runs through the
@@ -44,6 +46,7 @@ use Docuccino\Laravel\Support\IgnoredResponses;
 final class ErrorResponsesExtension implements OperationExtension
 {
     public function __construct(
+        private readonly SubclassAnswers $subclassAnswers,
         private readonly ResponseDraftApplier $applier = new ResponseDraftApplier,
     ) {}
 
@@ -63,26 +66,7 @@ final class ErrorResponsesExtension implements OperationExtension
         /** @var array<string, DeclaredErrorComponent> $illegal */
         $illegal = [];
 
-        foreach ($context->analysis()->throws as $throw) {
-            // An assertion is mapped too: the application's exception handling may render it at a status of
-            // its own, and only the mapping says whether it does ({@see AssertedThrows}).
-            if ($throw->disposition !== ThrowDisposition::Signal && $throw->disposition !== ThrowDisposition::Assertion) {
-                continue;
-            }
-
-            // Whether an exception names its own component is answered by its whole hierarchy, so the
-            // hierarchy's files key this route's fragment: an attribute added to a BASE class has to
-            // rebuild every route that throws a subclass, and a warm build that missed it would publish
-            // a different name from a cold one.
-            $context->recordDependencyFiles(DeclarationFiles::of($throw->exceptionFqcn));
-
-            // Mapped through the ignore reader, so a status the route drops is neither published nor left
-            // holding the components its body hoisted ({@see IgnoredResponses::mapThrow()}).
-            $mapped = IgnoredResponses::mapThrow($context, $throw);
-            if ($mapped === null) {
-                continue;
-            }
-
+        foreach ($this->answers($context) as [$throw, $mapped]) {
             // The class that names the body is the one RENDERED: where the throw was translated, a name the
             // thrown class declares describes a body this server never sends.
             $rendered = $mapped->translated->exceptionFqcn ?? $throw->exceptionFqcn;
@@ -127,6 +111,58 @@ final class ErrorResponsesExtension implements OperationExtension
         }
 
         $this->applyDeclarations($operation, $context, $declared);
+    }
+
+    /**
+     * Each exception with what it is answered with, twice where a subclass of the class it is recorded as may be
+     * thrown and a renderer answers that in its own way. One error sent in two ways at a status is one answer.
+     *
+     * @return list<array{ThrownException, MappedResponse}>
+     */
+    private function answers(RouteContext $context): array
+    {
+        $sent = [];
+        foreach ($context->analysis()->throws as $throw) {
+            // An assertion is mapped too: the application's exception handling may render it at a status of
+            // its own, and only the mapping says whether it does ({@see AssertedThrows}).
+            if ($throw->disposition !== ThrowDisposition::Signal && $throw->disposition !== ThrowDisposition::Assertion) {
+                continue;
+            }
+
+            // Whether an exception names its own component is answered by its whole hierarchy, so the
+            // hierarchy's files key this route's fragment: an attribute added to a BASE class has to
+            // rebuild every route that throws a subclass, and a warm build that missed it would publish
+            // a different name from a cold one.
+            $context->recordDependencyFiles(DeclarationFiles::of($throw->exceptionFqcn));
+
+            // Mapped through the ignore reader, so a status the route drops is neither published nor left
+            // holding the components its body hoisted ({@see IgnoredResponses::mapThrow()}).
+            $answers = [IgnoredResponses::mapThrow($context, $throw)];
+            // One translated first is rendered as what it became, whichever class it was.
+            if ($answers[0]?->translated === null && $this->subclassAnswers->differ($throw, $context->engine)) {
+                $answers[] = IgnoredResponses::mapThrow($context, $throw->exactly());
+            }
+
+            foreach (array_filter($answers) as $mapped) {
+                foreach ($sent as [$other, $answered]) {
+                    if ($answered->draft->status === $mapped->draft->status && self::isOneError($throw, $other)) {
+                        $answered->draft->orSends($mapped->draft);
+
+                        continue 2;
+                    }
+                }
+                $sent[] = [$throw, $mapped];
+            }
+        }
+
+        return $sent;
+    }
+
+    /** Whether one statement throws both, as a class or a subclass of it: `abort($gone ? 404 : 403)` does. */
+    private static function isOneError(ThrownException $a, ThrownException $b): bool
+    {
+        return $a === $b || ($a->callChain !== [] && $a->callChain == $b->callChain
+            && (is_a($a->exceptionFqcn, $b->exceptionFqcn, true) || is_a($b->exceptionFqcn, $a->exceptionFqcn, true)));
     }
 
     /**

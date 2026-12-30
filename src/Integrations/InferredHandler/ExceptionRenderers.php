@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace Docuccino\Laravel\Integrations\InferredHandler;
 
 use Docuccino\Core\Inference\CallableRef;
+use Docuccino\Core\Inference\ThrownException;
+use Docuccino\Core\Inference\TypeEngine;
+use Docuccino\Laravel\Support\SubclassAnswers;
 use ReflectionMethod;
 use Throwable;
 
@@ -15,7 +18,7 @@ use Throwable;
  * narrowed to that class so a catch-all `fn (Throwable $e)` resolves the one reachable branch. None means
  * the framework renders the exception itself.
  */
-final class ExceptionRenderers
+final class ExceptionRenderers implements SubclassAnswers
 {
     private const RESPONSABLE = 'Illuminate\\Contracts\\Support\\Responsable';
 
@@ -25,11 +28,29 @@ final class ExceptionRenderers
     public function __construct(private readonly HandlerReflector $reflector) {}
 
     /**
+     * @param  bool  $isExactClass  whether the exception is of that class itself ({@see ThrownException::$isExactClass})
      * @return list<CallableRef>
      */
-    public function of(string $fqcn): array
+    public function of(string $fqcn, bool $isExactClass = false): array
     {
-        return $this->renderers[$fqcn] ??= $this->resolve($fqcn);
+        $refs = $this->renderers[$fqcn] ??= $this->resolve($fqcn);
+
+        return $isExactClass
+            ? array_map(static fn (CallableRef $ref): CallableRef => $ref->narrowType === null ? $ref : $ref->exactly(), $refs)
+            : $refs;
+    }
+
+    public function differ(ThrownException $exception, TypeEngine $engine): bool
+    {
+        foreach ($exception->isExactClass ? [] : $this->of($exception->exceptionFqcn) as $ref) {
+            $exact = $ref->narrowType === null ? [] : $engine->analyzeCallable($ref->exactly())->returns;
+            // The second answer only adds what was read. One that was not leaves the first as it is.
+            if (HandlerResponseBuilder::isRead($exact) && $exact != $engine->analyzeCallable($ref)->returns) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

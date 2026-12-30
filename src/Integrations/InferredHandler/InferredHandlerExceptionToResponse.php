@@ -54,7 +54,7 @@ final class InferredHandlerExceptionToResponse implements ExceptionToResponse
         // this tier claims the exception. Recorded before the decline, so "no handler" goes stale too.
         $context->recordDependencyFiles(DeclarationFiles::of($exception->exceptionFqcn));
 
-        $candidates = $this->renderers->of($exception->exceptionFqcn);
+        $candidates = $this->renderers->of($exception->exceptionFqcn, $exception->isExactClass);
         foreach ($candidates as $index => $callable) {
             $analysis = $context->engine->analyzeCallable($callable);
             // Cache soundness (design §10): editing the handler, or any helper its response is built through,

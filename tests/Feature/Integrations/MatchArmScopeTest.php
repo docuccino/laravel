@@ -21,12 +21,12 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
  * A render callback answering with a `match` on the exception (`app/Exceptions/ArmScopedRenderer.php`): what
  * the real engine reads for a thrown class, held to what Laravel sends when it is thrown.
  */
-it('reads the arm that answers an exception, in the scope its condition leaves', function (string $method, Closure $throw, int $status, array $properties, bool $statusRead = true, ?string $recorded = null): void {
+it('reads the arm that answers an exception, in the scope its condition leaves', function (string $method, Closure $throw, int $status, array $properties, bool $statusRead = true): void {
     ensureFixtureAvailable(FixtureRunner::available());
     require_once fixtureSourcePath('app/Exceptions/ArmScopedRenderer.php');
 
     $exception = $throw();
-    $returns = ActionAnalysis::fromArray(FixtureRunner::analyzeCallable('app/Exceptions/ArmScopedRenderer.php', ArmScopedRenderer::class, $method, param: 'e', narrowType: $recorded ?? $exception::class))->returns;
+    $returns = ActionAnalysis::fromArray(FixtureRunner::analyzeCallable('app/Exceptions/ArmScopedRenderer.php', ArmScopedRenderer::class, $method, param: 'e', narrowType: $exception::class, exactly: true))->returns;
     expect($returns)->toHaveCount(1);
     $response = $returns[0]->type;
     assert($response instanceof ClassT);
@@ -51,8 +51,6 @@ it('reads the arm that answers an exception, in the scope its condition leaves',
     $conflict = static fn (): Throwable => new ConflictHttpException('Taken.');
     $teapot = static fn (): Throwable => new HttpException(418, 'Short and stout.');
     $failed = static fn (): Throwable => new RuntimeException('Boom.');
-    // No arm names a subclass of it, which the exception recorded as a class may turn out to be.
-    $unnamed = static fn (): Throwable => new LogicException('Boom.');
 
     [$integer, $string] = [['type' => 'integer'], ['type' => 'string']];
     $is = static fn (bool|int $value): array => ['type' => is_int($value) ? 'integer' : 'boolean', 'const' => $value];
@@ -64,7 +62,7 @@ it('reads the arm that answers an exception, in the scope its condition leaves',
     yield 'the default' => ['tested', $failed, 500, ['status' => $is(500)]];
     yield 'a class named by a match on it' => ['named', $conflict, 409, ['status' => $integer, 'conflict' => $is(true)]];
     yield 'the second class an arm names' => ['named', $missing, 404, ['detail' => $string]];
-    yield 'a class nothing names' => ['named', $unnamed, 500, ['status' => $is(500)]];
+    yield 'a class nothing names' => ['named', $failed, 500, ['status' => $is(500)]];
     // The first arm names its parent, which is not its class.
     yield 'a match on get_class()' => ['namedByFunction', $missing, 500, ['status' => $is(500)]];
     // The first arm's condition holds only for a 404, which a conflict is not: the status is any.
@@ -73,22 +71,15 @@ it('reads the arm that answers an exception, in the scope its condition leaves',
     yield 'an exception bound to another first' => ['unwrapped', static fn (): Throwable => new LogicException('Boom.', previous: $conflict()), 409, ['conflict' => $is(true)]];
     yield 'a class named by a constant' => ['namedByValue', $conflict, 409, ['conflict' => $is(true)]];
     yield 'a class named by a string' => ['namedByValue', $missing, 404, ['missing' => $is(true)]];
-    yield 'a class no string names' => ['namedByValue', $unnamed, 500, ['status' => $is(500)]];
+    yield 'a class no string names' => ['namedByValue', $failed, 500, ['status' => $is(500)]];
+    // The arms name subclasses of it, and what is thrown is the class itself.
+    yield 'a parent of the classes named' => ['named', $teapot, 500, ['status' => $is(500)]];
     // Read in source order, so a default written first is the answer, as PHP gives here.
     yield 'a default before a subclass' => ['defaultFirst', $teapot, 500, ['status' => $is(500)]];
     yield 'a default before a status' => ['defaultBeforeStatus', $conflict, 500, ['status' => $is(500)]];
     yield 'a default before a message' => ['defaultBeforeMessage', $conflict, 500, ['status' => $is(500)]];
     yield 'a default before a parent class' => ['defaultBeforeParent', $conflict, 500, ['status' => $is(500)]];
     yield 'a match on the parent of the class' => ['namedByParent', $conflict, 400, ['refused' => $is(true)]];
-    // Recorded as the class `abort()` declares, or a `@throws` tag names, and thrown as a subclass of it.
-    yield 'abort(404)' => ['missing', static function (): Throwable {
-        try {
-            abort(404);
-        } catch (Throwable $e) {
-            return $e;
-        }
-    }, 404, ['missing' => $is(true)], true, HttpException::class];
-    yield 'a @throws naming a base class' => ['missing', $missing, 404, ['missing' => $is(true)], true, RuntimeException::class];
 })->group('fixture');
 
 it('leaves the exception to the framework where the arm naming it does', function (): void {
@@ -105,14 +96,32 @@ it('leaves the exception to the framework where the arm naming it does', functio
         ->and($returns[0]->type)->toEqual(new NullT);
 })->group('fixture');
 
-it('depends on what the class an arm names extends, though the arm is passed over', function (): void {
+it('depends on what the class an arm names extends, though the arm is passed over', function (bool $exactly): void {
     ensureFixtureAvailable(FixtureRunner::available());
 
     // Made to extend a conflict, it could be what was thrown, and a kept answer would be stale.
-    $files = ActionAnalysis::fromArray(FixtureRunner::analyzeCallable('app/Exceptions/ArmScopedRenderer.php', ArmScopedRenderer::class, 'namedElsewhere', param: 'e', narrowType: ConflictHttpException::class))->dependencyFiles;
+    $files = ActionAnalysis::fromArray(FixtureRunner::analyzeCallable('app/Exceptions/ArmScopedRenderer.php', ArmScopedRenderer::class, 'namedElsewhere', param: 'e', narrowType: ConflictHttpException::class, exactly: $exactly))->dependencyFiles;
 
     expect(array_map(basename(...), $files))->toContain('PortalRejectedException.php', 'PortalException.php');
-})->group('fixture');
+})->with([true, false])->group('fixture');
+
+it('reads the arm for a subclass where the class is not known to be exact', function (string $class): void {
+    ensureFixtureAvailable(FixtureRunner::available());
+
+    $returns = ActionAnalysis::fromArray(FixtureRunner::analyzeCallable('app/Exceptions/ArmScopedRenderer.php', ArmScopedRenderer::class, 'missing', param: 'e', narrowType: $class))->returns;
+    $response = $returns[0]->type;
+    assert($response instanceof ClassT);
+
+    // A request made before a class could be called exact, by an extension say, is answered as it was then.
+    expect($returns)->toHaveCount(1)
+        ->and($response->typeArgs[1])->toEqual(new LiteralT(404));
+})->with([HttpException::class, RuntimeException::class])->group('fixture');
+
+it('reads a renderer twice only where an arm names a subclass', function (string $method, bool $isShared): void {
+    ensureFixtureAvailable(FixtureRunner::available());
+
+    expect(FixtureRunner::sharesExactness('app/Exceptions/ArmScopedRenderer.php', ArmScopedRenderer::class, $method, 'e', HttpException::class))->toBe($isShared);
+})->with(['an arm for a subclass' => ['missing', false], 'no such arm' => ['missingTested', true]])->group('fixture');
 
 it('reads every return of a renderer that binds its exception to another', function (): void {
     ensureFixtureAvailable(FixtureRunner::available());
