@@ -20,22 +20,26 @@ use Throwable;
 final class ResolvedRouteIndex
 {
     /**
-     * @var array<string, array{route: Route, reflected: ReflectedAction|null, failure: Throwable|string|null}>
+     * @var array<string, array{route: Route, reflected: ReflectedAction|null, failure: Throwable|string|null, unread?: list<string>}>
      */
     private array $entries = [];
 
-    /** @param  Throwable|string|null  $failure  why the route could not be read, which leaves nothing to build it from */
-    public function put(RouteDescriptor $descriptor, Route $route, ?ReflectedAction $reflected, Throwable|string|null $failure = null): void
+    /**
+     * @param  Throwable|string|null  $failure  why the route could not be read, which leaves nothing to build it from
+     * @param  list<string>  $unread  the middleware it names that the build could not read
+     */
+    public function put(RouteDescriptor $descriptor, Route $route, ?ReflectedAction $reflected, Throwable|string|null $failure = null, array $unread = []): void
     {
         $this->entries[self::key($descriptor)] = [
             'route' => $route,
             'reflected' => $failure === null ? $reflected : null,
             'failure' => $failure,
+            'unread' => $unread,
         ];
     }
 
     /**
-     * @return array{route: Route, reflected: ReflectedAction|null, failure: Throwable|string|null}|null
+     * @return array{route: Route, reflected: ReflectedAction|null, failure: Throwable|string|null, unread?: list<string>}|null
      */
     public function get(RouteDescriptor $descriptor): ?array
     {

@@ -105,11 +105,11 @@ final class ValidationRequestExtension implements OperationExtension
         }
 
         foreach ($visitor->opaqueFields() as $field => $rule) {
-            $notes->opaque($context, $field, sprintf('Inline validation field "%s" has a rule whose content this build cannot read (%s), which can make the field optional, nullable or excluded; none of its rules are documented, so it is published in %s, optional and unconstrained.', $field, $rule, RecoveredRequest::destination($context)));
+            $notes->opaque($context, (string) $field, sprintf('Inline validation field "%s" has a rule whose content this build cannot read (%s), which can make the field optional, nullable or excluded; none of its rules are documented, so it is published in %s, optional and unconstrained.', $field, $rule, RecoveredRequest::destination($context)));
         }
 
         foreach ($visitor->unreadRules() as $field => $rules) {
-            $notes->unread($context, $field, sprintf('Inline validation field "%s" has a rule this build cannot read (%s), so that rule is left off %s; the rest of its rules are documented.', $field, implode(', ', $rules), RecoveredRequest::destination($context)), count($rules) === 1 ? UnreadRule::classOf($rules[0]) : null);
+            $notes->unread($context, (string) $field, sprintf('Inline validation field "%s" has a rule this build cannot read (%s), so that rule is left off %s; the rest of its rules are documented.', $field, implode(', ', $rules), RecoveredRequest::destination($context)), count($rules) === 1 ? UnreadRule::classOf($rules[0]) : null);
         }
 
         foreach ($visitor->widenedFields() as $field) {

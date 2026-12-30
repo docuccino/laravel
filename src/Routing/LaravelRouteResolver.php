@@ -22,6 +22,7 @@ use Illuminate\Contracts\Container\Container;
 use Illuminate\Routing\Route;
 use Illuminate\Routing\Router;
 use Throwable;
+use WeakMap;
 
 /**
  * The built-in {@see RouteResolver}: turns the Laravel router into {@see RouteDescriptor}s (design
@@ -43,6 +44,13 @@ final class LaravelRouteResolver implements RouteResolver
     private readonly MiddlewareRegistrations $registrations;
 
     private ?bool $bareCoversArguments = null;
+
+    /**
+     * The routes a build has asked for their middleware, whichever document it was for.
+     *
+     * @var WeakMap<Route, true>|null
+     */
+    private static ?WeakMap $asked = null;
 
     public function __construct(
         private readonly Router $router,
@@ -90,7 +98,13 @@ final class LaravelRouteResolver implements RouteResolver
 
         foreach ($routes as $route) {
             [$gathered, $excluded, $failure] = $this->gathered($route);
-            $descriptor = $this->describe($route, $gathered, $excluded, $failure !== null, $aliases, $groups);
+            // Only the registrations explain a name that is no alias and no class. A group is one of them, since
+            // what the router holds of it may be a package's additions alone.
+            $unread = ! $this->registrations->failed() ? [] : array_values(array_filter(
+                array_map(MiddlewareName::name(...), array_diff($gathered, $excluded)),
+                static fn (string $name): bool => ! isset($aliases[$name]) && ! class_exists($name),
+            ));
+            $descriptor = $this->describe($route, $gathered, $excluded, $failure !== null || $unread !== [], $aliases, $groups);
 
             // Filters judge the ROUTE, so every form of one route is in a document or none is.
             if (! $this->passesFilters($descriptor, $document, $failure !== null)) {
@@ -125,7 +139,7 @@ final class LaravelRouteResolver implements RouteResolver
                     ? $descriptor
                     : $descriptor->withForm('/'.ltrim($form['uri'], '/'), $form['methods'], $form['omitted']);
 
-                $this->index->put($described, $route, $reflected, $failure);
+                $this->index->put($described, $route, $reflected, $failure, $unread);
 
                 yield $described;
             }
@@ -220,9 +234,20 @@ final class LaravelRouteResolver implements RouteResolver
      */
     private function gathered(Route $route): array
     {
+        self::$asked ??= new WeakMap;
+
+        // An empty answer may be what Laravel remembers of a throw the application caught before the build.
+        // Asking again constructs the controller, so an answer a build was given is believed.
+        if ($route->computedMiddleware === [] && ! isset(self::$asked[$route])) {
+            $route->flushController();
+        }
+
         try {
+            $middleware = $route->gatherMiddleware();
+            self::$asked[$route] = true;
+
             return [
-                self::strings($route->gatherMiddleware()),
+                self::strings($middleware),
                 // Newer Laravel releases ask the controller for this too.
                 self::strings($route->excludedMiddleware()),
                 $this->reflector->missingController($route),

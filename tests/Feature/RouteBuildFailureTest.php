@@ -80,6 +80,44 @@ it('leaves out a route whose controller could not be asked for its middleware, i
     }
 });
 
+it('asks a route again where the application already swallowed its controller\'s refusal', function (): void {
+    bindStubEngine();
+    $bound = app('router')->get('api/zz-swallowed', [UnboundController::class, 'index'])->middleware('auth:web');
+    $broken = app('router')->get('api/zz-still-broken', [UnconstructableController::class, 'index'])->middleware('auth:web');
+    foreach ([$bound, $broken] as $route) {
+        rescue(static fn (): array => $route->gatherMiddleware(), report: false);
+        // What Laravel now remembers of a route that runs `auth:web`.
+        expect($route->gatherMiddleware())->toBe([]);
+    }
+    app()->bind(RouteFilter::class, AuthenticatedRoutes::class);
+
+    $result = generateDocument();
+    $paths = $result->document->toArray()['paths'];
+
+    expect($paths['/api/zz-swallowed']['get']['responses'])->toHaveKey('401')
+        ->and($paths)->not->toHaveKey('/api/zz-still-broken')
+        ->and(array_column(diagnosticsCoded($result->diagnostics, 'route.build-failed'), 'routeSignature'))->toBe(['GET /api/broken', 'GET /api/zz-still-broken']);
+});
+
+it('asks a route that has no middleware for it once, however many documents there are', function (): void {
+    bindStubEngine();
+    $asked = 0;
+    app()->bind(RouteFilter::class, static function () use (&$asked): RouteFilter {
+        $asked++;
+
+        return new AuthenticatedRoutes;
+    });
+    foreach (['one', 'two', 'three'] as $route) {
+        app('router')->get('api/zz-'.$route, [UnboundController::class, 'index']);
+    }
+
+    foreach ([1, 2, 3] as $_) {
+        generateDocument();
+    }
+
+    expect($asked)->toBe(3);
+});
+
 it('names the extension that threw, the place, and never an argument', function (): void {
     bindStubEngine();
     Docuccino::extend(new ThrowingExtension);

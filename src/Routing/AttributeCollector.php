@@ -93,17 +93,16 @@ final class AttributeCollector
             $reflection->getAttributes(),
             static fn (ReflectionAttribute $attribute): bool => str_starts_with($attribute->getName(), self::NAMESPACE_PREFIX),
         ));
-        if ($declarations === []) {
-            return;
-        }
-
-        [$instances, $diagnostics] = UnreadableAttribute::instantiate($declarations, $this->messagePaths->relative($site), $routeSignature);
         $file = $reflection->getFileName();
-        foreach ($instances as $instance) {
-            $set->add($instance, $inherited, $file === false ? null : $file);
-        }
-        foreach ($diagnostics as $diagnostic) {
-            $onUnreadable?->__invoke($diagnostic);
+        foreach ($declarations as $declaration) {
+            [$instances, $diagnostics] = UnreadableAttribute::instantiate([$declaration], $this->messagePaths->relative($site), $routeSignature);
+            foreach ($instances as $instance) {
+                $set->add($instance, $inherited, $file === false ? null : $file);
+            }
+            foreach ($diagnostics as $diagnostic) {
+                $set->unread[$declaration->getName()] ??= $diagnostic;
+                $onUnreadable?->__invoke($diagnostic);
+            }
         }
     }
 }

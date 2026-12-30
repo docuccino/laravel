@@ -100,8 +100,8 @@ final class RuleSetNormalizer
     }
 
     /**
-     * @param  array<string, list<ValidationRule>>  $fields
-     * @return array<string, list<ValidationRule>>
+     * @param  array<array-key, list<ValidationRule>>  $fields
+     * @return array<array-key, list<ValidationRule>>
      */
     private function fields(array $fields): array
     {
@@ -142,10 +142,10 @@ final class RuleSetNormalizer
      * `list` included, it moves onto the items as `in` does. Where only an array whose every element is
      * listed is refused, it becomes {@see ARRAY_NOT_IN_RULE}, and stands beside `list`.
      *
-     * @param  array<string, list<ValidationRule>>  $fields
+     * @param  array<array-key, list<ValidationRule>>  $fields
      * @param  list<string>  $arrays  the fields stating `array`, as written
      * @param  list<string>  $lists  the fields stating `list` and no `array`
-     * @return array<string, list<ValidationRule>>
+     * @return array<array-key, list<ValidationRule>>
      */
     private function elementChoices(array $fields, array $arrays, array $lists): array
     {
@@ -360,8 +360,8 @@ final class RuleSetNormalizer
     }
 
     /**
-     * @param  array<string, list<ValidationRule>>  $fields
-     * @return array<string, list<ValidationRule>>
+     * @param  array<array-key, list<ValidationRule>>  $fields
+     * @return array<array-key, list<ValidationRule>>
      */
     private function withoutProhibited(array $fields): array
     {
@@ -402,8 +402,8 @@ final class RuleSetNormalizer
      * its named keys prove. A key Laravel reads literally but a path would split (`a.b`, `*`) names no child
      * this can write, and is left unstated.
      *
-     * @param  array<string, list<ValidationRule>>  $fields
-     * @return array<string, list<ValidationRule>>
+     * @param  array<array-key, list<ValidationRule>>  $fields
+     * @return array<array-key, list<ValidationRule>>
      */
     private static function withRequiredKeys(array $fields): array
     {

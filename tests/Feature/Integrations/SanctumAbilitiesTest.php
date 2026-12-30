@@ -58,6 +58,12 @@ it('documents a #[Abilities] attribute as an all-of x-abilities with a descripti
         ->and($operation['description'])->toContain('Requires token ability: posts:publish');
 });
 
+it('still says who may call a route where the configured schemes are a list, which names none', function (): void {
+    setBuild('documents.default.security.schemes', [['type' => 'http', 'scheme' => 'bearer']]);
+
+    expect(abilitiesClosureOperation('api/plain-sanctum', ['auth:sanctum'])['security'] ?? null)->toBe([['sanctumToken' => []]]);
+});
+
 it('emits no x-abilities for a route with no ability middleware or attribute', function (): void {
     $operation = abilitiesClosureOperation('api/plain-sanctum', ['auth:sanctum']);
 

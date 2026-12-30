@@ -33,7 +33,7 @@ final class MovedInputs
     public static function add(OperationDraft $operation, array $moved): void
     {
         self::$moved ??= new WeakMap;
-        self::$moved[$operation] = [...self::$moved[$operation] ?? [], ...$moved];
+        self::$moved[$operation] = array_replace(self::$moved[$operation] ?? [], $moved);
     }
 
     /**

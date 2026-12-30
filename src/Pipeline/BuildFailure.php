@@ -6,6 +6,7 @@ namespace Docuccino\Laravel\Pipeline;
 
 use Docuccino\Core\Provenance\ClassNames;
 use Docuccino\Core\Provenance\SourcePathResolver;
+use Docuccino\Laravel\Support\UnreadAccess;
 use ParseError;
 use ReflectionClass;
 use Throwable;
@@ -32,6 +33,10 @@ final readonly class BuildFailure
         if (is_string($failure)) {
             return 'Building '.$building.".\n"
                 .'Correct the route, or remove it. A class that was just added or moved needs `composer dump-autoload`.';
+        }
+
+        if ($failure instanceof UnreadAccess) {
+            return 'Building '.$building.".\n".$failure->help;
         }
 
         // What was wrapped is where it went wrong.

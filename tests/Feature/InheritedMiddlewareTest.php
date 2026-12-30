@@ -145,26 +145,31 @@ it('emits the same document under a router the HTTP kernel has already synced', 
 });
 
 /**
- * A degraded answer still has to be true. Where the kernel cannot be resolved at all the groups are
- * unreadable, so what the build can prove is published — the route writing the two middleware itself —
- * what it could not read is absent rather than guessed, and the warning above says which is which. A
- * route published as public because a map could not be read is a confident false claim; the same route
- * published as public with this beside it is a known gap.
+ * A degraded answer still has to be true. Where the kernel cannot be resolved the groups are unreadable, so
+ * the route writing the two middleware itself is published whole, and the one behind the group is not
+ * published at all: with no `security` and no 401 it would tell its reader that anybody may call it.
  */
-it('publishes what it can prove and says what it could not read when the kernel cannot be resolved', function (): void {
+it('publishes what it can prove and leaves out what a group alone protects when the kernel cannot be resolved', function (): void {
     app()->bind(HttpKernelContract::class, static fn () => throw new RuntimeException('the kernel would not build'));
 
     $build = inheritedBuild();
     $paths = $build->document->toArray()['paths'];
     $reported = diagnosticsCoded($build->diagnostics, 'route.middleware-registrations-unreadable');
+    $leftOut = diagnosticsCoded($build->diagnostics, 'route.build-failed');
 
     expect($reported)->toHaveCount(1)
         ->and($reported[0]->severity)->toBe(Severity::Warning)
         ->and($reported[0]->message)->toContain('the kernel would not build')
         ->and($paths['/api/inherited/on-the-route']['get']['responses'])->toHaveKey('401')
         ->and($paths['/api/inherited/on-the-route']['get']['responses'])->toHaveKey('429')
-        ->and($paths['/api/inherited/from-group']['get']['responses'])->not->toHaveKey('401')
-        ->and($paths['/api/inherited/from-group']['get']['responses'])->not->toHaveKey('429');
+        ->and($paths['/api/inherited/on-the-route']['get']['security'])->toBe([['bearer' => []]])
+        // A route that names no middleware has nothing unread about it.
+        ->and($paths)->toHaveKey('/api/inherited/neither')
+        ->and($paths)->not->toHaveKey('/api/inherited/from-group')
+        ->and($leftOut)->toHaveCount(1)
+        ->and($leftOut[0]->severity)->toBe(Severity::Error)
+        ->and($leftOut[0]->routeSignature)->toBe('GET /api/inherited/from-group')
+        ->and($leftOut[0]->message)->toContain('docuccino-inherited');
 });
 
 /**

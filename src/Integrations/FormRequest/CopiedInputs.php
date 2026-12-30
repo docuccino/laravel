@@ -215,13 +215,14 @@ final class CopiedInputs
     {
         $moved = [];
         foreach ($copied as $key => $source) {
+            $key = (string) $key;
             $fieldRules = $rules->fields[$key] ?? null;
             if ($fieldRules === null || $fieldRules === [] || strpbrk($key, '.*\\') !== false) {
                 continue;
             }
 
             foreach (array_keys($rules->fields) as $path) {
-                if (str_starts_with($path, $key.'.')) {
+                if (str_starts_with((string) $path, $key.'.')) {
                     continue 2;
                 }
             }

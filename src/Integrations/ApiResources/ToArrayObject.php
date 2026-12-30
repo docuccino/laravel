@@ -187,7 +187,7 @@ final class ToArrayObject
         foreach ($merged as $key => $info) {
             $properties[$key] = self::combine($info['schemas']);
             if (! $info['optional'] && $info['present'] === $siteCount) {
-                $required[] = $key;
+                $required[] = (string) $key;
             }
         }
 

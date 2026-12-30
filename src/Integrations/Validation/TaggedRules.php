@@ -75,7 +75,7 @@ final class TaggedRules
      * Each object with a member gated on a sibling, and that sibling — where every gate in the object
      * names the same one. An object gated on two different siblings is no candidate.
      *
-     * @param  array<string, list<ValidationRule>>  $fields
+     * @param  array<array-key, list<ValidationRule>>  $fields
      * @return array<string, string>
      */
     private static function candidates(array $fields): array
@@ -111,8 +111,8 @@ final class TaggedRules
      * The fields with this object's presence rules moved onto its partition, and the partition — or null
      * where the rules do not prove one.
      *
-     * @param  array<string, list<ValidationRule>>  $fields
-     * @return array{array<string, list<ValidationRule>>, TaggedVariants}|null
+     * @param  array<array-key, list<ValidationRule>>  $fields
+     * @return array{array<array-key, list<ValidationRule>>, TaggedVariants}|null
      */
     private static function prove(array $fields, string $parent, string $tag, SchemaContext $context): ?array
     {
@@ -397,7 +397,7 @@ final class TaggedRules
     }
 
     /**
-     * @param  array<string, list<ValidationRule>>  $fields
+     * @param  array<array-key, list<ValidationRule>>  $fields
      */
     private static function hasChildren(array $fields, string $key): bool
     {

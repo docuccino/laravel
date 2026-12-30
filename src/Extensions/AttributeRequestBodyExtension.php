@@ -112,9 +112,7 @@ final class AttributeRequestBodyExtension implements OperationExtension
 
         $properties = [];
         foreach (is_array($existingSchema['properties'] ?? null) ? $existingSchema['properties'] : [] as $name => $schema) {
-            if (is_string($name)) {
-                $properties[$name] = $schema;
-            }
+            $properties[(string) $name] = $schema;
         }
 
         $required = is_array($existingSchema['required'] ?? null)

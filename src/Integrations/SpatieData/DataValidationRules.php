@@ -162,7 +162,7 @@ final class DataValidationRules
     {
         $this->begin($engine, null, null);
 
-        return array_keys($this->fieldsFor($fqcn, $metadata, '', [$fqcn]));
+        return array_map(strval(...), array_keys($this->fieldsFor($fqcn, $metadata, '', [$fqcn])));
     }
 
     /**
@@ -200,7 +200,7 @@ final class DataValidationRules
             $previous = $inferred[$field] ?? [];
             $fields[$field] = $merging
                 ? [...$previous, ...$rules]
-                : self::withDateCarrier(self::withMapCarrier($rules, $previous, $field, $siblings), $previous);
+                : self::withDateCarrier(self::withMapCarrier($rules, $previous, (string) $field, $siblings), $previous);
         }
 
         return new RuleSet(self::withObjectValues($fields));
@@ -242,8 +242,8 @@ final class DataValidationRules
      * traded for the `object` the recovered VALUE schema states. Without it a value the type says is an
      * object publishes as a JSON array, and its size bound as a length.
      *
-     * @param  array<string, list<ValidationRule>>  $fields
-     * @return array<string, list<ValidationRule>>
+     * @param  array<array-key, list<ValidationRule>>  $fields
+     * @return array<array-key, list<ValidationRule>>
      */
     private static function withObjectValues(array $fields): array
     {
@@ -413,7 +413,7 @@ final class DataValidationRules
                 // laravel-data writes the child's rules whatever presence rule the property states, so a child
                 // field it requires requires the property too: its presence is its type's.
                 $fields[$key] = $this->presence($fqcn, $property->name, $stripped, [], $isCollection ? 'array' : null, false);
-                $fields = [...$fields, ...$this->fieldsFor($childFqcn, $childMetadata, $key.($isCollection ? '.*.' : '.'), [...$visiting, $childFqcn])];
+                $fields = array_replace($fields, $this->fieldsFor($childFqcn, $childMetadata, $key.($isCollection ? '.*.' : '.'), [...$visiting, $childFqcn]));
 
                 continue;
             }
@@ -451,7 +451,7 @@ final class DataValidationRules
             }
 
             $fields[$key] = [...$this->presence($fqcn, $property->name, $stripped, $attributeRules, null, $requiring), ...$attributeRules];
-            $fields = [...$fields, ...$this->containerFields($key, self::unwrapNull($stripped), $visiting)];
+            $fields = array_replace($fields, $this->containerFields($key, self::unwrapNull($stripped), $visiting));
         }
 
         return $fields;

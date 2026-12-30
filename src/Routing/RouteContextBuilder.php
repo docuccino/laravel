@@ -56,11 +56,17 @@ final class RouteContextBuilder
             : $resolved['failure'] ?? $this->reflector->problem($resolved['route']);
     }
 
+    /** @return list<string> the middleware the route names that the build could not read */
+    public function unreadMiddleware(RouteDescriptor $descriptor): array
+    {
+        return $this->index->get($descriptor)['unread'] ?? [];
+    }
+
     /**
      * The route and reflection the resolver already produced, or a lookup and fresh reflection where the
      * index is empty, as it is on a container miss.
      *
-     * @return array{route: Route, reflected: ReflectedAction|null, failure: Throwable|string|null}|null
+     * @return array{route: Route, reflected: ReflectedAction|null, failure: Throwable|string|null, unread?: list<string>}|null
      */
     private function resolved(RouteDescriptor $descriptor): ?array
     {

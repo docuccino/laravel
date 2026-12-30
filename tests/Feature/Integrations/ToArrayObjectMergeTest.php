@@ -66,6 +66,12 @@ it('merges the key union across return sites with per-rule required/optional', f
     expect($component['required'])->toBe(['id', 'name']);
 });
 
+it('requires a key that is all digits by its name, since `required` holds only strings', function (): void {
+    $component = mergeComponent([new ArrayShapeT([new ArrayShapeField('404', ScalarT::int())])]);
+
+    expect($component['required'])->toBe(['404']);
+});
+
 it('applies the merge rules per key', function (array $siteAType, array $siteBType, bool $required, array $schema): void {
     $siteA = new ArrayShapeT([new ArrayShapeField('id', ScalarT::int()), ...$siteAType]);
     $siteB = new ArrayShapeT([new ArrayShapeField('id', ScalarT::int()), ...$siteBType]);

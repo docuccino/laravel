@@ -102,8 +102,9 @@ final class RulesFromClass
         // The trace answers for every field it read; the literal path for the rest, losses included.
         $traceOpaque = $visitor->opaqueFields();
         $traced = static fn (string $field): bool => isset($traceFields[$field]) || isset($traceOpaque[$field]);
-        $opaque = [...array_filter($shapeOpaque, static fn (string $field): bool => ! $traced($field), ARRAY_FILTER_USE_KEY), ...$traceOpaque];
-        $unread = [...array_filter($shapeUnread, static fn (string $field): bool => ! $traced($field), ARRAY_FILTER_USE_KEY), ...$visitor->unreadRules()];
+        // Replaced rather than spread, which would number a field named by digits again.
+        $opaque = array_replace(array_filter($shapeOpaque, static fn (string $field): bool => ! $traced($field), ARRAY_FILTER_USE_KEY), $traceOpaque);
+        $unread = array_replace(array_filter($shapeUnread, static fn (string $field): bool => ! $traced($field), ARRAY_FILTER_USE_KEY), $visitor->unreadRules());
         $unrecoverable = [...$visitor->unrecoverableFields(), ...array_filter($shapeUnrecoverable, static fn (string $field): bool => ! $traced($field))];
 
         $notes = new UnrecoveredRules(RecoveredRequest::declaredFields($context, $class));
@@ -148,7 +149,7 @@ final class RulesFromClass
             $notes->widened($context, $field, sprintf('Validation field "%s" on %s states values this build cannot read, so that constraint is left off %s; the rest of its rules are documented.', $field, $class, RecoveredRequest::destination($context)));
         }
 
-        $merged = [...$shapeFields, ...$traceFields];
+        $merged = array_replace($shapeFields, $traceFields);
 
         return $merged === [] ? null : new RuleSet($merged);
     }

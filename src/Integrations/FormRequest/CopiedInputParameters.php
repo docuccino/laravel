@@ -56,7 +56,7 @@ final class CopiedInputParameters implements OperationExtension
             };
 
             if ($parameter !== null) {
-                $this->publish($parameter, $context, $key, $moved['rules'], $moved['rejectsNull']);
+                $this->publish($parameter, $context, (string) $key, $moved['rules'], $moved['rejectsNull']);
             }
         }
     }
