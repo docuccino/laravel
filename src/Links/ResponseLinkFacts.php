@@ -81,6 +81,11 @@ final class ResponseLinkFacts implements OperationExtension
         $declared = [];
 
         foreach ($context->attributes->all(ResponseLink::class) as $link) {
+            // One that leads nowhere is no link.
+            if (trim($link->operation) === '') {
+                continue;
+            }
+
             $declared[] = new DeclaredLink(
                 operation: trim($link->operation),
                 parameters: $link->parameters,

@@ -137,14 +137,14 @@ afterEach(function (): void {
     removeFragmentCacheDirs('parameter-facts');
 });
 
-it('builds the same document from its facts, cold, warm and in parallel', function (string $key, array $finders): void {
-    expectSameFromBundle($key, 'parameter-facts', $finders);
+it('builds the same document from its facts, cold, warm and in parallel', function (string $key): void {
+    expectSameFromBundle($key, 'parameter-facts');
 })->with([
-    'of a path' => ['path', ['route-binding.untyped', 'route-constraint.unportable']],
-    'declared by an author' => ['declared', []],
-    'declared by an author of an object' => ['objects', []],
-    'found of what an action returns' => ['found', []],
-    'read off a request' => ['headers', []],
+    'of a path' => ['path'],
+    'declared by an author' => ['declared'],
+    'declared by an author of an object' => ['objects'],
+    'found of what an action returns' => ['found'],
+    'read off a request' => ['headers'],
 ]);
 
 /** Without this the test above would pass on a stand-in that ignored what it was given. */

@@ -340,5 +340,5 @@ it('serves a warm build the same bytes and diagnostics as a cold one', function 
 });
 
 it('publishes the golden bindings from the facts and the types of a bundle', function (): void {
-    BundledBuild::expectGolden('workbench-route-bindings.uir.json', static fn (): GenerationResult => localityBuild(bindingFactRoutes()), ['route-binding.untyped', 'route-binding.custom-binder', 'route-binding.column-untyped', 'The parameter binds on ']);
+    BundledBuild::expectGolden('workbench-route-bindings.uir.json', static fn (): GenerationResult => localityBuild(bindingFactRoutes()));
 });

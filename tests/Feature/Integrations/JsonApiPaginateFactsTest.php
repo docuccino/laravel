@@ -77,12 +77,11 @@ it('builds another document from another bundle', function (Closure $change): vo
     'with another source' => [fn (stdClass $operation) => $operation->facts[1]->source->line = 1],
 ]);
 
-/** That the config could not be read is the finder's report rather than a fact, so no bundle carries it. */
-it('carries everything but the finder\'s own report of a config it could not read', function (): void {
+/** That the config could not be read is no fact of any operation, so it travels as what the adapter reports. */
+it('carries the finder\'s own report of a config it could not read', function (): void {
     config()->set('json-api-paginate', null);
-    [$json, [$document, $diagnostics]] = BundledBuild::collect();
-    $others = array_values(array_filter($diagnostics, static fn (array $diagnostic): bool => $diagnostic['code'] !== 'json-api-paginate.default-config'));
+    [$json, $direct] = BundledBuild::collect();
 
-    expect(count($diagnostics) - count($others))->toBe(3)
-        ->and(BundledBuild::from($json))->toBe([$document, $others]);
+    expect(array_count_values(array_column($direct[1], 'code'))['json-api-paginate.default-config'] ?? 0)->toBe(3)
+        ->and(BundledBuild::from($json))->toBe($direct);
 });

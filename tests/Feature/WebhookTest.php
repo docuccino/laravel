@@ -386,8 +386,26 @@ it('trusts an absolute webhook directory the way it trusts an absolute content d
 
 it('publishes the same from a bundle', function (): void {
     bindStubEngine();
-    // As the package ships it: where it cannot be read the finder says so, and a bundle does not carry that yet.
-    config()->set('json-api-paginate', require dirname(__DIR__, 4).'/vendor/spatie/laravel-json-api-paginate/config/json-api-paginate.php');
-
     BundledBuild::expectGolden('workbench-webhooks.uir.json', static fn (): GenerationResult => generateDocument(withWorkbenchWebhooks()));
 });
+
+it('publishes every way to declare a webhook the same from a bundle', function (string $dir, int $webhooks): void {
+    bindStubEngine();
+    $build = static fn (): GenerationResult => generateDocument(withWebhooksIn($dir));
+    [$json, $direct] = BundledBuild::collect(build: $build);
+    $bundle = json_decode($json);
+
+    expect($bundle->webhooks)->toHaveCount($webhooks)
+        ->and(BundledBuild::from($json, build: $build))->toBe($direct);
+
+    // The one taken out of the bundle is in the application still, so it was the bundle that was read.
+    $gone = array_shift($bundle->webhooks)->name;
+    $published = json_decode(BundledBuild::from((string) json_encode($bundle, JSON_PRESERVE_ZERO_FRACTION), build: $build)[0], true)['webhooks'] ?? [];
+    expect(array_keys(json_decode($direct[0], true)['webhooks']))->toContain($gone)
+        ->and(array_keys($published))->toHaveCount($webhooks - 1)->not->toContain($gone);
+})->with([
+    'internal, grouped, deprecated, with answers of its own' => ['workbench/app/Webhooks', 2],
+    'deprecated in either way' => ['tests/Fixtures/Webhooks/Deprecated', 2],
+    'with another method, media type or payload' => ['tests/Fixtures/Webhooks/Params', 4],
+    'with a payload nothing could read' => ['tests/Fixtures/Webhooks/Degraded', 3],
+]);

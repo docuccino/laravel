@@ -10,7 +10,6 @@ use Docuccino\Core\Facts\FactsBundle;
 use Docuccino\Core\Inference\TypeEngine;
 use Docuccino\Core\Pipeline\BuildWorkers;
 use Docuccino\Core\Pipeline\GenerationResult;
-use Docuccino\Core\Pipeline\OperationFragment;
 use Docuccino\Laravel\Config\BuildConfig;
 use Docuccino\Laravel\Config\DocumentConfigFactory;
 use Docuccino\Laravel\Extensions\RecordedExamplesExtension;
@@ -129,14 +128,13 @@ it('keeps facts only for the build that asks for them, whichever came first', fu
     }
     $build = static function (bool $asked) use ($key): array {
         $kept = [];
-        $keep = static function (array $fragments, ComponentRegistry $components) use (&$kept): array {
-            // By name, since the slot a type is filed in turns on what was built first. A webhook states no facts, so it
-            // has none to keep.
-            foreach (array_filter($fragments, static fn (OperationFragment $fragment): bool => ! $fragment->webhook) as $fragment) {
+        $keep = static function (array $fragments, ComponentRegistry $components, array $reported) use (&$kept): array {
+            // By name, since the slot a type is filed in turns on what was built first.
+            foreach ($fragments as $fragment) {
                 $kept[$fragment->routeSignature] = json_encode($fragment->withRenamedComponents($components->schemaRenames(), $components->responseRenames())->facts, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION);
             }
 
-            return $fragments;
+            return [$fragments, $reported];
         };
         $config = app(DocumentConfigFactory::class)->make($key, documentSettings($key), 'skeleton');
         $result = app(DocumentGenerator::class)->generate($config, app(TypeEngine::class), assembling: $asked ? $keep : null);

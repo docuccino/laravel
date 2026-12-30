@@ -48,6 +48,13 @@ final class MisdeclaredLinkController
     }
 
     /** @return array{parcel: int} */
+    #[ResponseLink('')]
+    public function nowhere(): array
+    {
+        return ['parcel' => 1];
+    }
+
+    /** @return array{parcel: int} */
     #[ResponseLink('GET /api/parcels/{parcel}', ['path.parcel' => '$response.body#/parcel'])]
     public function honoured(): array
     {

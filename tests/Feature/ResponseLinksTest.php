@@ -137,7 +137,20 @@ it('publishes the links its routes prove, warm as cold', function (): void {
     $warm = assertWarmEqualsCold($this->routes, $this->routes, $this->engine);
 
     assertGolden('response-links.uir.json', (new UirEmitter)->emit($warm->document));
-    BundledBuild::expectGolden('response-links.uir.json', fn (): GenerationResult => localityBuild($this->routes, $this->engine), ['route-binding.custom-binder']);
+    BundledBuild::expectGolden('response-links.uir.json', fn (): GenerationResult => localityBuild($this->routes, $this->engine));
+});
+
+it('writes its links from what the bundle says of them', function (): void {
+    $build = fn (): GenerationResult => localityBuild($this->routes, $this->engine);
+    [$json] = BundledBuild::collect(build: $build);
+    $bundle = json_decode($json);
+    $links = static fn (string $document): int => substr_count($document, '"links"');
+    foreach ($bundle->operations as $operation) {
+        unset($operation->links);
+    }
+
+    expect($links(BundledBuild::from($json, build: $build)[0]))->toBeGreaterThan(1)
+        ->and($links(BundledBuild::from((string) json_encode($bundle, JSON_PRESERVE_ZERO_FRACTION), build: $build)[0]))->toBe(0);
 });
 
 it('links a create endpoint to every route that binds the model it gives back', function (): void {
@@ -509,21 +522,25 @@ it('writes a declared link with where it was declared', function (): void {
 it('reports a declared link the document cannot honour, and leaves it out', function (): void {
     $routes = function (Router $router): void {
         ($this->routes)($router);
-        foreach (['unknownOperation', 'unknownStatus', 'undeclaredParameter', 'undocumentedPointer', 'unreadable', 'honoured'] as $action) {
+        foreach (['unknownOperation', 'unknownStatus', 'undeclaredParameter', 'undocumentedPointer', 'unreadable', 'nowhere', 'honoured'] as $action) {
             $router->post('api/misdeclared/'.$action, [MisdeclaredLinkController::class, $action]);
         }
     };
     $engine = function (): TypeEngine {
         $parcel = new ActionAnalysis(returns: [new ReturnSite(new ArrayShapeT([new ArrayShapeField('parcel', ScalarT::int())]), new SourceLocation(''))]);
         $more = [];
-        foreach (['unknownOperation', 'unknownStatus', 'undeclaredParameter', 'undocumentedPointer', 'unreadable', 'honoured'] as $action) {
+        foreach (['unknownOperation', 'unknownStatus', 'undeclaredParameter', 'undocumentedPointer', 'unreadable', 'nowhere', 'honoured'] as $action) {
             $more[MisdeclaredLinkController::class.'::'.$action] = $parcel;
         }
 
         return ($this->engine)($more);
     };
 
-    $result = localityBuild($routes, $engine);
+    $build = static fn (): GenerationResult => localityBuild($routes, $engine);
+    $result = $build();
+    [$json, $direct] = BundledBuild::collect(build: $build);
+    expect(BundledBuild::from($json, build: $build))->toBe($direct);
+
     $paths = emittedArray($result)['paths'];
     $reported = [];
     foreach ($result->diagnostics as $diagnostic) {
@@ -541,7 +558,7 @@ it('reports a declared link the document cannot honour, and leaves it out', func
         'POST /api/misdeclared/unreadable' => 'response-link.unreadable',
     ]);
 
-    foreach (['unknownOperation', 'unknownStatus', 'undeclaredParameter', 'undocumentedPointer', 'unreadable'] as $action) {
+    foreach (['unknownOperation', 'unknownStatus', 'undeclaredParameter', 'undocumentedPointer', 'unreadable', 'nowhere'] as $action) {
         expect($paths['/api/misdeclared/'.$action]['post']['responses']['200'])->not->toHaveKey('links');
     }
 

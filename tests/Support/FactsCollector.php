@@ -13,7 +13,6 @@ use Docuccino\Core\Extensions\Ordering\Priorities;
 use Docuccino\Core\Facts\Fact;
 use Docuccino\Core\Facts\ParameterFact;
 use Docuccino\Laravel\Facts\FactsWriter;
-use Docuccino\Laravel\Facts\TypeFacts;
 use Docuccino\Laravel\Integrations\FormRequest\CopiedInputParameters;
 
 /**
@@ -51,9 +50,9 @@ final class FactsCollector implements OperationExtension
         return array_values(array_filter($operation->facts(), static fn (Fact $fact): bool => ($fact instanceof ParameterFact) === $are));
     }
 
-    /** @param  array<string, array<string, mixed>>  $types  as {@see TypeFacts::of()} states them */
-    public function bundle(array $types = []): string
+    /** What the build found, beside what its {@see BundledTypes} kept. */
+    public function bundle(BundledTypes $kept = new BundledTypes): string
     {
-        return WrittenBundle::checked(FactsWriter::write($this->operations, $types));
+        return WrittenBundle::checked(FactsWriter::write($this->operations, $kept->written(), $kept->diagnostics(), $kept->webhooks()));
     }
 }

@@ -141,7 +141,7 @@ it('names contested schemes as the document does', function (): void {
     expect(array_keys(json_decode($json, true)['securitySchemes']))->toEqualCanonicalizing($schemes)
         ->and($json)->not->toContain('passport_2"');
 
-    // That they were contested is the adapter's to report, so no bundle carries it.
+    // That they were contested is found while the document is assembled, when what the adapter reports is gone.
     expect(array_filter($diagnostics, $collision))->not->toBe([])
         ->and(BundledBuild::from($json, 'found'))->toBe([$document, array_values(array_filter($diagnostics, static fn (array $diagnostic): bool => ! $collision($diagnostic)))]);
 });

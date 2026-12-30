@@ -15,6 +15,9 @@ use Docuccino\Core\Draft\DescriptionAppender;
 use Docuccino\Core\Draft\OperationDraft;
 use Docuccino\Core\Extensions\Context\DocumentConfig;
 use Docuccino\Core\Extensions\Contracts\TypeSchemaConverter;
+use Docuccino\Core\Facts\BodyFact;
+use Docuccino\Core\Facts\OperationFact;
+use Docuccino\Core\Facts\ResponseFact;
 use Docuccino\Core\Inference\DType\UnknownT;
 use Docuccino\Core\Patch\Contribution;
 use Docuccino\Core\Provenance\Source;
@@ -41,16 +44,18 @@ final readonly class WebhookOperationBuilder
     ) {}
 
     /**
+     * States what is known of the webhook on `$operation`, which nothing has written to.
+     *
      * @param  list<Diagnostic>  $diagnostics
      */
     public function build(
+        OperationDraft $operation,
         WebhookDeclaration $webhook,
         DocumentConfig $document,
         TypeSchemaConverter $converter,
         ?Source $source,
         array &$diagnostics,
-    ): OperationDraft {
-        $operation = new OperationDraft;
+    ): void {
         $attribute = Contribution::attribute($source);
         // Unqualified class names in a type string resolve against the webhook file's own imports, so
         // an author writes the name they already wrote in that file.
@@ -61,39 +66,31 @@ final readonly class WebhookOperationBuilder
         $attributeReason = DeprecationNote::paragraph($webhook->attributes->first(DeprecatedOperation::class)?->reason);
         $docblockReason = DeprecationNote::paragraph($webhook->deprecationReason);
 
-        $operation->setOperationId($webhook->name, Contribution::fallback($source));
-        $operation->setSummary($webhook->summary, Contribution::docblock($source));
-        $operation->setDescription(
-            $attributeReason === null && $docblockReason !== null
+        $described = new OperationFact(
+            Contribution::docblock($source),
+            summary: $webhook->summary,
+            description: $attributeReason === null && $docblockReason !== null
                 ? DescriptionAppender::joined($webhook->description, $docblockReason)
                 : $webhook->description,
-            Contribution::docblock($source),
+            deprecated: $webhook->deprecated ? true : null,
         );
-        if ($webhook->deprecated) {
-            $operation->setDeprecated(true, Contribution::docblock($source));
+        $tags = $this->tags($webhook, $document);
+        $declared = new OperationFact(
+            $attribute,
+            description: $attributeReason === null ? null : DescriptionAppender::joined($described->description, $attributeReason),
+            tags: $tags === [] ? null : $tags,
+            deprecated: $webhook->attributes->has(DeprecatedOperation::class) ? true : null,
+            internal: $webhook->attributes->has(Internal::class) ? true : null,
+        );
+
+        foreach ([new OperationFact(Contribution::fallback($source), operationId: $webhook->name), $described, $declared] as $fact) {
+            if (! $fact->saysNothing()) {
+                $operation->state($fact);
+            }
         }
 
         $this->applyBody($operation, $webhook, $converter, $types, $source, $diagnostics);
         $this->applyResponses($operation, $webhook, $converter, $types, $source);
-
-        $tags = $this->tags($webhook, $document);
-        if ($tags !== []) {
-            $operation->setTags($tags, $attribute);
-        }
-
-        if ($webhook->attributes->has(DeprecatedOperation::class)) {
-            $operation->setDeprecated(true, $attribute);
-        }
-
-        if ($attributeReason !== null) {
-            DescriptionAppender::append($operation, $attributeReason, $attribute);
-        }
-
-        if ($webhook->attributes->has(Internal::class)) {
-            $operation->set('x-internal', true, $attribute);
-        }
-
-        return $operation;
     }
 
     /**
@@ -126,10 +123,7 @@ final readonly class WebhookOperationBuilder
             );
         }
 
-        $operation->set('requestBody', [
-            'required' => true,
-            'content' => [$webhook->mediaType => ['schema' => $converter->toSchema($type)->schema]],
-        ], Contribution::attribute($source));
+        $operation->state(new BodyFact($converter->toSchema($type)->schema, [$webhook->mediaType], true, Contribution::attribute($source)));
     }
 
     /**
@@ -143,24 +137,23 @@ final readonly class WebhookOperationBuilder
         DeclaredTypeParser $types,
         ?Source $source,
     ): void {
-        $operation->response(self::ACK_STATUS)->setDescription(
-            'Delivery accepted.',
-            Contribution::fallback($source),
-        );
-
-        $attribute = Contribution::attribute($source);
+        $operation->state(new ResponseFact(self::ACK_STATUS, Contribution::fallback($source), description: 'Delivery accepted.'));
 
         foreach ($webhook->attributes->all(Response::class) as $declared) {
-            $response = $operation->response((string) $declared->status);
-            $response->setDescription(ReasonPhrase::of($declared->status), Contribution::fallback($source));
-            $response->setDescription($declared->description, $attribute);
+            $status = (string) $declared->status;
+            $operation->state(new ResponseFact($status, Contribution::fallback($source), description: ReasonPhrase::of($declared->status)));
 
-            if ($declared->type === null || $response->isBodyless()) {
-                continue;
-            }
-
-            $schema = $converter->toSchema($types->parseDeclared($declared->type))->schema;
-            $response->content($declared->mediaType ?? Response::DEFAULT_MEDIA_TYPE)->declareShape($schema, $attribute);
+            $schema = $declared->type === null || $operation->response($status)->isBodyless()
+                ? null
+                : $converter->toSchema($types->parseDeclared($declared->type))->schema;
+            $operation->state(new ResponseFact(
+                $status,
+                Contribution::attribute($source),
+                description: $declared->description,
+                mediaType: $schema === null ? null : $declared->mediaType ?? Response::DEFAULT_MEDIA_TYPE,
+                schema: $schema,
+                isWhole: $schema !== null,
+            ));
         }
     }
 
