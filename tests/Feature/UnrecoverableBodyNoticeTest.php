@@ -15,6 +15,7 @@ use Docuccino\Core\Inference\ActionAnalysis;
 use Docuccino\Core\Inference\ActionRef;
 use Docuccino\Core\Inference\DType\ClassT;
 use Docuccino\Core\Inference\DType\DType;
+use Docuccino\Core\Inference\DType\LiteralT;
 use Docuccino\Core\Inference\DType\UnknownT;
 use Docuccino\Core\Inference\ReturnSite;
 use Docuccino\Core\Inference\SourceLocation;
@@ -29,6 +30,11 @@ use Docuccino\Laravel\Support\FrameworkClasses;
  * one layer that can settle it: whether the author named the body themselves.
  */
 function unrecoverableCodes(DType|array $returnTypes, array $attributes): array
+{
+    return array_map(static fn ($d): string => $d->code, unrecoverableNotices($returnTypes, $attributes));
+}
+
+function unrecoverableNotices(DType|array $returnTypes, array $attributes): array
 {
     $action = 'Workbench\\App\\Http\\Controllers\\FormController::index';
 
@@ -50,7 +56,7 @@ function unrecoverableCodes(DType|array $returnTypes, array $attributes): array
 
     (new InferredResponsesExtension)->handle(new OperationDraft, $context);
 
-    return array_map(static fn ($d): string => $d->code, $context->components->diagnostics());
+    return $context->components->diagnostics();
 }
 
 it('reports a bare framework response whose body nothing names', function (string $fqcn): void {
@@ -59,6 +65,16 @@ it('reports a bare framework response whose body nothing names', function (strin
     'a bare JsonResponse' => [FrameworkClasses::JSON_RESPONSE],
     'a response class that proves nothing' => [FrameworkClasses::RESPONSE_BASE],
 ]);
+
+it('names no JSON response for a plain one whose body was not read', function (): void {
+    // The engine writes every response it reads as one class; a plain one carries its media type.
+    $plain = new ClassT(FrameworkClasses::JSON_RESPONSE, [new UnknownT('payload not folded'), new LiteralT(410), new LiteralT('*/*')]);
+    [$notice] = unrecoverableNotices($plain, []);
+
+    expect($notice->code)->toBe('inferred-response.payload-unrecoverable')
+        ->and($notice->message)->toContain('returns a bare response,')
+        ->not->toContain('JsonResponse');
+});
 
 it('stays silent when the author named the body themselves', function (object $attribute): void {
     // Being told to declare what you already declared is how a channel stops being read: the attribute

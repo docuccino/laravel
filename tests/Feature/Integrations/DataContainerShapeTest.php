@@ -97,6 +97,10 @@ it('documents every recovered container shape', function (string $property, DTyp
         'type' => 'object',
         'additionalProperties' => ['type' => 'string'],
     ]],
+    // Nothing says its keys, and laravel-data's `array` rule takes a list or an object alike.
+    'array<mixed>' => ['settings', (new TypeStringParser)->parse('array<mixed>'), [
+        'type' => ['array', 'object'],
+    ]],
     'list<string>' => ['tags', new ListT(ScalarT::string()), [
         'type' => 'array',
         'items' => ['type' => 'string'],
@@ -305,6 +309,16 @@ it('lets the declared container survive every rule vocabulary combination', func
         'maxProperties' => 100,
     ])],
 
+    // A map of arrays nothing says the keys of: Laravel's `array` on a value takes `[1, 2]` and `{"a": 1}` alike.
+    'map of either + `.*` override' => ['theme', (new TypeStringParser)->parse('array<string, mixed[]>'), containerOverride(['theme.*' => ['array']]), [
+        'type' => 'object',
+        'additionalProperties' => ['type' => ['array', 'object']],
+    ]],
+    'map of either' => ['theme', (new TypeStringParser)->parse('array<string, mixed[]>'), null, [
+        'type' => 'object',
+        'additionalProperties' => ['type' => ['array', 'object'], 'items' => [], 'additionalProperties' => []],
+    ]],
+
     // ── A recovered list. Nothing here may move: the container it declares and the rule word an override
     // restates agree already, so the size keyword counts items and the `.*` constraints stay in `items`.
     'list' => ['tags', new ListT(ScalarT::string()), null, [
@@ -480,6 +494,7 @@ it('carries the array rule laravel-data adds to every array-typed property, besi
     'list<string>' => [new ListT(ScalarT::string()), true, ['required', 'array', 'list']],
     'array<string, string>' => [new MapT(ScalarT::string(), ScalarT::string()), true, ['required', 'array', 'additional_properties']],
     'array<string, string>, no converter' => [new MapT(ScalarT::string(), ScalarT::string()), false, ['required', 'array', 'object']],
+    'array<mixed>' => [(new TypeStringParser)->parse('array<mixed>'), true, ['required', 'array']],
     'array{width: int}' => [new ArrayShapeT([new ArrayShapeField('width', ScalarT::int())]), true, ['required', 'array']],
     'array{int, string}' => [new ArrayShapeT([new ArrayShapeField(0, ScalarT::int()), new ArrayShapeField(1, ScalarT::string())], true), true, ['required', 'array', 'list']],
     'list<string>|null' => [UnionT::of([new ListT(ScalarT::string()), new NullT]), true, ['nullable', 'array', 'list']],

@@ -582,7 +582,10 @@ final class InferredResponsesExtension implements OperationExtension
             // the opposite case: `noContent()` proves there is no body to describe.
             $payload = $type->typeArgs[0] ?? null;
 
-            return $payload === null || $payload instanceof UnknownT ? $type->fqcn : null;
+            // The engine writes a plain response it read on this class too, always with its media type.
+            $class = ($type->typeArgs[2] ?? null) instanceof LiteralT ? 'response' : $type->fqcn;
+
+            return $payload === null || $payload instanceof UnknownT ? $class : null;
         }
 
         if ($bodies === []) {

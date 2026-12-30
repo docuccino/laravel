@@ -279,7 +279,7 @@ final class DataValidationRules
     }
 
     /**
-     * Whether these rules carry a map whose value schema is itself an object.
+     * Whether these rules carry a map whose value schema is itself an object, and not one that may be a list.
      *
      * @param  list<ValidationRule>  $rules
      */
@@ -294,7 +294,7 @@ final class DataValidationRules
         $decoded = json_decode($json, true);
         $type = is_array($decoded) ? $decoded['type'] ?? null : null;
 
-        return $type === 'object' || (is_array($type) && in_array('object', $type, true));
+        return in_array('object', (array) $type, true) && ! in_array('array', (array) $type, true);
     }
 
     /**
@@ -549,7 +549,7 @@ final class DataValidationRules
      */
     private function mapRules(DType $type, array $visiting): array
     {
-        if (! $type instanceof MapT || $this->schema === null) {
+        if (! $type instanceof MapT || $type->mayBeList() || $this->schema === null) {
             return [];
         }
 
@@ -905,7 +905,8 @@ final class DataValidationRules
      * `array` alone would hand the rule chain an open question this recovery had already answered, and a
      * shape contributing no child path to answer it with (a positional tuple, a map whose values nothing
      * could describe) would be widened to "array or object" on the way out. Only a keyed array SHAPE says
-     * `array`, because the child paths it contributes settle it.
+     * `array`, because the child paths it contributes settle it, and an array nothing says the keys of, which
+     * that widening is true of.
      */
     private static function typeRule(DType $type): ?string
     {
@@ -928,7 +929,11 @@ final class DataValidationRules
             return $type->isList ? 'list' : 'array';
         }
 
-        return $type instanceof MapT ? 'object' : null;
+        if ($type instanceof MapT) {
+            return $type->mayBeList() ? 'array' : 'object';
+        }
+
+        return null;
     }
 
     /** Whether a type is a PHP array, whatever shape it was recovered as. */

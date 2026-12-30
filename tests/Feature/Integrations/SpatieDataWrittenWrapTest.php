@@ -15,6 +15,7 @@ use Docuccino\Core\Inference\ReturnSite;
 use Docuccino\Core\Inference\SourceLocation;
 use Docuccino\Inference\PhpStan\Tests\Support\FixtureRunner;
 use Docuccino\Laravel\Tests\Fixtures\SpatieData\AuthorData;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Pagination\CursorPaginator;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Spatie\LaravelData\CursorPaginatedDataCollection;
@@ -109,10 +110,12 @@ it('recovers the wrap an action writes from its source', function (string $metho
     )[$method])->returns;
 
     expect($returns)->toHaveCount(1);
-    $last = $returns[0]->type->typeArgs === [] ? null : $returns[0]->type->typeArgs[array_key_last($returns[0]->type->typeArgs)];
+    // A status written beside the wrap puts the object in the response that carries it.
+    $type = $returns[0]->type->fqcn === JsonResponse::class ? $returns[0]->type->typeArgs[0] : $returns[0]->type;
+    $last = $type->typeArgs === [] ? null : $type->typeArgs[array_key_last($type->typeArgs)];
     $key = $last instanceof ClassT && $last->fqcn === Wrap::class ? $last->typeArgs[0] : null;
 
-    expect([$returns[0]->type->fqcn, $key instanceof LiteralT ? $key->value : ($key instanceof NullT ? 'none' : 'unsaid')])->toBe($expected);
+    expect([$type->fqcn, $key instanceof LiteralT ? $key->value : ($key instanceof NullT ? 'none' : 'unsaid')])->toBe($expected);
 })->with([
     'withoutWrapping()' => ['bare', ['App\\Data\\AuthorData', 'none']],
     'wrap()' => ['keyed', ['App\\Data\\AuthorData', 'author']],
