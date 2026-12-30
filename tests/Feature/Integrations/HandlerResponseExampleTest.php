@@ -205,6 +205,19 @@ it('keeps an example when the shape requires nothing at all', function (): void 
     expect($frozen['content']['application/problem+json']['example'] ?? null)->toBe(['hint' => 'retry']);
 });
 
+it('files a body under the status the exception carries where the one written cannot be sent', function (int $written): void {
+    // Symfony throws on a status under 100 or over 599, so the document may not promise one.
+    $draft = HandlerResponseBuilder::build(
+        handlerAnalysis(new ArrayShapeT([new ArrayShapeField('hint', new LiteralT('retry'))], false), $written),
+        handlerContext(),
+        Contribution::integration('inferred-handler'),
+        handlerThrow(422),
+        'App\\Exceptions\\Handler::render',
+    );
+
+    expect($draft?->status)->toBe('422');
+})->with([0, 99, 600, 1000]);
+
 /** The example of a `ClassT` body whose construction the engine watched, through the hoisted `$ref`. */
 function objectExample(array $members, int $status = 422): array
 {

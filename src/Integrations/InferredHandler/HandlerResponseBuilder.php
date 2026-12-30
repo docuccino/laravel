@@ -20,6 +20,7 @@ use Docuccino\Core\Inference\DType\StatusTextMarkerT;
 use Docuccino\Core\Inference\DType\UnknownT;
 use Docuccino\Core\Inference\DType\VoidT;
 use Docuccino\Core\Inference\ReturnSite;
+use Docuccino\Core\Inference\StatusCodes;
 use Docuccino\Core\Inference\ThrownException;
 use Docuccino\Core\Patch\Contribution;
 use Docuccino\Core\Support\BoundedNumber;
@@ -271,7 +272,7 @@ final class HandlerResponseBuilder
      */
     private static function statesStatus(mixed $statusArg, ?DType $payload, array $members): bool
     {
-        return ($statusArg instanceof LiteralT && is_int($statusArg->value))
+        return ($statusArg instanceof LiteralT && StatusCodes::of($statusArg) !== null)
             || self::statedStatus($payload, $members) !== null;
     }
 
@@ -284,7 +285,7 @@ final class HandlerResponseBuilder
      */
     private static function foldStatus(mixed $statusArg, ?DType $payload, array $members, ?int $statusHint): ?string
     {
-        if ($statusArg instanceof LiteralT && is_int($statusArg->value)) {
+        if ($statusArg instanceof LiteralT && StatusCodes::of($statusArg) !== null) {
             return (string) $statusArg->value;
         }
 
