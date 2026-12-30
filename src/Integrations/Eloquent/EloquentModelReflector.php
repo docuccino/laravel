@@ -45,7 +45,7 @@ final class EloquentModelReflector
     private const OWN_BINDING = ['getRouteKey', 'resolveRouteBinding', 'resolveSoftDeletableRouteBinding', 'resolveRouteBindingQuery'];
 
     /** The methods a model is serialised through, from the whole body down to the attributes it sends. */
-    private const SERIALISATION = ['toJson', 'jsonSerialize', 'toArray', 'attributesToArray', 'getArrayableAttributes'];
+    public const SERIALISATION = ['toJson', 'jsonSerialize', 'toArray', 'attributesToArray', 'getArrayableAttributes'];
 
     /** Where a model's attribute is read: what `$model->column` and laravel-data's model normalizer return. */
     private const ATTRIBUTE_READS = ['__get', 'getAttribute', 'getAttributeValue', 'getAttributeFromArray'];
@@ -171,7 +171,17 @@ final class EloquentModelReflector
      */
     public static function serialisesItself(string $fqcn): bool
     {
-        return self::overridesAny($fqcn, self::SERIALISATION);
+        return self::serialisationOverrides($fqcn) !== [];
+    }
+
+    /**
+     * The methods the model writes its own serialised form in, outermost first.
+     *
+     * @return list<ReflectionMethod>
+     */
+    public static function serialisationOverrides(string $fqcn): array
+    {
+        return self::overridden($fqcn, self::SERIALISATION);
     }
 
     /** Whether the model reads its attributes in code of its own, so a column may not reach PHP as stored. */

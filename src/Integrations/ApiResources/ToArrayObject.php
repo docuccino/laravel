@@ -34,6 +34,8 @@ use Throwable;
  * returned, so an unfiltered reading keeps the marker's key and gives up on a merge. Multiple return
  * sites are unioned — a key is required only where every site, readable or not, returns it — and nested
  * object shapes recurse through the same handling.
+ *
+ * @phpstan-type Body array{object: array<string, mixed>, mayBeEmpty: bool, whole: bool}
  */
 final class ToArrayObject
 {
@@ -58,19 +60,19 @@ final class ToArrayObject
     }
 
     /**
-     * `toArray` read as `resolve()` sends it on its own: the object, and whether it may be sent as `[]`
-     * because every key can be absent — a site returning none, or one whose keys are all conditional. A
-     * site that cannot be read is not assumed empty.
+     * `toArray` read as `resolve()` sends it on its own: the object, whether it may be sent as `[]`
+     * because every key can be absent — a site returning none, or one whose keys are all conditional —
+     * and whether every site was read. A site that cannot be read is not assumed empty.
      *
-     * @return array{object: array<string, mixed>, mayBeEmpty: bool}|null
+     * @return Body|null
      */
-    public function analyzeBody(string $fqcn, SchemaContext $context): ?array
+    public function analyzeBody(string $fqcn, SchemaContext $context, string $method = 'toArray'): ?array
     {
-        return $this->read($fqcn, 'toArray', $context, true);
+        return $this->read($fqcn, $method, $context, true);
     }
 
     /**
-     * @return array{object: array<string, mixed>, mayBeEmpty: bool}|null
+     * @return Body|null
      */
     private function read(string $fqcn, string $method, SchemaContext $context, bool $filtered, ?string $resource = null): ?array
     {
@@ -110,7 +112,7 @@ final class ToArrayObject
             $context->lowerConfidence(0.8);
         }
 
-        return self::mergeSites($sites, count($sites) + $unread);
+        return self::mergeSites($sites, $unread);
     }
 
     /**
@@ -120,8 +122,9 @@ final class ToArrayObject
      */
     private function analysis(ReflectionMethod $reflection, string $fqcn, string $method, SchemaContext $context, ?string $resource): ActionAnalysis
     {
-        $file = (string) $reflection->getFileName();
-        $line = max(0, (int) $reflection->getStartLine());
+        // A trait's method is analysed in the class using it, whose file is the one the engine walks.
+        $file = (string) $reflection->getDeclaringClass()->getFileName();
+        $line = $file === $reflection->getFileName() ? max(0, (int) $reflection->getStartLine()) : 0;
 
         if ($resource !== null) {
             $narrowed = $context->engine()->analyzeCallable(new CallableRef(
@@ -164,10 +167,10 @@ final class ToArrayObject
      * `anyOf` of the distinct variants. The object may be empty when some site can drop every key.
      *
      * @param  list<array<string, array{schema: array<string, mixed>, optional: bool}>>  $sites
-     * @param  int  $siteCount  every site the shapes came from, readable or not
-     * @return array{object: array<string, mixed>, mayBeEmpty: bool}
+     * @param  int  $unread  the sites no shape was read from
+     * @return Body
      */
-    private static function mergeSites(array $sites, int $siteCount): array
+    private static function mergeSites(array $sites, int $unread): array
     {
         /** @var array<string, array{schemas: list<array<string, mixed>>, present: int, optional: bool}> $merged */
         $merged = [];
@@ -186,7 +189,7 @@ final class ToArrayObject
         $required = [];
         foreach ($merged as $key => $info) {
             $properties[$key] = self::combine($info['schemas']);
-            if (! $info['optional'] && $info['present'] === $siteCount) {
+            if (! $info['optional'] && $info['present'] === count($sites) + $unread) {
                 $required[] = (string) $key;
             }
         }
@@ -196,7 +199,7 @@ final class ToArrayObject
             $object['required'] = $required;
         }
 
-        return ['object' => $object, 'mayBeEmpty' => $mayBeEmpty];
+        return ['object' => $object, 'mayBeEmpty' => $mayBeEmpty, 'whole' => $unread === 0];
     }
 
     /**
@@ -292,7 +295,7 @@ final class ToArrayObject
             return ['type' => 'object'];
         }
 
-        $nested = self::mergeSites([$fields], 1);
+        $nested = self::mergeSites([$fields], 0);
 
         return $filtered && $nested['mayBeEmpty'] ? EitherKeyed::orEmpty($nested['object']) : $nested['object'];
     }

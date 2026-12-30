@@ -31,6 +31,7 @@ use Docuccino\Core\Inference\DType\NeverT;
 use Docuccino\Core\Inference\DType\UnionT;
 use Docuccino\Core\Inference\DType\UnknownT;
 use Docuccino\Core\Inference\DType\VoidT;
+use Docuccino\Laravel\Support\EitherKeyed;
 use Illuminate\Contracts\Database\Eloquent\CastsAttributes;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasManyThrough;
@@ -51,6 +52,7 @@ use Throwable;
  *
  * {@see EloquentModelReflector} facts then refine the set. Points worth knowing:
  *
+ * - a model that writes its own serialised form sends that and not its columns ({@see WrittenModelBody}).
  * - `$visible`/`$hidden`/`#[Hidden]` gate EVERY key published — columns, appends and eager-loaded
  *   relations alike — through the one reading in {@see serialises()}, because Laravel filters all
  *   three through the same `getArrayableItems()`.
@@ -83,6 +85,7 @@ final class ModelSchema implements TypeToSchema
         private readonly AccessorReader $accessors = new AccessorReader,
         private readonly ComponentHoist $hoist = new ComponentHoist,
         private readonly MorphToReader $morphTo = new MorphToReader,
+        private readonly WrittenModelBody $written = new WrittenModelBody,
     ) {}
 
     public function supports(DType $type): bool
@@ -98,13 +101,35 @@ final class ModelSchema implements TypeToSchema
 
         $fqcn = $type->fqcn;
 
-        return $this->hoist->hoist($context, $fqcn, function () use ($fqcn, $context): array {
+        return $this->hoist->hoist($context, $fqcn, function () use ($fqcn, $context): ?array {
             $facts = $this->reflector->facts($fqcn);
             $metadata = $context->engine()->classMetadata(new ClassRef($fqcn));
 
             // Editing the model (new column/cast, changed $hidden) must invalidate the warm fragment.
             // Enum-cast files are recorded later, as each cast resolves in castSchema().
             $context->dependsOn(...$metadata->dependencyFiles);
+
+            // A model that writes its own body sends that, whatever its columns are; one that only adds to
+            // the framework's keeps them, and its own keys go over them below.
+            $written = $this->written->of($fqcn, $context);
+            if ($written !== null && ! isset($written['over'])) {
+                $object = $written['object'];
+                if ($object === null || $object === []) {
+                    return $object;
+                }
+                $relations = $loaded = [];
+                if ($written['relations']) {
+                    $this->applyEagerLoads($fqcn, $facts, $relations, $loaded, $context);
+                }
+                // The framework puts them over whatever the method wrote.
+                if ($relations !== []) {
+                    $object['properties'] = [...(array) ($object['properties'] ?? []), ...$relations];
+                    $object['required'] = array_values(array_unique([...(array) ($object['required'] ?? []), ...$loaded], SORT_REGULAR));
+                }
+                $object = self::annotated($context, $object, $fqcn, $metadata);
+
+                return $written['mayBeEmpty'] && $relations === [] ? EitherKeyed::orEmpty($object) : $object;
+            }
 
             $properties = [];
             $required = [];
@@ -187,6 +212,12 @@ final class ModelSchema implements TypeToSchema
             ));
             $this->applyEagerLoads($fqcn, $facts, $properties, $required, $context);
 
+            // Nothing types a key the model writes over its columns, only that it is sent.
+            $over = $written['over'] ?? [];
+            $properties = array_replace($properties, array_fill_keys($over, []));
+            $required = array_values(array_unique([...$required, ...$over]));
+            $weakenedDates = array_values(array_diff($weakenedDates, $over));
+
             // Asserted against the FINISHED set — see the header: appends and eager loads put keys in a
             // model no column source spoke for.
             if ($properties === []) {
@@ -217,14 +248,24 @@ final class ModelSchema implements TypeToSchema
                 $object['required'] = $required;
             }
 
-            // A column is a magic property, so only the class-level #[Mock] form can name one; a real
-            // property carrying prose still publishes it where its name is a column. The docblock
-            // example (30) is written first so the attribute (40) beats it, as the description does.
-            $object = DocumentedExamples::applyTo($context, $object, $fqcn, $metadata->properties);
-            $object = PropertyAnnotations::applyTo($context, $object, $fqcn);
-
-            return MockHints::applyTo($context, $object, $fqcn);
+            return self::annotated($context, $object, $fqcn, $metadata);
         });
+    }
+
+    /**
+     * A column is a magic property, so only the class-level #[Mock] form can name one; a real property
+     * carrying prose still publishes it where its name is a column. The docblock example (30) is written
+     * first so the attribute (40) beats it, as the description does.
+     *
+     * @param  array<string, mixed>  $object
+     * @return array<string, mixed>
+     */
+    private static function annotated(SchemaContext $context, array $object, string $fqcn, ClassMetadata $metadata): array
+    {
+        $object = DocumentedExamples::applyTo($context, $object, $fqcn, $metadata->properties);
+        $object = PropertyAnnotations::applyTo($context, $object, $fqcn);
+
+        return MockHints::applyTo($context, $object, $fqcn);
     }
 
     /**
