@@ -15,6 +15,7 @@ use Docuccino\Core\Extensions\BuiltIn\AttributeOverridesExtension;
 use Docuccino\Core\Extensions\Context\DocumentConfig;
 use Docuccino\Core\Extensions\Context\RouteContext;
 use Docuccino\Core\Inference\TypeEngine;
+use Docuccino\Core\Links\RenamedMembers;
 use Docuccino\Core\Lint\ExampleSchemaLint;
 use Docuccino\Core\Lint\LintRuleOptions;
 use Docuccino\Core\Lint\MissingDescriptionLint;
@@ -97,6 +98,7 @@ use Docuccino\Laravel\Support\GatePoliciesDigestContributor;
 use Docuccino\Laravel\Support\LeakageDigestContributor;
 use Docuccino\Laravel\Support\MiddlewareClasses;
 use Docuccino\Laravel\Support\RouteAuthentication;
+use Docuccino\Laravel\Versioning\RenamedResponseMembers;
 use Docuccino\Laravel\Versioning\Scaffold\ChangeStub;
 use Docuccino\Laravel\Versioning\VersionChangeCollector;
 use Docuccino\Laravel\Versioning\VersionChangeSource;
@@ -374,6 +376,7 @@ final class DocuccinoServiceProvider extends PackageServiceProvider
             ->give(fn (): string => $this->app->basePath());
 
         $this->app->bind(VersionChangeSource::class, VersionChangeCollector::class);
+        $this->app->bind(RenamedMembers::class, RenamedResponseMembers::class);
         $this->app->when(VersionChangeCollector::class)
             ->needs('$basePath')
             ->give(fn (): string => $this->app->basePath());

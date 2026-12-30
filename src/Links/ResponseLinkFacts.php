@@ -21,6 +21,7 @@ use Docuccino\Core\Links\BindingTake;
 use Docuccino\Core\Links\BodyGive;
 use Docuccino\Core\Links\DeclaredLink;
 use Docuccino\Core\Links\OperationLinks;
+use Docuccino\Core\Links\ResponseLinkAssembly;
 use Docuccino\Laravel\Integrations\ApiResources\ResourceReflector;
 use Docuccino\Laravel\Integrations\Eloquent\EloquentModelReflector;
 use Docuccino\Laravel\Integrations\SpatieData\DataClassReflector;

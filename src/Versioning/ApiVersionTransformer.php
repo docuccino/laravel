@@ -16,6 +16,7 @@ use Docuccino\Core\Extensions\Document\UirDocumentDraft;
 use Docuccino\Core\Extensions\Ordering\ExtensionOrder;
 use Docuccino\Core\Extensions\Ordering\Priorities;
 use Docuccino\Core\Identity\IdentityGenerator;
+use Docuccino\Core\Links\ResponseLinkAssembly;
 use Docuccino\Core\Support\Glob;
 
 /**
@@ -31,7 +32,7 @@ use Docuccino\Core\Support\Glob;
  *
  * @internal
  */
-#[ExtensionOrder(priority: Priorities::LATE)]
+#[ExtensionOrder(priority: Priorities::LATE, before: [ResponseLinkAssembly::class])]
 final readonly class ApiVersionTransformer implements DocumentTransformer
 {
     public function __construct(

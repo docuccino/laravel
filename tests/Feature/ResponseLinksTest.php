@@ -16,9 +16,9 @@ use Docuccino\Core\Inference\PropertyMetadata;
 use Docuccino\Core\Inference\ReturnSite;
 use Docuccino\Core\Inference\SourceLocation;
 use Docuccino\Core\Inference\TypeEngine;
+use Docuccino\Core\Links\ResponseLinkAssembly;
 use Docuccino\Core\Pipeline\GenerationResult;
 use Docuccino\Inference\PhpStan\Tests\Support\FixtureRunner;
-use Docuccino\Laravel\Links\ResponseLinkAssembly;
 use Docuccino\Laravel\Tests\Fixtures\ResponseLinks\BranchingCrateResource;
 use Docuccino\Laravel\Tests\Fixtures\ResponseLinks\Crate;
 use Docuccino\Laravel\Tests\Fixtures\ResponseLinks\CrateController;
@@ -260,14 +260,15 @@ it('reports an unreadable change list once, however many read it', function (): 
 
 /**
  * Versioning and the joins over its output all run late, and a tie at one priority goes to the class
- * name. So each join owes versioning a hard edge: without one, renaming a class would decide whether an
+ * name. So a hard edge holds each join behind versioning, declared on whichever
+ * of the two may name the other: without one, renaming a class would decide whether an
  * older version's document names operations and members that version never had.
  */
 it('joins over the versioned document whatever the joins are called', function (string $join): void {
-    $order = (new ReflectionClass($join))->getAttributes(ExtensionOrder::class)[0]->newInstance();
+    $order = static fn (string $class): ExtensionOrder => (new ReflectionClass($class))->getAttributes(ExtensionOrder::class)[0]->newInstance();
     $sorted = (new ExtensionSorter)->sort([app($join), app(ApiVersionTransformer::class)]);
 
-    expect($order->after)->toContain(ApiVersionTransformer::class)
+    expect(in_array(ApiVersionTransformer::class, $order($join)->after, true) || in_array($join, $order(ApiVersionTransformer::class)->before, true))->toBeTrue()
         ->and(array_map(static fn (object $extension): string => $extension::class, $sorted))->toBe([ApiVersionTransformer::class, $join]);
 })->with([
     'response links' => [ResponseLinkAssembly::class],
