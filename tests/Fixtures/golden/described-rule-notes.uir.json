@@ -446,6 +446,7 @@
                   "producer": "integration:form-request",
                   "layer": "integration",
                   "fields": [
+                    "description",
                     "required"
                   ],
                   "source": {
@@ -458,6 +459,7 @@
             },
             "name": "from",
             "in": "query",
+            "description": "A date, with or without a time.",
             "required": true,
             "schema": {
               "x-docuccino": {
@@ -467,7 +469,6 @@
                     "layer": "integration",
                     "fields": [
                       "example",
-                      "format",
                       "type"
                     ],
                     "source": {
@@ -479,7 +480,6 @@
                 ]
               },
               "type": "string",
-              "format": "date",
               "example": "2024-01-01"
             }
           },
@@ -736,7 +736,7 @@
             },
             "name": "until",
             "in": "query",
-            "description": "End of the range.\n\nMust be a date after from.",
+            "description": "End of the range.\n\nA date, with or without a time. Must be a date after from.",
             "required": false,
             "schema": {
               "x-docuccino": {
@@ -745,7 +745,6 @@
                     "producer": "integration:form-request",
                     "layer": "integration",
                     "fields": [
-                      "format",
                       "type"
                     ],
                     "source": {
@@ -756,8 +755,7 @@
                   }
                 ]
               },
-              "type": "string",
-              "format": "date"
+              "type": "string"
             }
           }
         ],
@@ -812,8 +810,8 @@
                         "schema": {
                           "properties": {
                             "from": {
+                              "description": "A date, with or without a time.",
                               "example": "2024-01-01",
-                              "format": "date",
                               "type": "string"
                             },
                             "kind": {
@@ -846,8 +844,7 @@
                               ]
                             },
                             "until": {
-                              "description": "Must be a date after from.",
-                              "format": "date",
+                              "description": "A date, with or without a time. Must be a date after from.",
                               "type": "string"
                             }
                           },
@@ -907,8 +904,8 @@
                 "type": "object",
                 "properties": {
                   "from": {
+                    "description": "A date, with or without a time.",
                     "type": "string",
-                    "format": "date",
                     "example": "2024-01-01"
                   },
                   "kind": {
@@ -941,9 +938,8 @@
                     ]
                   },
                   "until": {
-                    "description": "End of the range.\n\nMust be a date after from.",
-                    "type": "string",
-                    "format": "date"
+                    "description": "End of the range.\n\nA date, with or without a time. Must be a date after from.",
+                    "type": "string"
                   }
                 },
                 "required": [
@@ -1142,6 +1138,7 @@
                   "producer": "integration:form-request",
                   "layer": "integration",
                   "fields": [
+                    "description",
                     "required"
                   ],
                   "source": {
@@ -1154,6 +1151,7 @@
             },
             "name": "from",
             "in": "query",
+            "description": "A date, with or without a time.",
             "required": true,
             "schema": {
               "x-docuccino": {
@@ -1163,7 +1161,6 @@
                     "layer": "integration",
                     "fields": [
                       "example",
-                      "format",
                       "type"
                     ],
                     "source": {
@@ -1175,7 +1172,6 @@
                 ]
               },
               "type": "string",
-              "format": "date",
               "example": "2024-01-01"
             }
           },
@@ -1389,7 +1385,7 @@
             },
             "name": "until",
             "in": "query",
-            "description": "Must be a date after from.",
+            "description": "A date, with or without a time. Must be a date after from.",
             "required": false,
             "schema": {
               "x-docuccino": {
@@ -1398,7 +1394,6 @@
                     "producer": "integration:form-request",
                     "layer": "integration",
                     "fields": [
-                      "format",
                       "type"
                     ],
                     "source": {
@@ -1409,8 +1404,7 @@
                   }
                 ]
               },
-              "type": "string",
-              "format": "date"
+              "type": "string"
             }
           }
         ],
@@ -1838,14 +1832,13 @@
         "type": "object",
         "properties": {
           "from": {
+            "description": "A date, with or without a time.",
             "type": "string",
-            "format": "date",
             "example": "2024-01-01"
           },
           "until": {
-            "description": "End of the range.\n\nMust be a date after from.",
-            "type": "string",
-            "format": "date"
+            "description": "End of the range.\n\nA date, with or without a time. Must be a date after from.",
+            "type": "string"
           }
         },
         "required": [
@@ -1904,7 +1897,7 @@
     "document": {
       "id": "doc:default",
       "configHash": "8f7eeda32123d2dee5fba7c0722222043d8ddbf9b8453f13b0703604d4a1472a",
-      "contentHash": "21cb7b6f951969a6d92d18a3af028723cff700b4c2789e3c4256c046a0aebda7"
+      "contentHash": "0315f3e26687021255426de80b9bb2d41c844ab704497b4764ad022247d4decc"
     },
     "generator": {
       "name": "docuccino/laravel",

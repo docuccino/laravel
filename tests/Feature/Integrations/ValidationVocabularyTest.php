@@ -164,7 +164,6 @@ it('maps every schema-producing string rule to its fragment', function (array $r
     // (`FormatRulesGoldenTest` holds the two to Laravel value by value).
     'ipv4' => [[['ipv4']], ['format' => 'ipv4', 'type' => 'string', 'example' => '192.0.2.1']],
     'ipv6' => [[['ipv6']], ['format' => 'ipv6', 'type' => 'string', 'example' => '2001:db8::1']],
-    'date' => [[['date']], ['format' => 'date', 'type' => 'string', 'example' => '2024-01-01']],
     'base64' => [[['base64']], ['contentEncoding' => 'base64', 'type' => 'string', 'example' => 'ZXhhbXBsZQ==']],
 
     // ChoiceRuleTransformer — string set and numeric set, plus the enum-FQCN note. A validation set is
@@ -264,11 +263,19 @@ it('maps every schema-producing string rule to its fragment', function (array $r
     // TimezoneRuleTransformer — no JSON-Schema format exists; documented as a described string.
     'timezone' => [[['timezone']], ['description' => 'Must be a valid timezone identifier.', 'type' => 'string', 'example' => 'UTC']],
 
-    // DateComparisonRuleTransformer — description + format when the target is a parseable date.
-    'before' => [[['before', ['2024-01-01']]], ['description' => 'Must be a date before 2024-01-01.', 'format' => 'date', 'type' => 'string']],
-    'before_or_equal' => [[['before_or_equal', ['2024-01-01']]], ['description' => 'Must be a date on or before 2024-01-01.', 'format' => 'date', 'type' => 'string']],
-    'after' => [[['after', ['2024-01-01']]], ['description' => 'Must be a date after 2024-01-01.', 'format' => 'date', 'type' => 'string']],
-    'after_or_equal (date-time target)' => [[['after_or_equal', ['2024-01-01 09:00:00']]], ['description' => 'Must be a date on or after 2024-01-01 09:00:00.', 'format' => 'date-time', 'type' => 'string']],
+    // DateRuleTransformer — a value with a time passes `date`, so no format, unless another rule states the
+    // pattern, in either order.
+    'date' => [[['date']], ['description' => 'A date, with or without a time.', 'type' => 'string', 'example' => '2024-01-01']],
+    'date beside a list' => [[['date'], ['in', ['2024-05-01', '2024-06-01']]], ['description' => 'A date, with or without a time.', 'enum' => ['2024-05-01', '2024-06-01'], 'type' => 'string', 'example' => '2024-05-01', 'x-enum-varnames' => ['_20240501', '_20240601'], 'x-enumNames' => ['_20240501', '_20240601']]],
+    'date beside an ISO date_format' => [[['date'], ['date_format', ['Y-m-d']]], ['description' => 'Expected format: Y-m-d', 'format' => 'date', 'type' => 'string', 'example' => '2024-01-01']],
+    'date after an ISO date_format' => [[['date_format', ['Y-m-d']], ['date']], ['description' => 'Expected format: Y-m-d', 'format' => 'date', 'type' => 'string', 'example' => '2024-01-01']],
+    'date after a pattern no format names' => [[['date_format', ['d/m/Y']], ['date']], ['description' => 'Expected format: d/m/Y', 'type' => 'string', 'example' => '01/01/2024']],
+
+    // DateComparisonRuleTransformer — the bound in words. How it is written is no format of the value.
+    'before' => [[['before', ['2024-01-01']]], ['description' => 'Must be a date before 2024-01-01.', 'type' => 'string']],
+    'before_or_equal' => [[['before_or_equal', ['2024-01-01']]], ['description' => 'Must be a date on or before 2024-01-01.', 'type' => 'string']],
+    'after' => [[['after', ['2024-01-01']]], ['description' => 'Must be a date after 2024-01-01.', 'type' => 'string']],
+    'after_or_equal (date-time target)' => [[['after_or_equal', ['2024-01-01 09:00:00']]], ['description' => 'Must be a date on or after 2024-01-01 09:00:00.', 'type' => 'string']],
 
     // BooleanConstRuleTransformer — accepted/declined fix a boolean const. The _if forms take any value, or
     // none, while the other field holds none of the listed values, so they state no type or const: only the
@@ -370,7 +377,7 @@ it('maps every schema-producing string rule to its fragment', function (array $r
     'date_wire (an escaped literal)' => [[['date'], ['date_wire', ['Y-m-d\T']]], ['description' => 'Expected format: Y-m-d\T', 'type' => 'string', 'example' => '2024-01-01T']],
     // The one shape that isn't a string: the coarse rule's `format` goes with the type it belonged to.
     'date_wire (timestamp)' => [[['date'], ['date_wire', ['U']]], ['description' => 'Unix timestamp (seconds).', 'type' => 'integer']],
-    'date_wire (no parameter)' => [[['date'], ['date_wire']], ['format' => 'date', 'type' => 'string', 'example' => '2024-01-01']],
+    'date_wire (no parameter)' => [[['date'], ['date_wire']], ['description' => 'A date, with or without a time.', 'type' => 'string', 'example' => '2024-01-01']],
 
     // ProhibitedRuleTransformer — the conditional forms stay documented, with the condition as a note.
     // (A bare `prohibited` never reaches a field at all; RuleSetNormalizerTest covers that.)
@@ -904,6 +911,25 @@ it('publishes a choice list in the type its field declares', function (string $r
     // With no type rule, an all-integer list still reads as integers.
     'a listed integer, untyped' => ['in:1,2', 1, true, false],
     'a listed integer as a string, untyped' => ['in:1,2', '1', false, true],
+]);
+
+/*
+ * A client drops the time from a field that says `format: date`, and the action never gets it.
+ */
+it('publishes a date rule no narrower than the server reads it', function (string $rules, string $value, bool $accepted, bool $published): void {
+    $schema = json_decode((string) json_encode(convertLaravelRules(['f' => $rules])->schema['properties']['f']), flags: JSON_THROW_ON_ERROR);
+
+    expect(Validator::make(['f' => $value], ['f' => $rules])->passes())->toBe($accepted)
+        ->and((new Opis\JsonSchema\Validator)->validate($value, $schema)->isValid())->toBe($published);
+})->with([
+    'a day' => ['date', '2026-12-01', true, true],
+    'a time' => ['date', '2026-12-01T09:00:00Z', true, true],
+    'a time without a zone' => ['date', '2026-12-01 09:00', true, true],
+    'a relative word, which the note says' => ['date', 'tomorrow', false, true],
+    'a time, after a day' => ['date|after:2024-01-01', '2026-12-01T09:00:00Z', true, true],
+    'a time, after a day, with no date rule' => ['after:2024-01-01', '2026-12-01T09:00:00Z', true, true],
+    'a day, before a time' => ['before:2030-01-01 09:00:00', '2026-12-01', true, true],
+    'a time where the format is a day' => ['date|date_format:Y-m-d|after:2024-01-01', '2026-12-01T09:00:00Z', false, false],
 ]);
 
 /*

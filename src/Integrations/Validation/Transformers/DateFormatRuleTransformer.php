@@ -45,8 +45,7 @@ final class DateFormatRuleTransformer implements RuleTransformer
         if ($oas !== null) {
             $field->set('format', $oas);
         } else {
-            // Nothing names this pattern's values, so a coarser `date` rule's guess goes with it rather
-            // than outliving the rule that stated the real contract.
+            // No format names this pattern's values, so none may be claimed for the field.
             $field->remove('format');
         }
 

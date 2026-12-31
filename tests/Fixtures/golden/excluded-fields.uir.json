@@ -145,9 +145,8 @@
             "type": "string"
           },
           "delivery_date": {
-            "description": "Required when address, postcode are all present.",
+            "description": "A date, with or without a time. Required when address, postcode are all present.",
             "type": "string",
-            "format": "date",
             "example": "2024-01-01"
           },
           "gift_wrap": {
@@ -235,7 +234,7 @@
     "document": {
       "id": "doc:default",
       "configHash": "dada0f543501a51b93b7f0f6b12ac9d3781268c2e4f97bf4c53149ee60ad6802",
-      "contentHash": "f007c1b2b9dc9aa49e718c537730934ad42ae37e0531fd91e8578dde521457d2"
+      "contentHash": "4bd7ee6c426018eeef363b85f058e6f59b0af9d9e4a838eb940679781c2200fe"
     },
     "generator": {
       "name": "docuccino/laravel",

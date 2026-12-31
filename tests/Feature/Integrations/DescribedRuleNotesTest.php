@@ -119,12 +119,12 @@ function describedRuleNote(array $document, string $path, string $method, string
 it('keeps what the rules enforce beneath the description an author writes', function (string $path, string $method, string $field, string $expected): void {
     expect(describedRuleNote(emittedArray(describedRuleNotesBuild()), $path, $method, $field))->toBe($expected);
 })->with([
-    'a #[QueryParameter] over a date bound' => ['/api/zz-listings', 'get', 'until', "End of the range.\n\nMust be a date after from."],
+    'a #[QueryParameter] over a date bound' => ['/api/zz-listings', 'get', 'until', "End of the range.\n\nA date, with or without a time. Must be a date after from."],
     'a #[QueryParameter] over a condition that requires' => ['/api/zz-listings', 'get', 'stage', "The stage to list.\n\nRequired when name is present."],
     'a #[QueryParameter] over a condition that refuses' => ['/api/zz-listings', 'get', 'nickname', "What the lister goes by.\n\nMust not be sent when kind is business."],
-    'a #[BodyParameter] on the action over a date bound' => ['/api/zz-listings', 'post', 'until', "End of the range.\n\nMust be a date after from."],
+    'a #[BodyParameter] on the action over a date bound' => ['/api/zz-listings', 'post', 'until', "End of the range.\n\nA date, with or without a time. Must be a date after from."],
     'a #[BodyParameter] on the action over a set of prefixes' => ['/api/zz-listings', 'post', 'name', "Who to look for.\n\nMust start with one of: ab, cd."],
-    'a #[BodyParameter] on the request type' => ['/api/zz-listings/create', 'post', 'until', "End of the range.\n\nMust be a date after from."],
+    'a #[BodyParameter] on the request type' => ['/api/zz-listings/create', 'post', 'until', "End of the range.\n\nA date, with or without a time. Must be a date after from."],
     'an inline enum\'s own description, in the query' => ['/api/zz-listings/search', 'get', 'stage', "How far through review a submission has got.\n\nRequired when name is present."],
     'an inline enum\'s own description, in the body' => ['/api/zz-listings', 'post', 'stage', "How far through review a submission has got.\n\nRequired when name is present."],
     'a Data property docblock, in the query' => ['/api/zz-ranges', 'get', 'until', "End of the range.\n\nMust be a date after from."],
@@ -139,7 +139,7 @@ it('publishes the rules\' sentences alone where nobody described the field', fun
 
     expect(describedRuleNote($document, '/api/zz-listings/search', 'get', $field))->toBe($expected);
 })->with([
-    'a date bound' => ['until', 'Must be a date after from.'],
+    'a date bound' => ['until', 'A date, with or without a time. Must be a date after from.'],
     'a set of prefixes' => ['name', 'Must start with one of: ab, cd.'],
     'a condition that refuses' => ['nickname', 'Must not be sent when kind is business.'],
 ]);

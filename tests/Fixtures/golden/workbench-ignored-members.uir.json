@@ -182,8 +182,8 @@
                             "producer": "integration:form-request",
                             "layer": "integration",
                             "fields": [
+                              "description",
                               "example",
-                              "format",
                               "type"
                             ],
                             "source": {
@@ -194,8 +194,8 @@
                           }
                         ]
                       },
+                      "description": "A date, with or without a time.",
                       "type": "string",
-                      "format": "date",
                       "example": "2024-01-01"
                     }
                   }
@@ -437,8 +437,8 @@
                             "producer": "integration:form-request",
                             "layer": "integration",
                             "fields": [
+                              "description",
                               "example",
-                              "format",
                               "type"
                             ],
                             "source": {
@@ -449,8 +449,8 @@
                           }
                         ]
                       },
+                      "description": "A date, with or without a time.",
                       "type": "string",
-                      "format": "date",
                       "example": "2024-01-01"
                     },
                     "to": {
@@ -460,8 +460,8 @@
                             "producer": "integration:form-request",
                             "layer": "integration",
                             "fields": [
+                              "description",
                               "example",
-                              "format",
                               "type"
                             ],
                             "source": {
@@ -472,8 +472,8 @@
                           }
                         ]
                       },
+                      "description": "A date, with or without a time.",
                       "type": "string",
-                      "format": "date",
                       "example": "2024-01-01"
                     }
                   }
@@ -774,8 +774,8 @@
                             "producer": "integration:form-request",
                             "layer": "integration",
                             "fields": [
+                              "description",
                               "example",
-                              "format",
                               "type"
                             ],
                             "source": {
@@ -786,8 +786,8 @@
                           }
                         ]
                       },
+                      "description": "A date, with or without a time.",
                       "type": "string",
-                      "format": "date",
                       "example": "2024-01-01"
                     },
                     "to": {
@@ -797,8 +797,8 @@
                             "producer": "integration:form-request",
                             "layer": "integration",
                             "fields": [
+                              "description",
                               "example",
-                              "format",
                               "type"
                             ],
                             "source": {
@@ -809,8 +809,8 @@
                           }
                         ]
                       },
+                      "description": "A date, with or without a time.",
                       "type": "string",
-                      "format": "date",
                       "example": "2024-01-01"
                     }
                   }
@@ -975,7 +975,7 @@
     "document": {
       "id": "doc:default",
       "configHash": "216b314eca77e6face97a16874c1d669ffed98a0da8c1a407694f44b90612dd6",
-      "contentHash": "0268643e2e97b37b3a9e8b6d46c3d1e5e2c01d6c5f3b97bda29d1295e08e5c9f"
+      "contentHash": "25e1eb33f40a94985a9e9c0c6bfdc857748468cb0985e1b14b2e8be4708731a1"
     },
     "generator": {
       "name": "docuccino/laravel",

@@ -389,7 +389,7 @@ it('drops the member a bracketed ignore names, and nothing else about the contai
         // And the nested leaf: the sibling bound is untouched, so the removal is addressed at the leaf
         // and not at its parent.
         ->and(array_keys($container['schema']['properties']['window']['properties']))->toBe(['to'])
-        ->and($container['schema']['properties']['window']['properties']['to']['format'])->toBe('date');
+        ->and($container['schema']['properties']['window']['properties']['to']['description'])->toBe('A date, with or without a time.');
 });
 
 it('reports a bracketed name no member matches, and names the members beside the parameters', function (): void {

@@ -19,6 +19,7 @@ use Docuccino\Laravel\Integrations\Validation\Transformers\ConditionalRequiredRu
 use Docuccino\Laravel\Integrations\Validation\Transformers\ConfirmedRuleTransformer;
 use Docuccino\Laravel\Integrations\Validation\Transformers\DateComparisonRuleTransformer;
 use Docuccino\Laravel\Integrations\Validation\Transformers\DateFormatRuleTransformer;
+use Docuccino\Laravel\Integrations\Validation\Transformers\DateRuleTransformer;
 use Docuccino\Laravel\Integrations\Validation\Transformers\DateWireRuleTransformer;
 use Docuccino\Laravel\Integrations\Validation\Transformers\DigitsRuleTransformer;
 use Docuccino\Laravel\Integrations\Validation\Transformers\ExistsRuleTransformer;
@@ -58,6 +59,7 @@ final class ValidationIntegration
         return [
             new PresenceRuleTransformer(self::untrimmed()),
             new TypeRuleTransformer,
+            new DateRuleTransformer,
             new AdditionalPropertiesRuleTransformer,
             new DateWireRuleTransformer,
             new DateFormatRuleTransformer,

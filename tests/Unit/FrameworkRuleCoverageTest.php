@@ -84,7 +84,7 @@ it('publishes what each newly read rule states', function (array $rules, array $
     'array_keys' => [['array', 'array_keys:en,fr'], ['description' => 'May contain only the keys: en, fr.']],
     'contains' => [['array', 'contains:admin,editor'], ['description' => 'Must contain each of: admin, editor.']],
     'doesnt_contain' => [['array', 'doesnt_contain:root'], ['description' => 'Must contain none of: root.']],
-    'date_equals' => [['date', 'date_equals:today'], ['description' => 'Must be the same date as today.']],
+    'date_equals' => [['date', 'date_equals:today'], ['description' => 'A date, with or without a time. Must be the same date as today.']],
     'required_if_accepted' => [['string', 'required_if_accepted:terms'], ['description' => 'Required when terms is accepted.']],
     'required_if_declined' => [['string', 'required_if_declined:terms'], ['description' => 'Required when terms is declined.']],
     'present_if' => [['string', 'present_if:kind,company'], ['description' => 'Must be sent, even empty, when kind is company.']],

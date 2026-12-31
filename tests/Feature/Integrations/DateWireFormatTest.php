@@ -213,10 +213,10 @@ it('resolves a date property\'s format from its most specific source, both ways'
         ['type' => 'string', 'format' => 'date-time'],
     ],
 
-    // 5. The control, pinned deliberately: a `date` rule with no date type behind it. Nothing better is
-    //    known, so `date` remains the reading of intent — this row must not be "fixed".
-    'a bare date rule with no date type still publishes date' => ['bareDateRule',
-        ['type' => 'string', 'format' => 'date'],
+    // 5. The control: a `date` rule with no date type behind it. Laravel takes a value with a time there
+    //    and hands it on whole, so `format: date` would have a client drop the time: nothing is claimed.
+    'a bare date rule with no date type claims no format' => ['bareDateRule',
+        ['type' => 'string', 'format' => null],
         ['type' => 'string', 'format' => null],
     ],
 ]);

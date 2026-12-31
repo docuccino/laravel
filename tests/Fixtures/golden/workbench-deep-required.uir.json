@@ -518,8 +518,8 @@
                             "producer": "integration:form-request",
                             "layer": "integration",
                             "fields": [
+                              "description",
                               "example",
-                              "format",
                               "type"
                             ],
                             "source": {
@@ -530,8 +530,8 @@
                           }
                         ]
                       },
+                      "description": "A date, with or without a time.",
                       "type": "string",
-                      "format": "date",
                       "example": "2024-01-01"
                     },
                     "to": {
@@ -541,8 +541,8 @@
                             "producer": "integration:form-request",
                             "layer": "integration",
                             "fields": [
+                              "description",
                               "example",
-                              "format",
                               "type"
                             ],
                             "source": {
@@ -553,8 +553,8 @@
                           }
                         ]
                       },
+                      "description": "A date, with or without a time.",
                       "type": "string",
-                      "format": "date",
                       "example": "2024-01-01"
                     }
                   },
@@ -1017,7 +1017,7 @@
     "document": {
       "id": "doc:default",
       "configHash": "1f83564a5bc7b01f951172a9dde37d44bfa50dd0535b39dab4cbe32db6e172d9",
-      "contentHash": "647d733157d0a2d5767716b3e6d27324553efa3efea5568bfefb3e25fe884638"
+      "contentHash": "360c3a816de986548a1480b6594ed75ac071c50f0d59cb4e829639323bb12910"
     },
     "generator": {
       "name": "docuccino/laravel",

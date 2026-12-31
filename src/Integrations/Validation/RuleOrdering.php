@@ -28,16 +28,18 @@ final class RuleOrdering
         'required' => 0, 'present' => 0, 'filled' => 0, 'sometimes' => 0, 'nullable' => 0,
         'string' => 10, 'integer' => 10, 'int' => 10, 'numeric' => 10, 'boolean' => 10,
         'bool' => 10, 'array' => 10, 'email' => 10, 'uuid' => 10, 'ulid' => 10, 'url' => 10,
-        'ip' => 10, 'ipv4' => 10, 'ipv6' => 10, 'date' => 10, 'date_format' => 10, 'json' => 10, 'list' => 10,
+        'ip' => 10, 'ipv4' => 10, 'ipv6' => 10, 'date_format' => 10, 'json' => 10, 'list' => 10,
         // The word a bare `array` becomes where nothing decided the container: a type word like the rest
         // of this band, and read by the same constraint rules below.
         'array_or_object' => 10,
         'accepted' => 10, 'accepted_if' => 10, 'declined' => 10, 'declined_if' => 10,
-        // Straight after the type rules, all three: `object` and `additional_properties` REPLACE the
-        // `array` one for a recovered object or map, `date_wire` replaces the `date` one's format for a
+        // Straight after the type rules, the first three: `object` and `additional_properties` REPLACE the
+        // `array` one for a recovered object or map, `date_wire` states the format of a
         // date-typed property, and the type-aware constraint rules below have to see whatever type they
         // settle on.
         'object' => 12, 'additional_properties' => 12, 'date_wire' => 12,
+        // After every rule that can state its pattern.
+        'date' => 13,
         'file' => 15, 'image' => 15,
         'in' => 20, 'enum' => 20, 'not_in' => 20, 'array_not_in' => 20, 'exists' => 20, 'unique' => 20,
         // After the lists, whose values settle the type, and before the bounds, which are of its value.
