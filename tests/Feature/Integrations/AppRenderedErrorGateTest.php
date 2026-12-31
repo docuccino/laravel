@@ -32,6 +32,7 @@ use Docuccino\Laravel\Integrations\InferredHandler\RespondCallbackFinalizer;
 use Docuccino\Laravel\Integrations\RateLimit\RateLimitResponsesExtension;
 use Docuccino\Laravel\Integrations\Support\AppRenderedErrors;
 use Docuccino\Laravel\Integrations\Support\FrameworkExceptionTable;
+use Docuccino\Laravel\Packs\PackErrors;
 use Docuccino\Laravel\Tests\Fixtures\InferredHandler\ProbeRejection;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -164,6 +165,9 @@ it('divides every producer of a framework-shaped error body between writing the 
     // The 429 is gated in the same direction and off the same note, through its own entry point rather
     // than the chain's — `RateLimitTest` drives both directions of it.
     $gated[] = RateLimitResponsesExtension::class;
+    // A package's pack describes the body its package sends, which the application may have replaced as well;
+    // `PacksTest` drives both directions.
+    $gated[] = PackErrors::class;
     sort($gated);
 
     expect($readers)->toBe($gated)

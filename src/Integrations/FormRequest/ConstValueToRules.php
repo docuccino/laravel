@@ -211,9 +211,9 @@ final class ConstValueToRules
             return $built;
         }
 
-        $facts = $this->customRules->read($class);
+        $facts = $this->customRules->read($class, $value);
 
-        $this->dependencyFiles->add($facts->file);
+        $this->dependencyFiles->add($facts->file, $facts->constructorFile);
 
         if ($facts->annotated) {
             return $facts->rules;

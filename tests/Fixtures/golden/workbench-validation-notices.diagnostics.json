@@ -32,7 +32,7 @@
         "code": "validation.rule-unrecoverable",
         "message": "Validation field \"body\" on Workbench\\App\\Http\\Requests\\StoreNoticeRequest has a rule this build cannot read (a closure), so that rule is left off the request schema; the rest of its rules are documented.",
         "routeSignature": "POST /api/field-notices",
-        "help": "The rule is a closure, a custom Rule object with no #[RuleSchema], or a framework rule this build does not read, and it can only refuse values, so the field is documented without it: wider than the endpoint, and true. Annotate the rule class with #[RuleSchema] to document what it accepts (an empty #[RuleSchema] says it states nothing a schema can), or write the rule as one the build reads (string rules, Rule::enum(), Rule::in(), \u2026)."
+        "help": "The rule is a closure, a custom Rule object with no #[RuleSchema], or a framework rule this build does not read, and it can only refuse values, so the field is documented without it: wider than the endpoint, and true. Annotate the rule class with #[RuleSchema] to document what it accepts (an empty #[RuleSchema] says it states nothing a schema can), describe a class you cannot annotate, such as a package's, in a pack (a YAML file listed under packs in docuccino.yaml), or write the rule as one the build reads (string rules, Rule::enum(), Rule::in(), \u2026)."
     },
     {
         "severity": "info",
@@ -63,6 +63,6 @@
             "file": "workbench/app/Rules/NoticeFilter.php",
             "symbol": "Workbench\\App\\Rules\\NoticeFilter"
         },
-        "help": "The rule is a closure, a custom Rule object with no #[RuleSchema], or a framework rule this build does not read, and it can only refuse values, so the field is documented without it: wider than the endpoint, and true. Annotate the rule class with #[RuleSchema] to document what it accepts (an empty #[RuleSchema] says it states nothing a schema can), or write the rule as one the build reads (string rules, Rule::enum(), Rule::in(), \u2026)."
+        "help": "The rule is a closure, a custom Rule object with no #[RuleSchema], or a framework rule this build does not read, and it can only refuse values, so the field is documented without it: wider than the endpoint, and true. Annotate the rule class with #[RuleSchema] to document what it accepts (an empty #[RuleSchema] says it states nothing a schema can), describe a class you cannot annotate, such as a package's, in a pack (a YAML file listed under packs in docuccino.yaml), or write the rule as one the build reads (string rules, Rule::enum(), Rule::in(), \u2026)."
     }
 ]

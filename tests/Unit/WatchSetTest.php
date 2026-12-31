@@ -69,12 +69,14 @@ it('adds the content directory, the overlay files and the analyser config a docu
         new FragmentStore(true, $this->fixture->path('fragments')),
         $this->fixture->root,
         ['config' => 'phpstan.neon'],
+        [$this->fixture->path('docs/pack.yaml')],
     );
 
     expect($watched->documentRoots(['default']))->toContain(
         $this->fixture->path('content'),
         $this->fixture->path('overlay.yaml'),
         $this->fixture->path('phpstan.neon'),
+        $this->fixture->path('docs/pack.yaml'),
     );
 });
 

@@ -84,6 +84,8 @@ use Docuccino\Laravel\Integrations\SpatieData\WrapResolver;
 use Docuccino\Laravel\Integrations\SpatieData\WrittenDate;
 use Docuccino\Laravel\Integrations\Support\DateWireFormat;
 use Docuccino\Laravel\Links\DataColumns;
+use Docuccino\Laravel\Packs\PackFiles;
+use Docuccino\Laravel\Packs\PackLoader;
 use Docuccino\Laravel\Pipeline\BuildFingerprint;
 use Docuccino\Laravel\Pipeline\DocumentBuilder;
 use Docuccino\Laravel\Pipeline\FragmentStore;
@@ -117,6 +119,7 @@ use Illuminate\Foundation\AliasLoader;
 use Illuminate\Support\Facades\Route;
 use Laravel\Passport\Passport;
 use Laravel\Passport\Scope;
+use ReflectionClass;
 use Spatie\LaravelPackageTools\Package;
 use Spatie\LaravelPackageTools\PackageServiceProvider;
 use Throwable;
@@ -338,6 +341,13 @@ final class DocuccinoServiceProvider extends PackageServiceProvider
             return new BuildFingerprint($engine, $app->basePath(), $app->make(EnginePackage::class), $aliases, $responders);
         });
 
+        $this->app->bind(PackFiles::class, static fn (Application $app): PackFiles => new PackFiles($app->basePath(), self::vendorDir()));
+
+        $this->app->bind(PackLoader::class, static fn (Application $app): PackLoader => new PackLoader(
+            $app->make(PackFiles::class),
+            self::installedVersion(...),
+        ));
+
         $this->app->when(DocumentBuilder::class)
             ->needs('$basePath')
             ->give(fn (): string => $this->app->basePath());
@@ -352,6 +362,7 @@ final class DocuccinoServiceProvider extends PackageServiceProvider
                 $app->make(FragmentStore::class),
                 $app->basePath(),
                 $engine,
+                $app->make(PackFiles::class)->listedPaths($app->make(BuildConfig::class)->raw('packs')),
             );
         });
 
@@ -581,6 +592,14 @@ final class DocuccinoServiceProvider extends PackageServiceProvider
                 return null;
             }
         };
+    }
+
+    /** The vendor directory composer loads this application from, or null where composer does not say. */
+    private static function vendorDir(): ?string
+    {
+        return class_exists(InstalledVersions::class)
+            ? dirname((string) (new ReflectionClass(InstalledVersions::class))->getFileName(), 2)
+            : null;
     }
 
     /**

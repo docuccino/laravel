@@ -73,6 +73,7 @@ final class ValidateCommand extends Command
                 $this->error(sprintf('%s: %d schema violation(s).', $key, count($schemaErrors)));
             }
 
+            $this->renderPacks($key, $result->packs);
             $this->renderDiagnostics($key, $diagnostics);
 
             $artifactsValid = $this->checkArtifacts($builder->config($key), $result->document);

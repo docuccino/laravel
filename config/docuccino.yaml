@@ -196,6 +196,12 @@ documents:
 # anything registered through Docuccino::extend(), written as `['App\Docs\InvoiceTotalsExtension']`.
 extensions: []
 
+# YAML or JSON files that say what a validation rule or an exception Docuccino cannot read means,
+# without PHP. Paths are relative to the project root. A pack an installed package ships is found on
+# its own, and an entry in one listed here is used instead of the package's.
+# packs:
+#   - 'docs/packs/acme-iban.yaml'
+
 # Document lint rules. They only ever raise diagnostics — nothing here can change the emitted
 # document.
 lint:

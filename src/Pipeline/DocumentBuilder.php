@@ -28,6 +28,7 @@ use Docuccino\Laravel\Config\DocumentConfigFactory;
 use Docuccino\Laravel\Engine\EngineConfigFile;
 use Docuccino\Laravel\Engine\EnginePackage;
 use Docuccino\Laravel\Engine\TypeEngineMode;
+use Docuccino\Laravel\Packs\PackLoader;
 use Docuccino\Laravel\Registry\ConfigExtensions;
 use Docuccino\Laravel\Support\Paths;
 use Symfony\Component\Yaml\Exception\ParseException;
@@ -49,6 +50,7 @@ final class DocumentBuilder
         private readonly DocumentGenerator $generator,
         private readonly string $basePath,
         private readonly ConfiguredDocuments $documents,
+        private readonly PackLoader $packs,
         private readonly EnginePackage $engine = new EnginePackage,
     ) {}
 
@@ -92,6 +94,7 @@ final class DocumentBuilder
         $config = $this->config($key);
         [$overlays, $overlayDiagnostics] = $this->overlays($config);
         [$extensions, $extensionDiagnostics] = ConfigExtensions::read();
+        $packs = $this->packs->load($this->settings()->raw('packs'));
         $preDiagnostics = [
             // The switches outside every document: the master one, the fragment cache, the lint rules.
             // Reported here because they are read at container binds and inside a viewer request, where
@@ -101,10 +104,11 @@ final class DocumentBuilder
             ...$this->cachePathDiagnostics(),
             ...$this->descriptionFileDiagnostics($config),
             ...$extensionDiagnostics,
+            ...$packs->diagnostics,
             ...$overlayDiagnostics,
         ];
 
-        $result = $this->generator->generate($config, $engine, $extensions, $overlays, $meanwhile);
+        $result = $this->generator->generate($config, $engine, [...$extensions, ...$packs->extensions], $overlays, $meanwhile);
 
         $diagnostics = [
             // The configuration FILE itself: whether it was found and parsed, every setting whose type
@@ -120,11 +124,11 @@ final class DocumentBuilder
             ...$this->bootFailureDiagnostics($engine),
         ];
 
-        if ($diagnostics === []) {
+        if ($diagnostics === [] && $packs->statuses === []) {
             return $result;
         }
 
-        return new GenerationResult($result->document, $this->sort([...$diagnostics, ...$result->diagnostics]), $result->schemaSources);
+        return new GenerationResult($result->document, $this->sort([...$diagnostics, ...$result->diagnostics]), $result->schemaSources, $packs->statuses);
     }
 
     /**

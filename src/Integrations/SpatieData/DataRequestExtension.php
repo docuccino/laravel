@@ -16,6 +16,7 @@ use Docuccino\Core\Inference\ClassRef;
 use Docuccino\Laravel\Integrations\FormRequest\RulesFromClass;
 use Docuccino\Laravel\Integrations\FormRequest\UnrecoveredRules;
 use Docuccino\Laravel\Integrations\Support\RuleDialect;
+use Docuccino\Laravel\Integrations\Validation\CustomRuleReader;
 use Docuccino\Laravel\Integrations\Validation\NotInElements;
 use Docuccino\Laravel\Integrations\Validation\RuleOrdering;
 use Docuccino\Laravel\Integrations\Validation\RuleSetNormalizer;
@@ -56,6 +57,7 @@ final class DataRequestExtension implements OperationExtension
         $context->recordDependencyFiles($files);
 
         $metadata = $context->engine->classMetadata(new ClassRef($fqcn));
+        $this->rules->readRulesWith(new CustomRuleReader($context->explainsRule(...)));
 
         // A static rules() override wins per field over property inference. The already-documented field
         // keys go in so a dynamic rules() for one of them doesn't raise a stale rule-unrecoverable.

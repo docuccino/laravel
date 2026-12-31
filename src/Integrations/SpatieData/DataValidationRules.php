@@ -116,7 +116,7 @@ final class DataValidationRules
      */
     public function __construct(
         private readonly DataClassReflector $reflector = new DataClassReflector,
-        private readonly CustomRuleReader $customRules = new CustomRuleReader,
+        private CustomRuleReader $customRules = new CustomRuleReader,
         private readonly RuleSetNormalizer $normalizer = new RuleSetNormalizer([NotInElements::class, 'refusesAny']),
         private readonly RuleOrdering $ordering = new RuleOrdering,
         string|array $dateFormat = DateWireFormat::DEFAULT_FORMAT,
@@ -124,6 +124,12 @@ final class DataValidationRules
     ) {
         $this->dependencyFiles = new DependencyFileSet;
         $this->dates = new ReadDate($this->reflector, $dateFormat, $casts);
+    }
+
+    /** How the rule objects on properties are read from here on: a route knows which classes something explains. */
+    public function readRulesWith(CustomRuleReader $customRules): void
+    {
+        $this->customRules = $customRules;
     }
 
     public function reflector(): DataClassReflector

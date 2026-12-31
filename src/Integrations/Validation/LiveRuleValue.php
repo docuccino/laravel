@@ -105,8 +105,13 @@ final class LiveRuleValue
             return ConstValue::scalar((string) $rule);
         }
 
+        // How an application's own object was constructed is nothing its state answers for.
+        if (! isset(self::ARGUMENTS[$class])) {
+            return ConstValue::instance($class, [ConstValue::spread('the arguments of an object already built')]);
+        }
+
         $args = [];
-        foreach (self::ARGUMENTS[$class] ?? [] as $property) {
+        foreach (self::ARGUMENTS[$class] as $property) {
             $args[] = self::state($rule, $property);
         }
 

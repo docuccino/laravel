@@ -26,7 +26,7 @@ use SplFileInfo;
  * else would be a second opinion about what a build depends on, and the two would drift.
  *
  * The rest is what invalidates every operation rather than one: config, route definitions, the
- * narrative content tree, overlay files, the webhook and version-change directories, the lock file the
+ * narrative content tree, overlay files, listed packs, the webhook and version-change directories, the lock file the
  * build fingerprint digests, and the engine's own PHPStan config. Those are watched as ROOTS rather
  * than as files, so a route file, a content page or a webhook class that did not exist when the session
  * started still registers as a change — until a thing has a fragment behind it, the operation half
@@ -41,12 +41,14 @@ final readonly class WatchSet
 {
     /**
      * @param  array<string, mixed>  $engineConfig  the `engine` bag, for the analyser config file it may name
+     * @param  list<string>  $packs  the pack files the `packs` setting lists, absolute
      */
     public function __construct(
         private DocumentBuilder $builder,
         private FragmentStore $fragments,
         private string $basePath,
         private array $engineConfig = [],
+        private array $packs = [],
     ) {}
 
     /**
@@ -84,6 +86,11 @@ final readonly class WatchSet
         $analyser = EngineConfigFile::path($this->engineConfig, $this->basePath);
         if ($analyser !== null) {
             $roots[] = $analyser;
+        }
+
+        // Listed packs are watched whether or not they are there yet; a package's change with composer.lock.
+        foreach ($this->packs as $pack) {
+            $roots[] = $pack;
         }
 
         foreach ($documents as $key) {

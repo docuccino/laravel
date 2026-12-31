@@ -11,6 +11,7 @@ use Docuccino\Core\Extensions\Contracts\OperationPhase;
 use Docuccino\Core\Extensions\Validation\DeclaredFields;
 use Docuccino\Core\Extensions\Validation\RecoveredRequest;
 use Docuccino\Core\Extensions\Validation\RuleSet;
+use Docuccino\Laravel\Integrations\Validation\CustomRuleReader;
 use Docuccino\Laravel\Integrations\Validation\NotInElements;
 use Docuccino\Laravel\Integrations\Validation\RuleOrdering;
 use Docuccino\Laravel\Integrations\Validation\RuleSetNormalizer;
@@ -93,7 +94,7 @@ final class ValidationRequestExtension implements OperationExtension
             return [$fromFormRequest, $context->formRequestClass, $this->copied->of($context, $context->formRequestClass)];
         }
 
-        $visitor = new InlineRulesVisitor;
+        $visitor = new InlineRulesVisitor(new ConstValueToRules(new CustomRuleReader($context->explainsRule(...))));
         $context->trace($visitor);
         $context->recordDependencyFiles($visitor->dependencyFiles());
 

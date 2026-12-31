@@ -9,6 +9,7 @@ use Docuccino\Core\Extensions\Validation\RecoveredRequest;
 use Docuccino\Core\Extensions\Validation\RuleSet;
 use Docuccino\Core\Inference\ActionRef;
 use Docuccino\Laravel\Integrations\Support\RuleDialect;
+use Docuccino\Laravel\Integrations\Validation\CustomRuleReader;
 use Docuccino\Laravel\Integrations\Validation\UnreadRule;
 use ReflectionClass;
 
@@ -35,17 +36,13 @@ use ReflectionClass;
  */
 final class RulesFromClass
 {
-    private readonly ShapeToRuleSet $shapes;
-
     /**
      * @param  RuleDialect  $dialect  who validates with the `rules()`: Laravel's validator, or laravel-data,
      *                                which splits the rule strings in it differently
      */
     public function __construct(
         private readonly RuleDialect $dialect = RuleDialect::Laravel,
-    ) {
-        $this->shapes = new ShapeToRuleSet(dialect: $dialect);
-    }
+    ) {}
 
     /**
      * @param  list<string>  $documentedElsewhere  fields another producer already documents (e.g. a spatie
@@ -76,6 +73,9 @@ final class RulesFromClass
         $line = $reflection->getMethod('rules')->getStartLine();
         $ref = new ActionRef((string) $reflection->getFileName(), $class, 'rules', $line > 0 ? $line : 0);
 
+        $customRules = new CustomRuleReader($context->explainsRule(...));
+        $shapes = new ShapeToRuleSet($customRules, $this->dialect);
+
         // (1) Literal path — a constant array shape. Also what the deterministic stub engine scripts, so
         // the workbench golden's FormRequest body comes from here.
         $analysis = $context->engine->analyzeAction($ref);
@@ -85,16 +85,16 @@ final class RulesFromClass
         $shapeOpaque = [];
         $shapeUnrecoverable = [];
         foreach ($analysis->returns as $return) {
-            $shapeFields = $this->shapes->convert($return->type)->fields;
-            $shapeUnread = $this->shapes->unread();
-            $shapeOpaque = $this->shapes->opaque();
-            $shapeUnrecoverable = $this->shapes->unrecoverable();
-            $context->recordDependencyFiles($this->shapes->dependencyFiles());
+            $shapeFields = $shapes->convert($return->type)->fields;
+            $shapeUnread = $shapes->unread();
+            $shapeOpaque = $shapes->opaque();
+            $shapeUnrecoverable = $shapes->unrecoverable();
+            $context->recordDependencyFiles($shapes->dependencyFiles());
             break;
         }
 
         // (2) Descriptor path — trace the returned array with constant folding.
-        $visitor = new RulesMethodVisitor(new ConstValueToRules(dialect: $this->dialect));
+        $visitor = new RulesMethodVisitor(new ConstValueToRules($customRules, $this->dialect));
         $report = $context->engine->trace($ref, $visitor);
         $context->recordDependencyFiles([...$report->dependencyFiles, ...$visitor->dependencyFiles()]);
         $traceFields = $visitor->ruleSet()->fields;

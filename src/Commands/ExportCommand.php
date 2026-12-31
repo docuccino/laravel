@@ -82,6 +82,7 @@ final class ExportCommand extends Command
                 $written = $this->writeTargets($builder->config($key), $document, $workers);
             });
 
+            $this->renderPacks($key, $result->packs);
             $this->renderDiagnostics($key, $this->withAcceptanceNotes($result->diagnostics));
 
             return $written ? self::SUCCESS : self::FAILURE;

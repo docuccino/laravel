@@ -80,6 +80,7 @@ final class ConfiguredShapes
         'documents.*.security.document' => 'as security.default is',
         'documents.*.routes.filter' => 'a filter that cannot be applied stops the run (config.route-filter-unusable), so there is no document for a warning to reach',
         'extensions' => 'a scalar is read as a one-entry list, so it still works; every entry that contributed nothing is reported by config.extension-missing',
+        'packs' => 'a scalar is read as a one-entry list, so it still works; an entry that names no file is reported by pack.missing',
         'diagnostics.accept' => 'a scalar is read as a one-entry list, so it still works',
     ];
 

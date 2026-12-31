@@ -8,6 +8,7 @@ use Docuccino\Core\Diagnostics\AcceptedCodes;
 use Docuccino\Core\Diagnostics\Diagnostic;
 use Docuccino\Core\Diagnostics\DiagnosticCollector;
 use Docuccino\Core\Diagnostics\DiagnosticDocs;
+use Docuccino\Core\Packs\PackStatus;
 use Docuccino\Laravel\Config\AcceptedDiagnostics;
 use Docuccino\Laravel\Support\TerminalText;
 use Illuminate\Console\Command;
@@ -81,6 +82,24 @@ trait RendersDiagnostics
         }
 
         $this->renderAccepted($accepted->tally($diagnostics));
+    }
+
+    /**
+     * Which packs spoke in this build, said here because the document never says it.
+     *
+     * @param  list<PackStatus>  $packs
+     */
+    protected function renderPacks(string $document, array $packs): void
+    {
+        foreach ($packs as $pack) {
+            $this->line(TerminalText::of(sprintf(
+                $pack->skipped === null ? '%s: applied pack %s (%s).' : '%s: skipped pack %s (%s): %s.',
+                $document,
+                $pack->name,
+                $pack->label,
+                (string) $pack->skipped,
+            )));
+        }
     }
 
     /**

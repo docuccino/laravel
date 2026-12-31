@@ -133,9 +133,9 @@ it('reads any other value as the constant it is', function (mixed $value, ConstV
     // Keys kept, as the fold of the array written out keeps them, for a constructor that reads them.
     'a keyed list' => [['a' => 'x', 'b' => 1], ConstValue::array([ConstValue::scalar('x'), ConstValue::scalar(1)], ['a', 'b'])],
     'a list' => [['x', 1], ConstValue::array([ConstValue::scalar('x'), ConstValue::scalar(1)])],
-    // A class is all a `new` names for an object no fold reads by its arguments.
-    'an application rule' => [new TenantMember, ConstValue::instance(TenantMember::class, [])],
-    'a closure' => [static fn (): bool => true, ConstValue::instance(Closure::class, [])],
+    // Its class is all an object says: how it was constructed is unknown, which is not the same as with nothing.
+    'an application rule' => [new TenantMember, ConstValue::instance(TenantMember::class, [ConstValue::spread('the arguments of an object already built')])],
+    'a closure' => [static fn (): bool => true, ConstValue::instance(Closure::class, [ConstValue::spread('the arguments of an object already built')])],
 ]);
 
 it('reads a value no rule list can hold as unknown', function (): void {
