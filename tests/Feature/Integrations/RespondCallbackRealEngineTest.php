@@ -16,6 +16,7 @@ use Docuccino\Inference\PhpStan\Tests\Support\FixtureRunner;
 use Docuccino\Laravel\Integrations\InferredHandler\ReceivedException;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
 use Illuminate\Auth\AuthenticationException;
+use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Http\Exceptions\ThrottleRequestsException;
@@ -217,6 +218,8 @@ it('reads a guard joining conditions with || or && the way it reads each conditi
 
 it('keeps the pass-through where one half of a disjunction cannot be answered for a route', function (): void {
     setBuild('documents.default.routes.include', ['api/*']);
+    // An application that decides who is sent JSON, so that says nothing of what the client asked for.
+    app(ExceptionHandler::class)->shouldRenderJsonWhen(static fn (): bool => true);
     $analyses = respondAnalyses([ModelNotFoundException::class], 'jsonOrAskedGuarded');
 
     $document = emittedArray(localityBuild(static function (Router $router): void {
@@ -229,3 +232,55 @@ it('keeps the pass-through where one half of a disjunction cannot be answered fo
     // taken, so the framework body stands beside the rewrite.
     expect(array_keys($response['content'] ?? []))->toBe(['application/json', 'application/problem+json']);
 })->group('fixture');
+
+it('keeps the body of every error a callback hands on in the variable it arrived in', function (string $method): void {
+    setBuild('documents.default.routes.include', ['api/*']);
+    $analyses = respondAnalyses([ModelNotFoundException::class, ValidationException::class], $method);
+
+    $build = emittedArray(localityBuild(static function (Router $router): void {
+        $router->get('api/probe-forms/{form}', [FormController::class, 'show']);
+        $router->post('api/probe-tickets', [ValidationController::class, 'store']);
+        $router->get('api/legacy/probe-forms/{form}', [FormController::class, 'show']);
+    }, static fn (): TypeEngine => WorkbenchEngine::make($analyses)));
+
+    $body = static function (string $path, string $verb, string $status) use ($build): array {
+        $response = resolveResponse($build, $build['paths'][$path][$verb]['responses'][$status] ?? []);
+
+        return array_keys(resolveSchema($build, $response['content']['application/json']['schema'] ?? [])['properties'] ?? []);
+    };
+
+    // The path decides which: only a legacy route is sent the rebuilt body, and that one with a 200.
+    expect($body('/api/probe-forms/{form}', 'get', '404'))->toBe(['message'])
+        ->and($body('/api/probe-tickets', 'post', '422'))->toBe(['errors', 'message'])
+        ->and($build['paths']['/api/legacy/probe-forms/{form}']['get']['responses'])->not->toHaveKey('404');
+})->with(['legacyRebound', 'legacyReboundTernary'])->group('fixture');
+
+it('says no body where which of several is sent is not known', function (string $method): void {
+    $build = emittedArray(localityBuild(static function (Router $router): void {
+        $router->get('api/probe-forms/{form}', [FormController::class, 'show']);
+    }, static fn (): TypeEngine => WorkbenchEngine::make(respondAnalyses([ModelNotFoundException::class], $method))));
+
+    expect($build['paths']['/api/probe-forms/{form}']['get']['responses'][404] ?? null)->toBeArray()->not->toHaveKey('content');
+})->with([
+    'changed under another name since' => ['aliasRebound'],
+    'the same, handed on by a call' => ['aliasChained'],
+    'named twice as it is chosen' => ['aliasTaken'],
+    'named twice since' => ['aliasCopied'],
+    'one of two' => ['matchRebound'],
+    'rewritten twice, the second time by the status of the first' => ['statusRebound'],
+])->group('fixture');
+
+it('takes a client the framework sends JSON for one that asks for it, unless the application decides who is sent it', function (bool $decides, array $members): void {
+    if ($decides) {
+        app(ExceptionHandler::class)->shouldRenderJsonWhen(static fn (): bool => true);
+    }
+    $build = emittedArray(localityBuild(static function (Router $router): void {
+        $router->get('api/probe-forms/{form}', [FormController::class, 'show']);
+    }, static fn (): TypeEngine => WorkbenchEngine::make(respondAnalyses([ModelNotFoundException::class], 'askedRebound'))));
+
+    $response = resolveResponse($build, $build['paths']['/api/probe-forms/{form}']['get']['responses'][404]);
+    expect(array_keys(resolveSchema($build, $response['content']['application/json']['schema'])['properties'] ?? []))->toBe($members);
+})->with([
+    'its own rule' => [false, ['error']],
+    'a rule of the application' => [true, []],
+])->group('fixture');

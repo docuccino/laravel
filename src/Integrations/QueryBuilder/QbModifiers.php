@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Docuccino\Laravel\Integrations\QueryBuilder;
 
 /**
- * The `->default(<const>)` / `->nullable()` / `->delimiter(<const>)` facts an allow-list entry carries. They
+ * The `->default(<const>)` / `->nullable()` / `->delimiter(<const>)` / `->ignore(<const>)` facts an allow-list entry carries. They
  * can be written at the call site or inside the helper that built the entry, so they are recovered from two
  * places and merged.
  *
@@ -15,12 +15,14 @@ final readonly class QbModifiers
 {
     /**
      * @param  FilterDefault  $default
+     * @param  list<string|int|float|bool>|null  $ignored  null where one could not be read
      */
     public function __construct(
         public bool $hasDefault = false,
         public string|int|float|bool|array|null $default = null,
         public bool $nullable = false,
         public ?string $delimiter = null,
+        public ?array $ignored = [],
     ) {}
 
     /**
@@ -45,6 +47,8 @@ final readonly class QbModifiers
             $this->hasDefault ? $this->default : $inner->default,
             $this->nullable || $inner->nullable,
             $this->delimiter ?? $inner->delimiter,
+            // Each call adds to the ones before it.
+            $this->ignored === null || $inner->ignored === null ? null : [...$inner->ignored, ...$this->ignored],
         );
     }
 }

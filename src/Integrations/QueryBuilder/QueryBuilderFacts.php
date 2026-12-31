@@ -70,6 +70,13 @@ final class QueryBuilderFacts
      */
     public array $unresolvedLists = [];
 
+    /**
+     * The allow-lists the action declares, keyed by bucket. One declared with no entries refuses everything.
+     *
+     * @var array<string, true>
+     */
+    public array $declared = [];
+
     /** Whether an entry of one allow-list went unresolved, so its recovered values are not the legal set. */
     public function partial(string $bucket): bool
     {

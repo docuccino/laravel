@@ -339,8 +339,8 @@ it('does not ask an author to reconcile class declarations a render method alrea
     $result = generateDocument();
     $document = $result->document->toArray();
 
-    expect($document['components']['schemas'])->toHaveKey('RenderedRejection')
-        ->and($document['components']['schemas'])->not->toHaveKey('Conflict')
+    // The callback renders only the first class, so the second is sent as the framework's body, under its default name.
+    expect($document['components']['schemas'])->toHaveKeys(['RenderedRejection', 'Conflict'])
         ->and(diagnosticsCoded($result->diagnostics, 'attribute.error-component-contested'))->toBeEmpty();
 });
 

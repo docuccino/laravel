@@ -174,9 +174,10 @@ final class RespondCallbackFinalizer implements ErrorResponseFinalizer
 
         // One throw is one response. Rewrites that land at different statuses, or away from a rendered
         // response still sent beside them, are not one response this can publish — so the rendered one
-        // stands and the author hears why.
+        // stands and the author hears why. Its body goes unsaid only where every return was read and none hands it
+        // back: one that wasn't may well.
         if (count($statuses) > 1 || ($keepsRendered && ! isset($statuses[$rendered->status]))) {
-            return ['finalization' => Finalization::Keeps, 'unread' => true] + $plan;
+            return ['finalization' => $keepsRendered ? Finalization::Keeps : Finalization::Replaces, 'unread' => true] + $plan;
         }
 
         return ['finalization' => $keepsRendered ? Finalization::Extends : Finalization::Replaces, 'rewrites' => $rewrites] + $plan;

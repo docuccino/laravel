@@ -8,7 +8,7 @@ use Docuccino\Core\Extensions\Contracts\EnvironmentDigestContributor;
 
 /**
  * Contributes the effective `spatie/laravel-query-builder` config (the renamable filter/sort/include/
- * fields parameter names + strict mode) to the environment digest (design §10, A4). Renaming
+ * fields parameter names + which lists refuse) to the environment digest (design §10, A4). Renaming
  * `query-builder.parameters.filter` changes every documented QB parameter name but touches no route
  * file, so it must key the warm-fragment cache. Gated with the QueryBuilder integration; the same
  * {@see QueryBuilderConfig} the extension is wired from is injected so the digest tracks the live bag.
@@ -30,7 +30,8 @@ final class QueryBuilderConfigDigestContributor implements EnvironmentDigestCont
             $this->config->sort,
             $this->config->include,
             $this->config->fields,
-            $this->config->strict ? 'strict' : 'lenient',
+            // Which lists refuse decides which errors are documented.
+            ...array_map(fn (string $list): string => in_array($list, $this->config->lenient, true) ? 'lenient' : 'strict', ['filters', 'sorts', 'includes']),
             // The suffixes shape the documented include enum, so renaming one must re-document.
             $this->config->countSuffix,
             $this->config->existsSuffix,

@@ -38,7 +38,7 @@ final class RespondConditions
     {
         $answer = $condition instanceof TypeCondition
             ? self::isA($condition, $callback, $sent)
-            : self::answer($condition, $callback, $context, $rendered);
+            : self::answer($condition, $callback, $context, $rendered, $sent);
 
         // A call compared with a value of another type — a status read as a truth value — is not answered here.
         return $answer === null || get_debug_type($answer) !== get_debug_type($condition->value) ? null : $answer === $condition->value;
@@ -60,12 +60,14 @@ final class RespondConditions
     }
 
     /** What the call answers for this route, or null where that is not knowable without a request. */
-    private static function answer(CallCondition $condition, RespondCallback $callback, RouteContext $context, ResponseDraft $rendered): bool|int|null
+    private static function answer(CallCondition $condition, RespondCallback $callback, RouteContext $context, ResponseDraft $rendered, ?RenderedResponse $sent): bool|int|null
     {
         if ($condition->parameter === $callback->requestParameter) {
             return match ($condition->method) {
                 'is' => RoutePredicates::pathIs($condition->arguments, $context->route->uri),
                 'routeIs' => RoutePredicates::routeIs($condition->arguments, $context->route->name),
+                // The framework's own JSON is what is documented, and only a client that asks is sent it.
+                'expectsJson' => $condition->arguments === [] && $callback->jsonOnlyWhenAsked && $sent?->exact === true ? true : null,
                 default => null,
             };
         }

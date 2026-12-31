@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 use Docuccino\Core\Inference\ActionAnalysis;
 use Docuccino\Core\Inference\ClassMetadata;
+use Docuccino\Core\Inference\DType\ArrayShapeField;
+use Docuccino\Core\Inference\DType\ArrayShapeT;
 use Docuccino\Core\Inference\DType\ClassT;
 use Docuccino\Core\Inference\DType\DType;
 use Docuccino\Core\Inference\DType\LiteralT;
@@ -18,6 +20,7 @@ use Docuccino\Laravel\Tests\Fixtures\SpatieData\AuthorData;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Pagination\CursorPaginator;
 use Illuminate\Pagination\LengthAwarePaginator;
+use Spatie\LaravelData\Concerns\AppendableData;
 use Spatie\LaravelData\CursorPaginatedDataCollection;
 use Spatie\LaravelData\DataCollection;
 use Spatie\LaravelData\PaginatedDataCollection;
@@ -96,6 +99,44 @@ it('publishes both bodies of an action that wraps on one path only', function ()
     $keys = array_map(static fn (array $branch): array => array_keys(resolveSchema($document, $branch)['properties']), $schema['anyOf'] ?? $schema['oneOf'] ?? []);
     expect($keys)->toEqualCanonicalizing([['name', 'email'], ['data']]);
 });
+
+it('publishes what additional() puts beside the object, wrapped or not', function (?string $global, array $added, array $expected) use ($authors, $author): void {
+    bootLaravelData($global);
+    $fields = array_map(static fn (string $key): ArrayShapeField => new ArrayShapeField($key, $added[$key] instanceof Closure ? new ClassT(Closure::class) : ScalarT::int()), array_keys($added));
+    $type = new ClassT(AuthorData::class, [new ClassT(AppendableData::class, [new ArrayShapeT($fields)])]);
+
+    $wire = $author()->additional($added)->toResponse(request())->getData(true);
+    $document = selfUnwrappedPageBuild($authors, [new ReturnSite($type, new SourceLocation(''))])->document->toArray();
+    $schema = $document['paths']['/api/zz-pages']['get']['responses']['200']['content']['application/json']['schema'];
+    $keys = array_merge(...array_map(static fn (array $part): array => array_keys(resolveSchema($document, $part)['properties']), $schema['allOf'] ?? [$schema]));
+
+    expect($keys)->toBe($expected);
+    expect(array_diff($keys, array_keys($wire)))->toBe([]);
+})->with([
+    'no wrap' => [null, ['articles' => 3], ['name', 'email', 'articles']],
+    'beside the wrap, not in it' => ['data', ['articles' => 3], ['data', 'articles']],
+    'a value from a closure' => [null, ['articles' => static fn (): int => 3], ['name', 'email', 'articles']],
+    // The class says that its name is a string, and here it is not.
+    'in place of a member' => [null, ['name' => 3], ['name']],
+    'in place of the wrap' => ['data', ['data' => 3], ['data']],
+]);
+
+it('recovers the members an action adds from its source', function (): void {
+    ensureFixtureAvailable(FixtureRunner::available());
+
+    $type = ActionAnalysis::fromArray(FixtureRunner::analyzeMany(
+        'app/Http/Controllers/WrittenWrapController.php',
+        'App\\Http\\Controllers\\WrittenWrapController',
+        ['withMembers'],
+    )['withMembers'])->returns[0]->type;
+
+    expect(array_map(static fn (DType $argument): string => $argument->fqcn, $type->typeArgs))->toBe([AppendableData::class, Wrap::class]);
+    $fields = $type->typeArgs[0]->typeArgs[0]->fields;
+    expect(array_column($fields, 'key'))->toEqualCanonicalizing(['articles', 'role', 'editors'])
+        // The later call has the name.
+        ->and(array_column($fields, 'type', 'key')['role'])->toEqual(new LiteralT('editor'))
+        ->and(json_encode(array_column($fields, 'type', 'key')['editors']))->toContain('AuthorData');
+})->group('fixture');
 
 it('recovers the wrap an action writes from its source', function (string $method, array $expected): void {
     ensureFixtureAvailable(FixtureRunner::available());

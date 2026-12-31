@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Docuccino\Laravel\Integrations\SpatieData;
 
+use Closure;
 use Docuccino\Core\Extensions\Contracts\SchemaContext;
 use Docuccino\Core\Extensions\Contracts\TypeToSchema;
 use Docuccino\Core\Extensions\Ordering\ExtensionOrder;
@@ -22,6 +23,7 @@ use Docuccino\Core\Inference\DType\ClassT;
 use Docuccino\Core\Inference\DType\DType;
 use Docuccino\Core\Inference\DType\NullT;
 use Docuccino\Core\Inference\DType\UnionT;
+use Docuccino\Core\Inference\PropertyMetadata;
 use Docuccino\Laravel\Integrations\Support\DateWireFormat;
 use Docuccino\Laravel\Integrations\Support\PageComponent;
 use Docuccino\Laravel\Integrations\Support\PaginationParts;
@@ -92,7 +94,39 @@ final class DataSchema implements TypeToSchema
             return $this->collection($type, $context);
         }
 
-        return $this->wrapRoot($this->object($type, $context), $type, $context);
+        return $this->besideRoot($this->wrapRoot($this->object($type, $context), $type, $context), $type, $context);
+    }
+
+    /** A root Data object with what `->additional([...])` puts beside its members, or beside its wrap. */
+    private function besideRoot(SchemaResult $result, ClassT $type, SchemaContext $context): SchemaResult
+    {
+        $shape = $context->atRoot() ? WrittenWrap::besideOn($type) : null;
+        if ($shape === null) {
+            return $result;
+        }
+
+        $members = ['type' => 'object', 'properties' => []];
+        $required = [];
+        foreach ($shape->fields as $field) {
+            // A closure is called for the value, and what it returns isn't in the type.
+            $members['properties'][$field->key] = $field->type instanceof ClassT && $field->type->fqcn === Closure::class ? [] : $context->convert($field->type);
+            if (! $field->optional) {
+                $required[] = (string) $field->key;
+            }
+        }
+        if ($required !== []) {
+            $members['required'] = $required;
+        }
+
+        $own = isset($result->schema['$ref'])
+            ? array_map(fn (PropertyMetadata $property): string => $this->reflector->outputName($type->fqcn, $property->name), $context->engine()->classMetadata(new ClassRef($type->fqcn))->properties)
+            : array_keys(is_array($result->schema['properties'] ?? null) ? $result->schema['properties'] : []);
+
+        // It takes the place of a member of that name, so the schema of the class isn't true of this body.
+        return new SchemaResult(
+            array_intersect($own, array_keys($members['properties'])) === [] ? ['allOf' => [$result->schema, $members]] : $members,
+            $result->confidence,
+        );
     }
 
     /** Wraps a root Data object under its wrap key; nested or unwrapped results pass through. */

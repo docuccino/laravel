@@ -290,6 +290,14 @@ it('keys two Query Builder bags apart when a comma in one value would have colla
         ->not->toBe((new QueryBuilderConfigDigestContributor($whole))->digest());
 });
 
+it('moves the query-builder digest with the one list told to drop what it does not know', function (string $kind): void {
+    // Each decides an error of its own, so rows built before the switch would keep one nobody is sent.
+    $lenient = QueryBuilderConfig::fromArray(['disable_invalid_'.$kind.'_query_exception' => true]);
+
+    expect((new QueryBuilderConfigDigestContributor($lenient))->digest())
+        ->not->toBe((new QueryBuilderConfigDigestContributor(QueryBuilderConfig::fromArray(['x' => 1])))->digest());
+})->with(['filter', 'sort', 'include']);
+
 it('keys a Query Builder bag with filter splitting turned off apart from one splitting', function (): void {
     // The switch reshapes every filter without a delimiter of its own while leaving each value above it
     // alone, so a warm fragment documented under one must not answer for the other.

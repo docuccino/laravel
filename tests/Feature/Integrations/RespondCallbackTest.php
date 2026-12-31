@@ -127,8 +127,8 @@ it('settles a branch on the request path for the route being documented', functi
 
 it('publishes both answers beside each other where the branch needs a live request to settle', function (): void {
     $out = respondedFormErrors([
-        respondRewrite(respondProblem(), new CallCondition('request', 'expectsJson', [], true)),
-        respondEcho(new CallCondition('request', 'expectsJson', [], false)),
+        respondRewrite(respondProblem(), new CallCondition('request', 'hasHeader', ['X-Legacy'], true)),
+        respondEcho(new CallCondition('request', 'hasHeader', ['X-Legacy'], false)),
     ]);
 
     $media = array_keys(resolveResponse($out['document'], $out['responses']['404'])['content'] ?? []);
@@ -142,8 +142,8 @@ it('publishes both answers beside each other where the branch needs a live reque
 
 it('widens a media type two alternatives both send, rather than merging their bodies', function (): void {
     $out = respondedFormErrors([
-        respondRewrite(respondProblem(mediaType: 'application/json'), new CallCondition('request', 'expectsJson', [], true)),
-        respondEcho(new CallCondition('request', 'expectsJson', [], false)),
+        respondRewrite(respondProblem(mediaType: 'application/json'), new CallCondition('request', 'hasHeader', ['X-Legacy'], true)),
+        respondEcho(new CallCondition('request', 'hasHeader', ['X-Legacy'], false)),
     ]);
 
     // `{message}` or `{type, title, status}` under one key: a schema carrying the members of both would
@@ -190,14 +190,27 @@ it('keeps the rendered response and says why where a return beside it cannot be 
         ->and($out['deferred'])->toBeTrue();
 });
 
-it('keeps the rendered response and says why where rewrites land at different statuses', function (): void {
+it('says no body and why where rewrites land at different statuses', function (): void {
     $out = respondedFormErrors([
-        respondRewrite(respondProblem(new LiteralT(410)), new CallCondition('request', 'expectsJson', [], true)),
-        respondRewrite(respondProblem(new LiteralT(409)), new CallCondition('request', 'expectsJson', [], false)),
+        respondRewrite(respondProblem(new LiteralT(410)), new CallCondition('request', 'hasHeader', ['X-Legacy'], true)),
+        respondRewrite(respondProblem(new LiteralT(409)), new CallCondition('request', 'hasHeader', ['X-Legacy'], false)),
     ]);
 
+    // Neither return hands the rendered body back, so it is one nobody is sent.
     expect($out['responses'])->toHaveKey('404')
-        ->and(array_keys(resolveResponse($out['document'], $out['responses']['404'])['content'] ?? []))->toBe(['application/json'])
+        ->and(resolveResponse($out['document'], $out['responses']['404']))->not->toHaveKey('content')
+        ->and($out['deferred'])->toBeTrue();
+});
+
+it('keeps the rendered response where a return it could not read stands beside a rewrite at another status', function (): void {
+    $without = generateWithoutRespond();
+    $out = respondedFormErrors([
+        respondRewrite(respondProblem(new LiteralT(410)), new CallCondition('request', 'hasHeader', ['X-Legacy'], true)),
+        respondRewrite(new ClassT('Illuminate\\Http\\RedirectResponse'), new CallCondition('request', 'hasHeader', ['X-Legacy'], false)),
+    ]);
+
+    // The one return that was read says nothing about what the other sends.
+    expect($out['responses']['404'])->toBe($without['paths']['/api/forms/{form}']['get']['responses']['404'])
         ->and($out['deferred'])->toBeTrue();
 });
 

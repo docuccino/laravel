@@ -6,6 +6,7 @@ namespace Docuccino\Laravel\Integrations\InferredHandler;
 
 use Closure;
 use Illuminate\Contracts\Debug\ExceptionHandler;
+use Illuminate\Foundation\Exceptions\Handler;
 use ReflectionFunction;
 use ReflectionNamedType;
 use ReflectionObject;
@@ -199,7 +200,17 @@ final class HandlerReflector
 
         $names = array_map(static fn (ReflectionParameter $p): string => $p->getName(), $function->getParameters());
 
-        $this->respond = new RespondCallback($at, $names[0] ?? null, $names[1] ?? null, $names[2] ?? null);
+        $this->respond = new RespondCallback($at, $names[0] ?? null, $names[1] ?? null, $names[2] ?? null, $this->jsonOnlyWhenAsked($handler));
+    }
+
+    /** Whether nothing replaces the framework's own answer to who is sent JSON, which is `expectsJson()`. */
+    private function jsonOnlyWhenAsked(ExceptionHandler $handler): bool
+    {
+        $reflection = new ReflectionObject($handler);
+
+        return $handler instanceof Handler
+            && $reflection->hasProperty('shouldRenderJsonWhenCallback') && $reflection->getProperty('shouldRenderJsonWhenCallback')->getValue($handler) === null
+            && $reflection->getMethod('shouldReturnJson')->class === Handler::class;
     }
 
     /**

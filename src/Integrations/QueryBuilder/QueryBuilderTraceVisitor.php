@@ -107,8 +107,11 @@ final class QueryBuilderTraceVisitor implements FollowsReturnType, TraceVisitor
         'operator' => 3,
     ];
 
-    /** `FilterOperator` cases that compare for equality, so the value types off the column like `exact`. */
-    private const STATIC_OPERATORS = ['DYNAMIC', 'EQUAL'];
+    /**
+     * `FilterOperator` cases that compare for equality, so the value types off the column like `exact`. Not
+     * `DYNAMIC`, which reads the operator out of the value: `>10` is no number.
+     */
+    private const STATIC_OPERATORS = ['EQUAL'];
 
     /**
      * Entries waiting on a return fold, by the placeholder token holding each one's position. A NUL prefix
@@ -336,7 +339,20 @@ final class QueryBuilderTraceVisitor implements FollowsReturnType, TraceVisitor
 
     private function harvest(Node\Expr\MethodCall $node, TypeScope $scope, string $bucket, string $defaultKind, string $method): void
     {
+        if ($bucket !== 'defaultSorts') {
+            $this->facts->declared[$bucket] = true;
+        }
+
         foreach ($node->getArgs() as $arg) {
+            // Every entry a condition may add is one a request may name, while a default is only ever one of them.
+            if ($bucket !== 'defaultSorts') {
+                foreach (WrittenEntries::of($arg) as [$entry, $item]) {
+                    $this->collect($entry, $item, $bucket, $defaultKind, $method, $scope);
+                }
+
+                continue;
+            }
+
             $value = $arg->value;
             if ($value instanceof Node\Expr\Array_) {
                 foreach ($value->items as $item) {
@@ -552,11 +568,12 @@ final class QueryBuilderTraceVisitor implements FollowsReturnType, TraceVisitor
             factoryEnum: $factoryEnum,
             factoryClass: $factoryClass,
             delimiter: $modifiers->delimiter,
+            ignored: $modifiers->ignored,
         );
     }
 
     /**
-     * `->nullable()` / `->default(<const>)` / `->delimiter(<const>)` a folded descriptor carries in its
+     * `->nullable()` / `->default(<const>)` / `->delimiter(<const>)` / `->ignore(<const>)` a folded descriptor carries in its
      * chain: the modifiers the helper applied in its own body, where the call site has no AST to peel. The
      * chain runs in call order, so a later call is the outer one.
      */
@@ -575,6 +592,12 @@ final class QueryBuilderTraceVisitor implements FollowsReturnType, TraceVisitor
                 if ($delimiter !== null) {
                     $modifiers = (new QbModifiers(delimiter: $delimiter))->merge($modifiers);
                 }
+
+                continue;
+            }
+
+            if ($call['method'] === 'ignore') {
+                $modifiers = (new QbModifiers(ignored: self::ignoredValues($call['args'])))->merge($modifiers);
 
                 continue;
             }
@@ -675,7 +698,7 @@ final class QueryBuilderTraceVisitor implements FollowsReturnType, TraceVisitor
     }
 
     /**
-     * Peels `->default(<const>)` / `->nullable()` / `->delimiter(<const>)` off the top of an entry
+     * Peels `->default(<const>)` / `->nullable()` / `->delimiter(<const>)` / `->ignore(<const>)` off the top of an entry
      * expression, returning the base expression plus the folded facts. An unrecognised or non-constant
      * modifier just stops the peel — the base still recovers, so an unfoldable tail never costs us a whole
      * entry.
@@ -726,10 +749,44 @@ final class QueryBuilderTraceVisitor implements FollowsReturnType, TraceVisitor
                 continue;
             }
 
+            if ($modifier === 'ignore') {
+                $values = array_map(static fn (Node\Arg $arg): ?ConstValue => $arg->unpack ? null : $scope->constantValueOf($arg->value), $base->getArgs());
+                $modifiers = $modifiers->merge(new QbModifiers(ignored: self::ignoredValues($values)));
+                $base = $base->var;
+
+                continue;
+            }
+
             break;
         }
 
         return [$base, $modifiers];
+    }
+
+    /**
+     * What `->ignore()` was given, its lists flattened as the package does, or null where one is not constant.
+     * A `null` is what an absent value is, so it adds none.
+     *
+     * @param  array<array-key, ?ConstValue>  $values
+     * @return list<string|int|float|bool>|null
+     */
+    private static function ignoredValues(array $values): ?array
+    {
+        $ignored = [];
+        foreach ($values as $value) {
+            $read = match (true) {
+                $value === null => null,
+                $value->isArray() => self::ignoredValues($value->items),
+                $value->isScalar() => $value->scalar === null ? [] : [$value->scalar],
+                default => null,
+            };
+            if ($read === null) {
+                return null;
+            }
+            array_push($ignored, ...$read);
+        }
+
+        return $ignored;
     }
 
     /** A `->delimiter()` argument that folded to a string, the empty one (no splitting) included. */

@@ -22,6 +22,7 @@ use Docuccino\Core\Inference\NullTypeEngine;
 use Docuccino\Core\Inference\PropertyMetadata;
 use Docuccino\Core\Patch\Contribution;
 use Docuccino\Core\Tests\Support\StubTypeEngine;
+use Docuccino\Inference\PhpStan\Extensions\ConditionalAttributeReturnTypeExtension;
 use Docuccino\Inference\PhpStan\Tests\Support\FixtureRunner;
 use Docuccino\Laravel\Integrations\ApiResources\JsonResourceSchema;
 use Docuccino\Laravel\Integrations\ApiResources\WrappedResource;
@@ -40,6 +41,8 @@ use Docuccino\Laravel\Tests\Fixtures\ApiResources\MultiShapeResource;
 use Docuccino\Laravel\Tests\Fixtures\ApiResources\PartlyDynamicMetaResource;
 use Docuccino\Laravel\Tests\Fixtures\ApiResources\ReleaseResource as EnvelopedFixtureResource;
 use Docuccino\Laravel\Tests\Fixtures\TimacdonaldJsonApi\TimacdonaldArticleResource;
+use Illuminate\Http\Resources\ConditionallyLoadsAttributes;
+use Illuminate\Http\Resources\Json\JsonResource;
 use PhpParser\Node;
 use PhpParser\NodeFinder;
 use PhpParser\ParserFactory;
@@ -134,10 +137,10 @@ it('recovers an API resource toArray shape as a constant array shape', function 
     expect($keys)->toBe(['id', 'name', 'email', 'role', 'badge']);
 })->group('fixture');
 
-it('types API resource conditional fields as T|MissingValue via the ConditionallyLoadsAttributes stub', function (): void {
-    // Without the stub, `when(...)`/`whenLoaded(...)` return `MissingValue|mixed`, which PHPStan
-    // collapses to `mixed` — the field would come out required with a permissive `{}`. The stub
-    // types them `TValue|MissingValue`, so the engine recovers both the value type and the
+it('types API resource conditional fields as T|MissingValue', function (): void {
+    // The framework declares `when(...)`/`whenLoaded(...)` as `MissingValue|mixed`, which PHPStan
+    // collapses to `mixed` — the field would come out required with a permissive `{}`. The engine
+    // types them as the value they give beside `MissingValue`, so it recovers both the value type and the
     // MissingValue marker that ToArrayObject strips to make the field optional.
     $analysis = ActionAnalysis::fromArray(FixtureRunner::analyze(
         'app/Http/Resources/UserResource.php',
@@ -165,6 +168,110 @@ it('types API resource conditional fields as T|MissingValue via the Conditionall
         ->and($hasMissing($byKey['badge']))->toBeTrue()
         ->and($literalValue($byKey['badge']))->toBe(['gold']);
 })->group('fixture');
+
+it('publishes what every conditional helper of a resource sends, and requires only what is always sent', function (): void {
+    $object = conditionalResource('ManifestResource');
+
+    // A helper with no default leaves its key out, a resource around one with it: `MissingValue` is dropped by
+    // ConditionallyLoadsAttributes::removeMissingValues(). A default is always sent, and so is null, which is
+    // what a resource built around null is sent as.
+    expect($object['required'])->toBe(['id', 'depot_or_none', 'depot_read', 'depot_label', 'parcels_or_zero', 'full_or', 'nested', 'always', 'shared'])
+        // One list of keys beside the resource's own, so a helper nobody asserts below cannot go unseen.
+        ->and($object['properties'])->toHaveCount(35)
+        // A relation to any model says it is one, and of none which members it has.
+        ->and($object['properties']['loaded_any'])->toBe(['type' => ['object', 'null']]);
+
+    $nullable = array_keys(array_filter($object['properties'], static fn (array $schema): bool => in_array('null', (array) ($schema['type'] ?? []), true)
+        || in_array(['type' => 'null'], $schema['anyOf'] ?? [], true)));
+    // Null where the depot a manifest has may be none, or where the attribute itself is null.
+    expect($nullable)->toBe(['depot', 'depot_made', 'depot_or_none', 'depot_read', 'loaded', 'loaded_any', 'depot_name', 'depot_label', 'empty_note', 'appended']);
+
+    $types = array_map(static fn (array $schema): mixed => $schema['type'] ?? null, $object['properties']);
+    expect(array_intersect_key($types, array_flip(['depots', 'parcel_weight', 'parcels_count', 'parcels_text', 'parcels_or_zero', 'heavy', 'has_parcels', 'code', 'code_upper', 'note', 'noted'])))
+        ->toBe([
+            'depots' => 'array',
+            'parcel_weight' => 'integer',
+            'parcels_count' => 'integer',
+            'parcels_text' => 'string',
+            'parcels_or_zero' => 'integer',
+            'heavy' => 'integer',
+            'has_parcels' => 'boolean',
+            'code' => 'string',
+            'code_upper' => 'string',
+            'note' => 'string',
+            'noted' => 'string',
+        ])
+        // A sum is whatever the database gives, and a request's input anything: left out or not, not typed.
+        ->and($object['properties']['grams'])->toBe([])
+        ->and($object['properties']['unread'])->toBe([])
+        // Laravel filters a nested array the same way, and one left with no keys is sent as `[]`.
+        ->and($object['properties']['nested']['anyOf'][0]['properties'])->toHaveKey('depot')
+        ->and($object['properties']['nested']['anyOf'][0])->not->toHaveKey('required')
+        ->and($object['properties']['nested']['anyOf'][1])->toBe(['type' => 'array', 'maxItems' => 0]);
+})->group('fixture');
+
+it('publishes the same of a helper called on the parent, handed any callable, or written anew', function (): void {
+    $object = conditionalResource('SealedManifestResource');
+    $types = array_map(static fn (array $schema): mixed => $schema['type'] ?? null, $object['properties']);
+
+    // Its own whenLoaded() says nothing of what it gives, and hands on the framework's: the key may be gone.
+    // The one it declares as a boolean is always sent.
+    expect($object['required'])->toBe(['id', 'exists', 'called_default', 'named'])
+        ->and($object['properties']['raw'])->toBe([])
+        ->and([$object['properties']['depot'], $object['properties']['plain']])->toBe([['type' => ['object', 'null']], ['type' => ['object', 'null']]])
+        // Laravel sends "AB" and 2, not the name of the function nor the method's own parts.
+        ->and(array_diff_key($types, array_flip(['id', 'raw', 'depot', 'plain'])))->toBe([
+            'exists' => 'boolean',
+            'counted' => 'integer',
+            'chosen' => 'string',
+            'upper' => 'string',
+            'formatted' => 'integer',
+            'called_default' => 'integer',
+            // Every other helper calls closures only, so here the name is what is sent.
+            'named' => null, // either of two names
+            'never' => 'string',
+        ])
+        ->and($object['properties']['upper'])->not->toHaveKey('const')
+        ->and(json_encode($object['properties']['named']))->toContain('strtoupper');
+})->group('fixture');
+
+it('sends null for a relation only where it can be null', function (): void {
+    $properties = conditionalResource('UntypedManifestResource')['properties'];
+
+    // A callback that takes a collection is given one: a relation that lists is never null.
+    expect($properties['stops']['type'])->toBe(['array', 'object'])
+        // Nothing says whether this one lists.
+        ->and(json_encode($properties['depot']))->toContain('null')
+        ->and(json_encode($properties['depot_resource']))->toContain('null')
+        ->and(json_encode($properties['exists']))->toContain('null')
+        ->and(json_encode($properties['exists']))->toContain('false')->not->toContain('true');
+})->group('fixture');
+
+it('rebuilds a resource when the model it is written around changes', function (string $resource, string $model): void {
+    ensureFixtureAvailable(FixtureRunner::available());
+
+    // Whether the depot of a manifest may be none is written in the model, what its name is in the depot, and
+    // neither in a file the resource runs.
+    $dependencies = ActionAnalysis::fromArray(FixtureRunner::analyze("app/Http/Resources/{$resource}.php", 'App\\Http\\Resources\\'.$resource, 'toArray'))->dependencyFiles;
+
+    expect(fragmentAcrossDependencyEdit($dependencies, 'app/Models/'.$model.'.php'))->toBe(['warm' => true, 'staleAfterEdit' => true]);
+})->with(['named by @mixin' => 'ManifestResource', 'named by @property' => 'SealedManifestResource'])->with(['Manifest', 'Depot'])->group('fixture');
+
+it('knows every conditional helper the installed framework gives a resource', function (): void {
+    $helpers = array_values(array_filter(array_map(
+        static fn (ReflectionMethod $method): string => $method->getName(),
+        (new ReflectionClass(ConditionallyLoadsAttributes::class))->getMethods(),
+    ), static fn (string $name): bool => ! in_array($name, ['filter', 'mergeData', 'removeMissingValues', 'hasPivotLoaded', 'hasPivotLoadedAs'], true)));
+    $known = (new ReflectionClassConstant(ConditionalAttributeReturnTypeExtension::class, 'PARAMETERS'))->getValue();
+
+    expect(count($helpers))->toBeGreaterThan(14);
+
+    foreach ($helpers as $name) {
+        $parameters = array_map(static fn (ReflectionParameter $parameter): string => $parameter->getName(), (new ReflectionMethod(JsonResource::class, $name))->getParameters());
+
+        expect($known[$name] ?? null)->toBe($parameters, $name);
+    }
+});
 
 it('recovers a magic-attribute Eloquent model column universe from @property docblocks via classMetadata', function (): void {
     // App\Models\Product declares no public column properties — its attributes are magic, documented

@@ -28,6 +28,7 @@ final readonly class QueryBuilderConfig
     /**
      * @param  array<string, string>  $filterDescriptions  filter kind => the sentence that leads its
      *                                                     description, from the document's own config
+     * @param  list<string>  $lenient
      * @param  bool  $filterSplitting  `query-builder.filter_value_splitting_enabled`: false leaves the value
      *                                 of a filter with no `->delimiter()` of its own whole
      */
@@ -40,6 +41,8 @@ final readonly class QueryBuilderConfig
         // The package throws InvalidFilter/Sort/Includes (400) for anything unknown unless EVERY
         // `disable_*_exception` is set. On by default, so QB operations document a 400.
         public bool $strict = true,
+        // The lists whose own switch is set: what they don't know is dropped, not refused.
+        public array $lenient = [],
         // `query-builder.suffixes.*`: a bare-string include also legalizes its Count/Exists forms
         // under these suffixes, so they shape the documented include enum. An empty suffix is kept
         // as written — Spatie's Str::endsWith skips empty needles, so it neither matches nor mints.
@@ -147,16 +150,19 @@ final readonly class QueryBuilderConfig
         $parameters = is_array($config['parameters'] ?? null) ? $config['parameters'] : [];
         $suffixes = is_array($config['suffixes'] ?? null) ? $config['suffixes'] : [];
 
+        $lenient = array_keys(array_filter([
+            'filters' => ($config['disable_invalid_filter_query_exception'] ?? false) === true,
+            'sorts' => ($config['disable_invalid_sort_query_exception'] ?? false) === true,
+            'includes' => ($config[self::includeExceptionKey($spatieMajor)] ?? false) === true,
+        ]));
+
         return new self(
             filter: self::string($parameters, 'filter', 'filter'),
             sort: self::string($parameters, 'sort', 'sort'),
             include: self::string($parameters, 'include', 'include'),
             fields: self::string($parameters, 'fields', 'fields'),
-            strict: ! (
-                ($config['disable_invalid_filter_query_exception'] ?? false) === true
-                && ($config['disable_invalid_sort_query_exception'] ?? false) === true
-                && ($config[self::includeExceptionKey($spatieMajor)] ?? false) === true
-            ),
+            strict: count($lenient) < 3,
+            lenient: $lenient,
             countSuffix: self::rawString($suffixes, 'count', 'Count'),
             existsSuffix: self::rawString($suffixes, 'exists', 'Exists'),
             delimiter: self::rawString($config, 'delimiter', ','),

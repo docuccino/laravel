@@ -16,6 +16,7 @@ use Docuccino\Core\Extensions\Contracts\OperationPhase;
 use Docuccino\Core\Extensions\Ordering\ExtensionOrder;
 use Docuccino\Core\Extensions\Ordering\Priorities;
 use Docuccino\Core\Extensions\Schema\ClosedList;
+use Docuccino\Core\Extensions\Schema\DeclarationFiles;
 use Docuccino\Core\Extensions\Schema\EnumReflection;
 use Docuccino\Core\Extensions\Schema\ListValueNames;
 use Docuccino\Core\Extensions\Validation\ResponseDraftApplier;
@@ -57,7 +58,11 @@ final class QueryBuilderParametersExtension implements OperationExtension
         private readonly TypeStringParser $types = new TypeStringParser,
     ) {}
 
-    private const INVALID_QUERY = 'Spatie\\QueryBuilder\\Exceptions\\InvalidQuery';
+    private const OPERATOR_FILTER = 'Spatie\\QueryBuilder\\Filters\\FiltersOperator';
+
+    private const EXCEPTIONS = 'Spatie\\QueryBuilder\\Exceptions\\';
+
+    private const INVALID_QUERY = self::EXCEPTIONS.'InvalidQuery';
 
     public function phase(): OperationPhase
     {
@@ -82,6 +87,9 @@ final class QueryBuilderParametersExtension implements OperationExtension
         $facts = $visitor->facts;
         if ($facts->isEmpty()) {
             $this->reportUnresolved($facts, $context);
+            if ($facts->declared !== []) {
+                $this->documentStrictModeError($operation, $context, $facts);
+            }
 
             return;
         }
@@ -105,7 +113,7 @@ final class QueryBuilderParametersExtension implements OperationExtension
         $this->reportDefaultConfig($context);
         $this->reportLegacyPackage($facts, $context);
         $this->reportEnumNameCollisions($facts, $context);
-        $this->documentStrictModeError($operation, $context);
+        $this->documentStrictModeError($operation, $context, $facts);
     }
 
     /**
@@ -122,25 +130,54 @@ final class QueryBuilderParametersExtension implements OperationExtension
     }
 
     /**
-     * In strict mode (the package default) an unknown filter/sort/include raises `InvalidQuery` → 400.
+     * An unknown filter/sort/include/field raises an `InvalidQuery` → 400, unless the package's config turns that off.
      * A synthetic 400 goes through the resolved exception→response chain so its body matches the
-     * document's error style. Skipped when strict mode is off, `error_responses => 'none'`, or the route
+     * document's error style. Skipped for `error_responses => 'none'`, or where the route
      * drops the status the chain answers at ({@see IgnoredResponses}).
      */
-    private function documentStrictModeError(OperationDraft $operation, RouteContext $context): void
+    private function documentStrictModeError(OperationDraft $operation, RouteContext $context, QueryBuilderFacts $facts): void
     {
-        if (! $this->config->strict || $context->document->errorResponses === 'none') {
+        if ($context->document->errorResponses === 'none') {
             return;
         }
 
-        $throw = new ThrownException(self::INVALID_QUERY, 400, [], ThrowConfidence::Certain, ThrowDisposition::Signal);
         $source = $context->actionSource();
         $source = $source === null ? null : new Source($source->file, $source->line, 'query-builder:strict-mode');
 
-        $mapped = IgnoredResponses::mapThrow($context, $throw);
-        if ($mapped !== null) {
-            $this->errors->apply($operation, $mapped->draft, 'integration:query-builder', $source);
+        foreach ($this->refusals($facts) as $class) {
+            $mapped = IgnoredResponses::mapThrow($context, new ThrownException($class, 400, [], ThrowConfidence::Certain, ThrowDisposition::Signal));
+            if ($mapped !== null) {
+                $this->errors->apply($operation, $mapped->draft, 'integration:query-builder', $source);
+            }
         }
+    }
+
+    /**
+     * What the package throws for each list the action declares. A handler may tell them apart, and none is ever
+     * the abstract class itself.
+     *
+     * @return list<string>
+     */
+    private function refusals(QueryBuilderFacts $facts): array
+    {
+        if ($facts->declared === []) {
+            // The lists are somewhere the trace didn't reach, so which of them refuse isn't known.
+            // A default sort on its own declares none, and refuses nothing.
+            return $this->config->strict && $facts->defaultSorts === [] ? [self::INVALID_QUERY] : [];
+        }
+
+        $thrown = [];
+        foreach (['filters' => 'InvalidFilterQuery', 'sorts' => 'InvalidSortQuery', 'includes' => 'InvalidIncludeQuery', 'fields' => 'InvalidFieldQuery'] as $bucket => $class) {
+            if (isset($facts->declared[$bucket]) && ! in_array($bucket, $this->config->lenient, true)) {
+                $thrown[] = $class;
+            }
+        }
+        if (! isset($facts->declared['fields']) && ($facts->partial('includes') || QueryBuilderParameters::includesRelation($facts, $this->config))) {
+            // Asking for the fields of an included relation, where the action allows none.
+            $thrown[] = 'UnknownIncludedFieldsQuery';
+        }
+
+        return array_values(array_filter(array_map(static fn (string $class): string => self::EXCEPTIONS.$class, $thrown), class_exists(...)));
     }
 
     /**
@@ -275,14 +312,31 @@ final class QueryBuilderParametersExtension implements OperationExtension
         if ($column->isEnum() && $column->enum !== null) {
             $schema = $context->converter()->convert(new EnumT($column->enum, EnumReflection::names($column->enum)));
 
-            return $filter->withColumn($schema, enumTyped: $asArray);
+            return self::typed($filter, $schema, enumTyped: $asArray);
         }
 
         if ($column->isScalar() && $column->scalarSchema !== null) {
-            return $filter->withColumn($column->scalarSchema, enumTyped: false);
+            return self::typed($filter, $column->scalarSchema, enumTyped: false);
         }
 
         return $filter;
+    }
+
+    /**
+     * The filter typed as its column, or as one of the values it ignores. One of those it could not read may
+     * be anything, so nothing is claimed then.
+     *
+     * @param  array<string, mixed>  $schema
+     */
+    private static function typed(QbEntry $filter, array $schema, bool $enumTyped): QbEntry
+    {
+        if ($filter->ignored === null) {
+            return $filter;
+        }
+
+        $ignored = $filter->ignoredValues();
+
+        return $filter->withColumn($ignored === [] ? $schema : ['anyOf' => [$schema, ['type' => 'string', 'enum' => $ignored]]], enumTyped: $enumTyped);
     }
 
     /**
@@ -307,6 +361,11 @@ final class QueryBuilderParametersExtension implements OperationExtension
         // A literal column in the body is the ground truth when there is one — a filter is free to
         // ignore the $property it was handed.
         $column = $facts->column ?? $filter->column();
+
+        // The package's operator filter may read an operator out of the value, and only its constructor knows.
+        if ($facts->column === null && DeclarationFiles::isA($filter->filterClass, self::OPERATOR_FILTER)) {
+            return $filter;
+        }
 
         return $this->applyColumn($filter, $this->columns->resolve($model, $column), $context, asArray: false);
     }

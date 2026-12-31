@@ -3,7 +3,11 @@
 declare(strict_types=1);
 
 use Docuccino\Core\Inference\ActionAnalysis;
+use Docuccino\Core\Inference\DType\ArrayShapeField;
+use Docuccino\Core\Inference\DType\ArrayShapeT;
 use Docuccino\Core\Inference\DType\ClassT;
+use Docuccino\Core\Inference\DType\LiteralT;
+use Docuccino\Core\Inference\DType\ScalarT;
 use Docuccino\Core\Inference\ReturnSite;
 use Docuccino\Core\Inference\SourceLocation;
 use Docuccino\Core\Inference\ThrowConfidence;
@@ -12,12 +16,17 @@ use Docuccino\Core\Inference\ThrownException;
 use Docuccino\Core\Inference\TypeEngine;
 use Docuccino\Inference\PhpStan\Tests\Support\FixtureRunner;
 use Docuccino\Laravel\Tests\Fixtures\LaravelActions\PublishArticleAction;
+use Docuccino\Laravel\Tests\Support\TraceScript;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Exceptions\HttpResponseException;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Routing\Router;
 use Illuminate\Validation\ValidationException;
+use Spatie\QueryBuilder\Exceptions\InvalidFilterQuery;
+use Spatie\QueryBuilder\Exceptions\InvalidQuery;
+use Spatie\QueryBuilder\Exceptions\InvalidSortQuery;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 /**
@@ -56,17 +65,17 @@ function carriedMapperAnalysis(string $narrowTo): ActionAnalysis
     ));
 }
 
-it('publishes the response the mapper carries for every producer that asks the chain', function (string $mapped, string $verb, string $path, string $framework, array $actions): void {
+it('publishes the response the mapper carries for every producer that asks the chain', function (string $mapped, string $verb, string $path, string $framework, array $actions, array $thrown = []): void {
     /** @var Router $router */
     $router = app('router');
     $router->post('api/publish', PublishArticleAction::class);
 
-    $symbol = registerExceptionMap(
-        $mapped,
-        static fn ($e) => new HttpResponseException(response()->json(['error' => 'gone_elsewhere'], 423)),
-        $mapped,
-    );
-    app()->instance(TypeEngine::class, WorkbenchEngine::make([$symbol => carriedMapperAnalysis($mapped)], analysisOverrides: $actions));
+    $mapper = static fn ($e) => new HttpResponseException(response()->json(['error' => 'gone_elsewhere'], 423));
+    $callables = [];
+    foreach ($thrown === [] ? [$mapped] : $thrown as $class) {
+        $callables[registerExceptionMap($mapped, $mapper, $class)] = carriedMapperAnalysis($mapped);
+    }
+    app()->instance(TypeEngine::class, WorkbenchEngine::make($callables, analysisOverrides: $actions));
 
     $document = generateDocument()->document->toArray();
     $responses = $document['paths'][$path][$verb]['responses'] ?? [];
@@ -90,6 +99,57 @@ it('publishes the response the mapper carries for every producer that asks the c
     'a missing model the route binds' => [ModelNotFoundException::class, 'get', '/api/forms/{form}', '404', []],
     'a request the route validates' => [ValidationException::class, 'post', '/api/tickets', '422', []],
     'a gate the route\'s middleware checks' => [AuthorizationException::class, 'get', '/api/guarded-forms', '403', []],
-    'a query Query Builder refuses' => ['Spatie\\QueryBuilder\\Exceptions\\InvalidQuery', 'get', '/api/widget-query', '400', []],
+    'a query Query Builder refuses' => [InvalidQuery::class, 'get', '/api/widget-query', '400', [], [InvalidFilterQuery::class, InvalidSortQuery::class]],
     'an action\'s authorize()' => [AuthorizationException::class, 'post', '/api/publish', '403', []],
 ])->group('fixture');
+
+/**
+ * Which refusals a handler is asked about for a query, by the one member its body has for each.
+ *
+ * @param  array<string, mixed>  $config
+ * @return list<string>
+ */
+function refusalsOf(string $chain, array $config = []): array
+{
+    $callback = static fn (InvalidQuery $e) => response()->json([], 400);
+    $callables = [];
+    foreach (['InvalidFilterQuery', 'InvalidSortQuery', 'InvalidIncludeQuery', 'InvalidFieldQuery', 'UnknownIncludedFieldsQuery', 'InvalidQuery'] as $class) {
+        $callables[registerRenderCallback($callback, 'Spatie\\QueryBuilder\\Exceptions\\'.$class)] = new ActionAnalysis(returns: [new ReturnSite(
+            new ClassT(JsonResponse::class, [new ArrayShapeT([new ArrayShapeField($class, ScalarT::string())]), new LiteralT(400)]),
+            new SourceLocation(''),
+        )]);
+    }
+    config(['query-builder' => $config + (array) config('query-builder')]);
+    app()->instance(TypeEngine::class, WorkbenchEngine::make($callables, traceOverrides: [
+        'Workbench\\App\\Http\\Controllers\\WidgetQueryController::index' => TraceScript::forChain('QueryBuilder::for(\\Workbench\\App\\Models\\Widget::class)'.$chain),
+    ]));
+
+    $document = generateDocument()->document->toArray();
+    $response = $document['paths']['/api/widget-query']['get']['responses']['400'] ?? null;
+    if ($response === null) {
+        return [];
+    }
+    $schema = resolveSchema($document, resolveResponse($document, $response)['content']['application/json']['schema']);
+
+    return array_merge(...array_map(static fn (array $body): array => array_keys(resolveSchema($document, $body)['properties']), $schema['anyOf'] ?? [$schema]));
+}
+
+it('asks a handler about each refusal the query of an action can be given, and about no other', function (string $chain, array $asked, array $config = []): void {
+    // Nothing ever throws the abstract class, so what a handler gives it is sent to nobody.
+    expect(refusalsOf($chain, $config))->toEqualCanonicalizing($asked);
+})->with([
+    'filters and sorts' => ["->allowedFilters('name')->allowedSorts('name')->paginate()", ['InvalidFilterQuery', 'InvalidSortQuery']],
+    // Declaring none is refusing all of them.
+    'a list with nothing in it' => ["->allowedFilters()->allowedSorts('name')->paginate()", ['InvalidFilterQuery', 'InvalidSortQuery']],
+    'nothing but a list with nothing in it' => ['->allowedFilters()->get()', ['InvalidFilterQuery']],
+    'a list that could not be read' => ['->allowedSorts($dynamic)->paginate()', ['InvalidSortQuery']],
+    // `fields[parts]=id` beside `include=parts` is refused for the fields.
+    'a relation, and no fields' => ["->allowedIncludes('parts')->get()", ['InvalidIncludeQuery', 'UnknownIncludedFieldsQuery']],
+    'a relation, and fields' => ["->allowedFields('parts.id')->allowedIncludes('parts')->get()", ['InvalidIncludeQuery', 'InvalidFieldQuery']],
+    'relations that could not be read' => ['->allowedIncludes($dynamic)->get()', ['InvalidIncludeQuery', 'UnknownIncludedFieldsQuery']],
+    'nothing but the order it is in' => ["->defaultSort('name')->paginate()", []],
+    'the count of a relation' => ["->allowedIncludes('partsCount', AllowedInclude::exists('partsExists'))->get()", ['InvalidIncludeQuery']],
+    'a list told to drop what it does not know' => ["->allowedFilters('name')->allowedSorts('name')->paginate()", ['InvalidSortQuery'], ['disable_invalid_filter_query_exception' => true]],
+    // Fields have no such switch.
+    'every list told so' => ["->allowedFilters('name')->allowedFields('id')->paginate()", ['InvalidFieldQuery'], ['disable_invalid_filter_query_exception' => true, 'disable_invalid_sort_query_exception' => true, 'disable_invalid_include_query_exception' => true]],
+]);

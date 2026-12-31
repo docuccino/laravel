@@ -362,7 +362,8 @@ it('marks a static operator filter to type off its internal column, and leaves a
         ->and($facts->filters[0]->typeColumn)->toBe($typeColumn);
 })->with([
     'EQUAL is static → typed off the name' => ["QueryBuilder::for(App\\Models\\User::class)->allowedFilters([AllowedFilter::operator('score', \\Spatie\\QueryBuilder\\Enums\\FilterOperator::EQUAL)])", 'score'],
-    'DYNAMIC is static → typed' => ["QueryBuilder::for(App\\Models\\User::class)->allowedFilters([AllowedFilter::operator('score', \\Spatie\\QueryBuilder\\Enums\\FilterOperator::DYNAMIC)])", 'score'],
+    // The operator is part of the value, and `>10` is no value of the column.
+    'DYNAMIC reads the operator from the value → string' => ["QueryBuilder::for(App\\Models\\User::class)->allowedFilters([AllowedFilter::operator('score', \\Spatie\\QueryBuilder\\Enums\\FilterOperator::DYNAMIC)])", null],
     'GREATER_THAN is not static → string' => ["QueryBuilder::for(App\\Models\\User::class)->allowedFilters([AllowedFilter::operator('score', \\Spatie\\QueryBuilder\\Enums\\FilterOperator::GREATER_THAN)])", null],
 ]);
 

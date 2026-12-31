@@ -24,6 +24,8 @@ namespace Docuccino\Laravel\Integrations\QueryBuilder;
  *     if it had been sent, so its shape on the schema is the parameter's to decide.
  *   - `delimiter`: the filter's own `->delimiter()`, which its values split on in place of the configured
  *     one. Null where it set none.
+ *   - `ignored`: what `->ignore()` was given, which a request may send beside the values the column has. Null
+ *     where one could not be read, and then no list of values is the whole one.
  *
  * @phpstan-type FilterDefault string|int|float|bool|list<string|int|float|bool>|null
  */
@@ -32,6 +34,7 @@ final readonly class QbEntry
     /**
      * @param  FilterDefault  $default
      * @param  array<string, mixed>|null  $columnSchema
+     * @param  list<string|int|float|bool>|null  $ignored
      */
     public function __construct(
         public string $name,
@@ -52,12 +55,27 @@ final readonly class QbEntry
         public ?string $factoryEnum = null,
         public ?string $factoryClass = null,
         public ?string $delimiter = null,
+        public ?array $ignored = [],
     ) {}
 
     /** The column a cast lookup keys on: the internal name if recovered, else the public one. */
     public function column(): string
     {
         return $this->internal ?? $this->name;
+    }
+
+    /**
+     * The values it ignores, as a request writes them. None where one could not be read.
+     *
+     * @return list<string>
+     */
+    public function ignoredValues(): array
+    {
+        return array_values(array_unique(array_map(static fn (string|int|float|bool $value): string => match ($value) {
+            true => 'true',
+            false => 'false',
+            default => (string) $value,
+        }, $this->ignored ?? [])));
     }
 
     /**
@@ -92,6 +110,7 @@ final readonly class QbEntry
             $this->factoryEnum,
             $this->factoryClass,
             $this->delimiter,
+            $this->ignored,
         );
     }
 
@@ -114,6 +133,7 @@ final readonly class QbEntry
             $this->factoryEnum,
             $this->factoryClass,
             $this->delimiter,
+            $this->ignored,
         );
     }
 }

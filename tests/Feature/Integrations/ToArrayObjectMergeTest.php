@@ -141,6 +141,29 @@ it('makes mergeWhen() spliced keys optional (item 5)', function () use ($missing
         ->and($component['required'])->toBe(['id']);
 });
 
+it('sends the keys of either merge where mergeWhen() has a default, and requires the ones both have', function (): void {
+    $merge = static fn (string ...$keys): ClassT => new ClassT('Illuminate\\Http\\Resources\\MergeValue', [
+        new ArrayShapeT(array_map(static fn (string $key): ArrayShapeField => new ArrayShapeField($key, ScalarT::string()), $keys)),
+    ]);
+    $site = new ArrayShapeT([
+        new ArrayShapeField('id', ScalarT::int()),
+        new ArrayShapeField(0, UnionT::of([$merge('shared', 'either'), $merge('shared')])),
+        // A default nothing can read may hold any key or none, so nothing of this one is certain.
+        new ArrayShapeField(1, UnionT::of([$merge('perhaps'), new ClassT('Illuminate\\Http\\Resources\\MergeValue')])),
+    ]);
+
+    $component = mergeComponent([$site]);
+
+    expect(array_keys($component['properties']))->toEqualCanonicalizing(['id', 'shared', 'either', 'perhaps'])
+        ->and($component['required'])->toBe(['id', 'shared']);
+});
+
+it('leaves out a key that is never anything but missing', function () use ($missing): void {
+    $component = mergeComponent([new ArrayShapeT([new ArrayShapeField('id', ScalarT::int()), new ArrayShapeField('gone', $missing)])]);
+
+    expect($component['properties'])->toBe(['id' => ['type' => 'integer']]);
+});
+
 it('skips an unshaped MergeValue rather than emitting a numeric key (item 5)', function (): void {
     $site = new ArrayShapeT([
         new ArrayShapeField('id', ScalarT::int()),

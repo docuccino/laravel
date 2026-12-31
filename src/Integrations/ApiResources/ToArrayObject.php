@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Docuccino\Laravel\Integrations\ApiResources;
 
 use Docuccino\Core\Extensions\Contracts\SchemaContext;
+use Docuccino\Core\Extensions\Schema\DeclarationFiles;
 use Docuccino\Core\Inference\ActionAnalysis;
 use Docuccino\Core\Inference\ActionRef;
 use Docuccino\Core\Inference\CallableRef;
@@ -24,8 +25,8 @@ use Throwable;
  * Larastan-informed value types — `$this->column` resolves through the resource's model `@mixin`.
  *
  * Two Laravel behaviours drive the rest:
- * - `whenLoaded`/`when`/`whenNotNull` return a `MissingValue` at runtime, so the engine types the field
- *   `T|MissingValue`. Stripping the marker makes the property optional and folds `T` when recoverable,
+ * - `whenLoaded`/`when`/`whenNotNull` return a `MissingValue` at runtime, and a resource built around one is
+ *   dropped as it is, so the engine types the field `T|MissingValue`. Stripping the marker makes the property optional and folds `T` when recoverable,
  *   else leaves it permissive `{}`.
  * - `merge`/`mergeWhen`/`mergeUnless` produce a `MergeValue<array{…}>`, whose keys SPLICE into the
  *   parent shape rather than nesting under a numeric key — optional when the merge was conditional.
@@ -35,6 +36,7 @@ use Throwable;
  * sites are unioned — a key is required only where every site, readable or not, returns it — and nested
  * object shapes recurse through the same handling.
  *
+ * @phpstan-type Field array{schema: array<string, mixed>, optional: bool}
  * @phpstan-type Body array{object: array<string, mixed>, mayBeEmpty: bool, whole: bool}
  */
 final class ToArrayObject
@@ -166,30 +168,22 @@ final class ToArrayObject
      * is still required — that's the convention). A key whose schema differs across sites becomes an
      * `anyOf` of the distinct variants. The object may be empty when some site can drop every key.
      *
-     * @param  list<array<string, array{schema: array<string, mixed>, optional: bool}>>  $sites
+     * @param  list<array<string, Field>>  $sites
      * @param  int  $unread  the sites no shape was read from
      * @return Body
      */
     private static function mergeSites(array $sites, int $unread): array
     {
-        /** @var array<string, array{schemas: list<array<string, mixed>>, present: int, optional: bool}> $merged */
-        $merged = [];
         $mayBeEmpty = false;
         foreach ($sites as $fields) {
             $mayBeEmpty = $mayBeEmpty || array_filter($fields, static fn (array $field): bool => ! $field['optional']) === [];
-            foreach ($fields as $key => $field) {
-                $merged[$key] ??= ['schemas' => [], 'present' => 0, 'optional' => false];
-                $merged[$key]['present']++;
-                $merged[$key]['optional'] = $merged[$key]['optional'] || $field['optional'];
-                $merged[$key]['schemas'][] = $field['schema'];
-            }
         }
 
         $properties = [];
         $required = [];
-        foreach ($merged as $key => $info) {
-            $properties[$key] = self::combine($info['schemas']);
-            if (! $info['optional'] && $info['present'] === count($sites) + $unread) {
+        foreach (self::eitherOf($sites, $unread) as $key => $field) {
+            $properties[$key] = $field['schema'];
+            if (! $field['optional']) {
                 $required[] = (string) $key;
             }
         }
@@ -203,22 +197,47 @@ final class ToArrayObject
     }
 
     /**
+     * The keys of whichever one of several arrays is sent, optional where not every one of them has it.
+     *
+     * @param  list<array<string, Field>>  $sites
+     * @return array<string, Field>
+     */
+    private static function eitherOf(array $sites, int $unread): array
+    {
+        /** @var array<string, array{schemas: list<array<string, mixed>>, present: int, optional: bool}> $merged */
+        $merged = [];
+        foreach ($sites as $fields) {
+            foreach ($fields as $key => $field) {
+                $merged[$key] ??= ['schemas' => [], 'present' => 0, 'optional' => false];
+                $merged[$key]['present']++;
+                $merged[$key]['optional'] = $merged[$key]['optional'] || $field['optional'];
+                $merged[$key]['schemas'][] = $field['schema'];
+            }
+        }
+
+        return array_map(static fn (array $info): array => [
+            'schema' => self::combine($info['schemas']),
+            'optional' => $info['optional'] || $info['present'] < count($sites) + $unread,
+        ], $merged);
+    }
+
+    /**
      * One return site's fields as `key => {schema, optional}`, with `MissingValue` stripped when filtered.
      * Recurses into nested shapes because the core array mapper doesn't handle conditionals — without
      * this a `'meta' => ['x' => $this->when(...)]` would leak the marker. Null when unfiltered and the
      * site holds a merge, whose value is then sent under a numeric key rather than spliced.
      *
-     * @return array<string, array{schema: array<string, mixed>, optional: bool}>|null
+     * @return array<string, Field>|null
      */
     private function siteFields(ArrayShapeT $shape, SchemaContext $context, bool $filtered): ?array
     {
         $fields = [];
         foreach ($shape->fields as $field) {
             [$type, $conditional] = self::stripMissing($field->type);
-            $isMerge = $type instanceof ClassT && is_a($type->fqcn, self::MERGE_VALUE, true);
+            $merges = self::mergeValues($type);
 
             if (! $filtered) {
-                if ($isMerge) {
+                if ($merges !== []) {
                     return null;
                 }
 
@@ -232,25 +251,29 @@ final class ToArrayObject
             }
 
             // A MergeValue's keys become the parent's, not a nested `"0"` property. A falsy mergeWhen
-            // unions in MissingValue (stripped above), which makes every spliced key optional.
-            $inner = self::mergeValueShape($type);
-            if ($inner !== null) {
-                foreach ($this->siteFields($inner, $context, true) ?? [] as $key => $spliced) {
-                    $fields[$key] = [
-                        'schema' => $spliced['schema'],
-                        'optional' => $spliced['optional'] || $conditional,
-                    ];
+            // unions in MissingValue (stripped above), which makes every spliced key optional, or a second
+            // MergeValue holding the default it was given, and either's keys are sent. An unshaped one
+            // (attributes(), a dynamic value) can't be spliced, and is recorded as imprecision instead.
+            if ($merges !== []) {
+                $read = [];
+                foreach ($merges as $merge) {
+                    $inner = $merge->typeArgs[0] ?? null;
+                    if ($inner !== null && self::isObjectShape($inner)) {
+                        $read[] = $this->siteFields($inner, $context, true) ?? [];
+                    }
+                }
+                if (count($read) < count($merges)) {
+                    $context->lowerConfidence(0.8);
+                }
+                foreach (self::eitherOf($read, count($merges) - count($read)) as $key => $spliced) {
+                    $fields[$key] = ['schema' => $spliced['schema'], 'optional' => $spliced['optional'] || $conditional];
                 }
 
                 continue;
             }
 
-            // An unshaped MergeValue (attributes(), a dynamic value) can't be spliced — skip it rather
-            // than emit a bogus numeric key, and record the imprecision.
-            if ($isMerge) {
-                $context->lowerConfidence(0.8);
-
-                continue;
+            if ($type instanceof ClassT && DeclarationFiles::isA($type->fqcn, ResourceReflector::MISSING_VALUE)) {
+                continue; // never anything else, so never sent
             }
 
             $fields[(string) $field->key] = [
@@ -262,16 +285,22 @@ final class ToArrayObject
         return $fields;
     }
 
-    /** A `MergeValue<array{…}>`'s spliceable inner shape, or null when it carries no constant shape. */
-    private static function mergeValueShape(DType $type): ?ArrayShapeT
+    /**
+     * The merges a field may be, or none where it may be anything else.
+     *
+     * @return list<ClassT>
+     */
+    private static function mergeValues(DType $type): array
     {
-        if (! ($type instanceof ClassT && is_a($type->fqcn, self::MERGE_VALUE, true))) {
-            return null;
+        $merges = [];
+        foreach ($type instanceof UnionT ? $type->members : [$type] as $member) {
+            if (! $member instanceof ClassT || ! DeclarationFiles::isA($member->fqcn, self::MERGE_VALUE)) {
+                return [];
+            }
+            $merges[] = $member;
         }
 
-        $inner = $type->typeArgs[0] ?? null;
-
-        return $inner instanceof ArrayShapeT && ! $inner->isList ? $inner : null;
+        return $merges;
     }
 
     /**
@@ -330,7 +359,7 @@ final class ToArrayObject
         }
 
         $stripped = $type->without(
-            static fn (DType $member): bool => $member instanceof ClassT && is_a($member->fqcn, ResourceReflector::MISSING_VALUE, true),
+            static fn (DType $member): bool => $member instanceof ClassT && DeclarationFiles::isA($member->fqcn, ResourceReflector::MISSING_VALUE),
         );
 
         // The marker was present iff stripping changed the type. A union of nothing but markers comes

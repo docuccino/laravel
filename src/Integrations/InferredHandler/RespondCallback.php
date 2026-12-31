@@ -20,6 +20,8 @@ final readonly class RespondCallback
         public ?string $responseParameter,
         public ?string $exceptionParameter,
         public ?string $requestParameter,
+        /** Whether the framework renders JSON for a client that asks for it and no other. */
+        public bool $jsonOnlyWhenAsked = false,
     ) {}
 
     /**
