@@ -12,6 +12,7 @@ use Docuccino\Core\Draft\OperationDraft;
 use Docuccino\Core\Extensions\Context\OperationContext;
 use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
+use Docuccino\Core\Extensions\Schema\ClosedList;
 use Docuccino\Core\Extensions\Validation\DeepObjectMembers;
 use Docuccino\Core\Facts\ParameterFact;
 use Docuccino\Core\Patch\Contribution;
@@ -65,7 +66,7 @@ final class AttributeParametersExtension implements OperationExtension
             $operation->state(new ParameterFact(
                 'query',
                 $attribute->name,
-                $this->schema($context, $attribute),
+                $this->schema($operation, $context, 'query', $attribute->name, $attribute),
                 $isRequired,
                 $by,
                 $attribute->description,
@@ -81,11 +82,11 @@ final class AttributeParametersExtension implements OperationExtension
         }
 
         foreach ($context->attributes()->all(HeaderParameter::class) as $attribute) {
-            $operation->state($this->fact($context, 'header', $attribute, $attribute->required, $by));
+            $operation->state($this->fact($operation, $context, 'header', $attribute, $attribute->required, $by));
         }
 
         foreach ($context->attributes()->all(CookieParameter::class) as $attribute) {
-            $operation->state($this->fact($context, 'cookie', $attribute, $attribute->required, $by));
+            $operation->state($this->fact($operation, $context, 'cookie', $attribute, $attribute->required, $by));
         }
 
         $this->applyPathParameters($operation, $context, $by);
@@ -153,7 +154,7 @@ final class AttributeParametersExtension implements OperationExtension
                 continue;
             }
 
-            $operation->state($this->fact($context, 'path', $attribute, true, $by));
+            $operation->state($this->fact($operation, $context, 'path', $attribute, true, $by));
         }
     }
 
@@ -163,12 +164,12 @@ final class AttributeParametersExtension implements OperationExtension
      *
      * @param  'path'|'header'|'cookie'  $in
      */
-    private function fact(OperationContext $context, string $in, HeaderParameter|CookieParameter|PathParameter $attribute, ?bool $required, Contribution $by): ParameterFact
+    private function fact(OperationDraft $operation, OperationContext $context, string $in, HeaderParameter|CookieParameter|PathParameter $attribute, ?bool $required, Contribution $by): ParameterFact
     {
         return new ParameterFact(
             $in,
             $attribute->name,
-            $this->schema($context, $attribute),
+            $this->schema($operation, $context, $in, $attribute->name, $attribute),
             $required,
             $by,
             $attribute->description,
@@ -178,18 +179,26 @@ final class AttributeParametersExtension implements OperationExtension
     }
 
     /**
-     * What a declared type publishes, its short names resolved in the file it is written in. Null where it says nothing.
+     * What a declared type and closed list publish, short names resolved in the file they are written in. Null where
+     * neither says anything. A list with no type is of what stands: the values of an item where that is a list.
      *
+     * @param  'path'|'query'|'header'|'cookie'  $in
      * @return array<string, mixed>|null
      */
-    private function schema(OperationContext $context, QueryParameter|HeaderParameter|CookieParameter|PathParameter $attribute): ?array
+    private function schema(OperationDraft $operation, OperationContext $context, string $in, string $name, QueryParameter|HeaderParameter|CookieParameter|PathParameter $attribute): ?array
     {
-        if ($attribute->type === null) {
-            return null;
+        $schema = [];
+        if ($attribute->type !== null) {
+            $type = $this->types->forFile($context->attributes()->fileOf($attribute))->parseDeclared($attribute->type);
+            $schema = $context->requestConverter()->toSchema($type)->schema;
         }
-
-        $type = $this->types->forFile($context->attributes()->fileOf($attribute))->parseDeclared($attribute->type);
-        $schema = $context->requestConverter()->toSchema($type)->schema;
+        if ($attribute->enum !== null) {
+            $standing = $attribute->type === null ? $operation->shapeFound($in, $name) : $schema;
+            $unusable = [];
+            $closed = ClosedList::over($standing, $attribute->enum, $context->representation()->enumNaming, $unusable, $attribute->type, $in.' parameter `'.$name.'`', $context->actionSource(), $context->route()->signature());
+            $schema = $unusable === [] ? $closed : $schema;
+            array_map($context->components()->addDiagnostic(...), $unusable);
+        }
 
         // `mixed` is no answer to what somebody else found.
         return $schema === [] ? null : $schema;

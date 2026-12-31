@@ -50,6 +50,8 @@ function publicExtensionSurface(): array
         // "what is this enum called", which is the duplication the class exists to prevent.
         'Docuccino\Core\Extensions\Schema\EnumComponent',
         'Docuccino\Core\Extensions\Schema\EnumDecoration',
+        // The same for a list an author states: a filter class says it as a parameter does.
+        'Docuccino\Core\Extensions\Schema\ClosedList',
         'Docuccino\Core\Extensions\Schema\EnumReflection',
         // The one reader of #[Mock], for the same reason SchemaIdentity is here: every class-hoisting
         // mapper owes the same answer, and an integration rolling its own would fork the attribute's

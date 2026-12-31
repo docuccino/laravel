@@ -70,6 +70,7 @@ final class AttributeRequestBodyExtension implements OperationExtension
             $context->route()->signature(),
             $context->components(),
             $context->attributes(),
+            $context->representation()->enumNaming,
         );
 
         foreach ($diagnostics as $diagnostic) {

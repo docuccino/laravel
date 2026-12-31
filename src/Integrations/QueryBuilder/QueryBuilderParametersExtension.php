@@ -15,6 +15,7 @@ use Docuccino\Core\Extensions\Contracts\OperationExtension;
 use Docuccino\Core\Extensions\Contracts\OperationPhase;
 use Docuccino\Core\Extensions\Ordering\ExtensionOrder;
 use Docuccino\Core\Extensions\Ordering\Priorities;
+use Docuccino\Core\Extensions\Schema\ClosedList;
 use Docuccino\Core\Extensions\Schema\EnumReflection;
 use Docuccino\Core\Extensions\Schema\ListValueNames;
 use Docuccino\Core\Extensions\Validation\ResponseDraftApplier;
@@ -350,6 +351,12 @@ final class QueryBuilderParametersExtension implements OperationExtension
             $schema = $filter->columnSchema ?? ['type' => 'string'];
             $schema['format'] = $attribute->format;
             $filter = $filter->withColumn($schema, enumTyped: $filter->enumTyped);
+        }
+        if ($attribute->enum !== null) {
+            $unusable = [];
+            $schema = ClosedList::over($filter->columnSchema ?? [], $attribute->enum, $context->representation()->enumNaming, $unusable, $attribute->type, sprintf('the #[QueryParameter] of filter "%s"', $filter->name), routeSignature: $context->route->signature());
+            $filter = $filter->withColumn($schema === [] ? null : $schema, enumTyped: $filter->enumTyped);
+            array_map($context->components->addDiagnostic(...), $unusable);
         }
 
         return $filter;
