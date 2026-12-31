@@ -15,11 +15,16 @@ use Docuccino\Core\Inference\DType\UnionT;
 use Docuccino\Core\Inference\PropertyMetadata;
 use Docuccino\Core\Inference\ReturnSite;
 use Docuccino\Core\Inference\SourceLocation;
+use Docuccino\Inference\PhpStan\Analysis\ReturnedWrap;
 use Docuccino\Inference\PhpStan\Tests\Support\FixtureRunner;
+use Docuccino\Inference\PhpStan\Tests\Support\RealScope;
+use Docuccino\Inference\PhpStan\Translation\TypeTranslator;
 use Docuccino\Laravel\Tests\Fixtures\SpatieData\AuthorData;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Pagination\CursorPaginator;
 use Illuminate\Pagination\LengthAwarePaginator;
+use PhpParser\Node;
+use PHPStan\Analyser\Scope;
 use Spatie\LaravelData\Concerns\AppendableData;
 use Spatie\LaravelData\CursorPaginatedDataCollection;
 use Spatie\LaravelData\DataCollection;
@@ -121,21 +126,66 @@ it('publishes what additional() puts beside the object, wrapped or not', functio
     'in place of the wrap' => ['data', ['data' => 3], ['data']],
 ]);
 
+it('publishes what two additional() calls send, whichever way the condition goes', function (string $returned, array $values, array $required) use ($authors): void {
+    bootLaravelData(null);
+    $send = eval('return static fn (\\'.AuthorData::class.' $author, bool $flag) => '.$returned.';');
+    // The engine's own reading of the expression that is sent.
+    [$type] = RealScope::returned(
+        'function row(\\'.AuthorData::class.' $author, bool $flag) { return '.$returned.'; }',
+        static fn (Node\Expr $expr, Scope $scope): ClassT => ReturnedWrap::sentAs(new ClassT(AuthorData::class), $expr, $scope, static fn (string $file): bool => true, (new TypeTranslator)->translate(...)),
+    );
+
+    $document = selfUnwrappedPageBuild($authors, [new ReturnSite($type, new SourceLocation(''))])->document->toArray();
+    $schema = $document['paths']['/api/zz-pages']['get']['responses']['200']['content']['application/json']['schema'];
+    $added = $schema['allOf'][1] ?? $schema;
+    // Null for a member documented with any value.
+    $documented = array_map(static fn (array $property): ?array => $property === [] ? null : array_column($property['anyOf'] ?? [$property], 'const'), $added['properties']);
+    expect($documented)->toBe($values)->and($added['required'] ?? [])->toBe($required);
+
+    foreach ([true, false] as $flag) {
+        // Given a member before, where nothing reads it.
+        $wire = $send((new AuthorData('a', 'a@example.com'))->additional(['m' => 1]), $flag)->toResponse(request())->getData(true);
+        $given = array_intersect_key($wire, $values);
+        expect(array_diff($required, array_keys($wire)))->toBe([])
+            ->and(array_keys($given))->toBe(array_keys(array_intersect_key($values, $wire)));
+        foreach ($given as $key => $value) {
+            expect($values[$key] === null || in_array($value, $values[$key], true))->toBeTrue();
+        }
+    }
+})->with([
+    'members in the order written' => ['$author->additional(["b" => 1, "a" => 2])', ['b' => [1], 'a' => [2]], ['b', 'a']],
+    'given again on one path' => ['$author->additional(["a" => 1])->additional($flag ? ["a" => 2] : [])', ['a' => [1, 2]], ['a']],
+    'given on one path only' => ['$author->additional(["a" => 1])->additional($flag ? ["b" => 2] : [])', ['a' => [1], 'b' => null], ['a']],
+    // The one given before is sent on the other.
+    'given before, and again on one path' => ['$author->additional($flag ? ["m" => "x"] : [])', ['m' => null], []],
+    'members with numbers' => ['$author->additional([5 => "x", "a" => 2])->additional([1])', ['a' => [2]], ['a']],
+    // Its own value is sent on the other.
+    'a member of the class, on one path' => ['$author->additional($flag ? ["name" => 2] : [])', ['name' => null], []],
+    'a closure on one path' => ['$author->additional(["a" => 1])->additional($flag ? ["a" => fn (): int => 2] : [])', ['a' => null], ['a']],
+]);
+
 it('recovers the members an action adds from its source', function (): void {
     ensureFixtureAvailable(FixtureRunner::available());
 
-    $type = ActionAnalysis::fromArray(FixtureRunner::analyzeMany(
+    $analyses = FixtureRunner::analyzeMany(
         'app/Http/Controllers/WrittenWrapController.php',
         'App\\Http\\Controllers\\WrittenWrapController',
-        ['withMembers'],
-    )['withMembers'])->returns[0]->type;
+        ['withMembers', 'withMembersOnOnePath'],
+    );
+    $type = ActionAnalysis::fromArray($analyses['withMembers'])->returns[0]->type;
 
     expect(array_map(static fn (DType $argument): string => $argument->fqcn, $type->typeArgs))->toBe([AppendableData::class, Wrap::class]);
     $fields = $type->typeArgs[0]->typeArgs[0]->fields;
-    expect(array_column($fields, 'key'))->toEqualCanonicalizing(['articles', 'role', 'editors'])
+    expect(array_column($fields, 'key'))->toBe(['articles', 'role', 'editors'])
         // The later call has the name.
         ->and(array_column($fields, 'type', 'key')['role'])->toEqual(new LiteralT('editor'))
         ->and(json_encode(array_column($fields, 'type', 'key')['editors']))->toContain('AuthorData');
+
+    expect(ActionAnalysis::fromArray($analyses['withMembersOnOnePath'])->returns[0]->type->typeArgs[0]->typeArgs[0]->fields)->toEqual([
+        new ArrayShapeField('role', UnionT::of([new LiteralT('author'), new LiteralT('editor')])),
+        new ArrayShapeField('articles', new LiteralT(3)),
+        new ArrayShapeField('desk', new LiteralT('news'), true),
+    ]);
 })->group('fixture');
 
 it('recovers the wrap an action writes from its source', function (string $method, array $expected): void {

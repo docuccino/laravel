@@ -108,6 +108,8 @@ function ignoreResponseEngine(): TypeEngine
             $controller.'created' => TraceScript::forChain(
                 'new \\'.IGNORE_RESPONSE_ARTICLE.'(\\Docuccino\\Laravel\\Tests\\Fixtures\\Eloquent\\Widget::create([]))',
                 'Illuminate\\Database\\Eloquent\\Builder',
+                (string) (new ReflectionClass(IgnoredResponsesController::class))->getFileName(),
+                returned: true,
             ),
             $controller.'paginated' => TraceScript::forChain('$q->paginate(15)', 'Illuminate\\Database\\Eloquent\\Builder'),
             $controller.'jsonPaginated' => TraceScript::forChain('$q->jsonPaginate()', 'Illuminate\\Database\\Eloquent\\Builder'),

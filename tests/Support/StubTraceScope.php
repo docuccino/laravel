@@ -6,6 +6,7 @@ namespace Docuccino\Laravel\Tests\Support;
 
 use Docuccino\Core\Inference\ArgumentSlots;
 use Docuccino\Core\Inference\ConstValue;
+use Docuccino\Core\Inference\DType\ClassT;
 use Docuccino\Core\Inference\DType\DType;
 use Docuccino\Core\Inference\FoldsCallReturns;
 use Docuccino\Core\Inference\SourceLocation;
@@ -40,12 +41,14 @@ final class StubTraceScope implements FoldsCallReturns, TypeScope
      *                        not claim the same one, or its call sites collide
      * @param  array<string, DType>  $variableTypes  variable name → its type, for a snippet where not every
      *                                               receiver is the chain's (a `$request` beside a builder)
+     * @param  array<string, DType>|null  $callTypes  method name → what a call to it gives, `new` typed as what it builds
      */
     public function __construct(
         private readonly DType $receiverType,
         private readonly array $foldedReturns = [],
         private readonly string $file = 'test.php',
         private readonly array $variableTypes = [],
+        private readonly ?array $callTypes = null,
     ) {}
 
     public function deferReturnFold(Node\Expr $call, callable $onFolded): bool
@@ -79,6 +82,15 @@ final class StubTraceScope implements FoldsCallReturns, TypeScope
     {
         if ($expr instanceof Node\Expr\Variable && is_string($expr->name)) {
             return $this->variableTypes[$expr->name] ?? $this->receiverType;
+        }
+
+        if ($this->callTypes !== null) {
+            if ($expr instanceof Node\Expr\New_ && $expr->class instanceof Node\Name) {
+                return new ClassT($expr->class->toString());
+            }
+            if (($expr instanceof Node\Expr\MethodCall || $expr instanceof Node\Expr\StaticCall) && $expr->name instanceof Node\Identifier) {
+                return $this->callTypes[$expr->name->toString()] ?? $this->receiverType;
+            }
         }
 
         return $this->receiverType;

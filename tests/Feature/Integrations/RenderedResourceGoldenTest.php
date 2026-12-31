@@ -44,7 +44,7 @@ beforeEach(function (): void {
     $resource = new ClassT(ReleaseResource::class);
     $collection = new ClassT('Illuminate\\Http\\Resources\\Json\\AnonymousResourceCollection', [$resource]);
     $action = static fn (string $method): string => RenderedResourceController::class.'::'.$method;
-    $creates = TraceScript::forChain('new \\'.ReleaseResource::class.'(\\'.Widget::class.'::create([]))', 'Illuminate\\Database\\Eloquent\\Builder');
+    $creates = TraceScript::forChain('new \\'.ReleaseResource::class.'(\\'.Widget::class.'::create([]))', 'Illuminate\\Database\\Eloquent\\Builder', (string) (new ReflectionClass(RenderedResourceController::class))->getFileName(), returned: true);
 
     $this->engine = static fn (): TypeEngine => WorkbenchEngine::make(
         analysisOverrides: [

@@ -156,6 +156,8 @@ final class WorkbenchEngine
                 self::CONTROLLER.'storeCreatedArticle' => TraceScript::forChain(
                     'new \\'.self::ARTICLE_RESOURCE.'(\\'.self::WIDGET_MODEL.'::create([]))',
                     'Illuminate\\Database\\Eloquent\\Builder',
+                    (string) (new ReflectionClass(rtrim(self::CONTROLLER, ':')))->getFileName(),
+                    returned: true,
                 ),
                 // The FormRequest's DESCRIPTOR path: `rules()` walked as written, so `Rule::enum(...)`
                 // folds to a descriptor here exactly as the analyser folds it. Without this the stub

@@ -506,20 +506,61 @@ it('recovers a page key the call site renamed through the real engine', function
         ->and($trace['pageName'])->toBe('p');
 })->group('fixture');
 
-it('recognises a resource wrapping Model::create() as a 201 through the real engine', function (string $method, bool $created): void {
-    // store() returns new UserResource(User::create(...)) → wasRecentlyCreated → 201; show() wraps an
-    // existing model → stays 200. The recovery half, not just the AST match.
-    $trace = FixtureRunner::traceCreatedResource(
-        'app/Http/Controllers/UserWriteController.php',
-        'App\\Http\\Controllers\\UserWriteController',
+it('documents the status Laravel gives a resource, by whether its model was just stored', function (string $method, array $statuses, string $verb = 'POST'): void {
+    // 201 alone where it certainly was, 200 alone where nothing stores one, both for everything between.
+    expect(FixtureRunner::traceCreatedResource(
+        'app/Http/Controllers/ShipmentWriteController.php',
+        'App\\Http\\Controllers\\ShipmentWriteController',
         $method,
-    );
-
-    expect($trace['created'])->toBe($created);
+        $verb,
+    )['statuses'])->toBe($statuses);
 })->with([
-    'store wraps create() → 201' => ['store', true],
-    'show wraps an existing model → 200' => ['show', false],
+    ['byQuery', [201]],
+    ['byVariable', [201]],
+    ['bySave', [201]],
+    ['byAssociation', [201]],
+    ['byModel', [201]],
+    ['announced', [201]],
+    ['shown', [200]],
+    ['updated', [200]],
+    ['foundByAction', [200]],
+    ['closedByAction', [200]],
+    ['foundOrRefused', [200]],
+    ['none', [200]],
+    ['byTransaction', [200, 201]],
+    ['byTap', [200, 201]],
+    ['byAction', [200, 201]],
+    ['byHelper', [200, 201]],
+    ['bySaveOrRefusal', [200, 201]],
+    ['readAgain', [200, 201]],
+    ['readAgainInPlace', [200, 201]],
+    ['saidToBeThere', [200, 201]],
+    ['storedBeside', [200, 201]],
+    ['firstOrCreated', [200, 201]],
+    ['upserted', [200, 201]],
+    ['eitherBranch', [200, 201]],
+    ['previewed', [200, 201]],
+    ['previewedFirst', [200, 201]],
+    ['foundOrStored', [200, 201]],
+    ['foundByKeyOrStored', [200, 201]],
+    ['filledIn', [200, 201]],
+    ['imported', [200, 201]],
+    ['reloaded', [200, 201]],
+    ['responded', [200, 201]],
+    ['respondedOrStored', [200, 201]],
+    ['handedOver', [200, 201]],
+    'a read stores nothing it cannot see' => ['imported', [200], 'GET'],
 ])->group('fixture');
+
+it('keys the status on what the model, and what is not entered, declare', function (): void {
+    $files = static fn (string $method): array => FixtureRunner::traceCreatedResource('app/Http/Controllers/ShipmentWriteController.php', 'App\\Http\\Controllers\\ShipmentWriteController', $method)['files'];
+
+    // A `create()` of the model's own would no longer certainly store one.
+    expect($files('byQuery'))->toContain('Shipment.php', 'ShipmentWriteController.php')
+        ->and($files('imported'))->toContain('ImportsShipments.php')
+        ->and($files('byHelper'))->toContain('Shipment.php')
+        ->and($files('foundByAction'))->toContain('OpenShipment.php');
+})->group('fixture');
 
 it('recovers a real timacdonald JSON:API resource attributes shape and maps it to the JSON:API document', function (): void {
     // The engine reflects the timacdonald resource's toAttributes() into {title, body}.

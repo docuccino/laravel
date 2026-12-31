@@ -35,6 +35,7 @@ final class TraceScript
      * @param  array<string, DType>  $variableTypes  variable name → its type, for a snippet where one
      *                                               receiver is not the chain's (a `$request` the page size
      *                                               is read off)
+     * @param  bool  $returned  whether the action returns the chain, and `$file` is the action's own
      * @return callable(TraceVisitor): void
      */
     public static function forChain(
@@ -43,9 +44,10 @@ final class TraceScript
         string $file = 'test.php',
         array $foldedReturns = [],
         array $variableTypes = [],
+        bool $returned = false,
     ): callable {
-        return static function (TraceVisitor $visitor) use ($chain, $builderFqcn, $file, $foldedReturns, $variableTypes): void {
-            $ast = (new ParserFactory)->createForNewestSupportedVersion()->parse("<?php\n\$q = ".$chain.";\n") ?? [];
+        return static function (TraceVisitor $visitor) use ($chain, $builderFqcn, $file, $foldedReturns, $variableTypes, $returned): void {
+            $ast = (new ParserFactory)->createForNewestSupportedVersion()->parse("<?php\n".($returned ? 'return ' : '$q = ').$chain.";\n") ?? [];
             $scope = new StubTraceScope(new ClassT($builderFqcn), $foldedReturns, file: $file, variableTypes: $variableTypes);
 
             $traverser = new NodeTraverser(new class($visitor, $scope) extends NodeVisitorAbstract
@@ -57,7 +59,7 @@ final class TraceScript
 
                 public function enterNode(Node $node): ?int
                 {
-                    if ($node instanceof Node\Expr) {
+                    if ($node instanceof Node\Expr || $node instanceof Node\Stmt\Return_) {
                         $this->visitor->enterNode($node, $this->scope);
                     }
 
@@ -80,6 +82,7 @@ final class TraceScript
      * @param  array<string, DType>  $variableTypes  variable name → its type (a `$request` parameter, say)
      * @param  string  $receiverFqcn  the type every OTHER receiver answers — deliberately not the
      *                                interesting one, so a visitor that skipped its receiver check fails
+     * @param  array<string, DType>|null  $callTypes  method name → what a call to it gives ({@see StubTraceScope})
      * @return callable(TraceVisitor): void
      */
     public static function forMethod(
@@ -88,8 +91,9 @@ final class TraceScript
         string $method,
         array $variableTypes = [],
         string $receiverFqcn = 'stdClass',
+        ?array $callTypes = null,
     ): callable {
-        return static function (TraceVisitor $visitor) use ($file, $class, $method, $variableTypes, $receiverFqcn): void {
+        return static function (TraceVisitor $visitor) use ($file, $class, $method, $variableTypes, $receiverFqcn, $callTypes): void {
             $ast = (new ParserFactory)->createForNewestSupportedVersion()->parse((string) file_get_contents($file)) ?? [];
             // Imports resolved first, as PHPStan's scope resolves them: without this a `use`d
             // `Response::HTTP_CREATED` reaches the fold as the bare name `Response`, and the stub would
@@ -108,7 +112,7 @@ final class TraceScript
                 return;
             }
 
-            $scope = new StubTraceScope(new ClassT($receiverFqcn), file: $file, variableTypes: $variableTypes);
+            $scope = new StubTraceScope(new ClassT($receiverFqcn), file: $file, variableTypes: $variableTypes, callTypes: $callTypes);
 
             $traverser = new NodeTraverser(new class($visitor, $scope) extends NodeVisitorAbstract
             {

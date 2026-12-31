@@ -108,8 +108,11 @@ final class DataSchema implements TypeToSchema
         $members = ['type' => 'object', 'properties' => []];
         $required = [];
         foreach ($shape->fields as $field) {
-            // A closure is called for the value, and what it returns isn't in the type.
-            $members['properties'][$field->key] = $field->type instanceof ClassT && $field->type->fqcn === Closure::class ? [] : $context->convert($field->type);
+            $values = $field->type instanceof UnionT ? $field->type->members : [$field->type];
+            // A closure is called for the value, and what it returns isn't in the type. Where this member is left
+            // out, one of that name may still be sent: the class's own, or one given where nothing read it.
+            $open = $field->optional || array_filter($values, static fn (DType $value): bool => $value instanceof ClassT && $value->fqcn === Closure::class) !== [];
+            $members['properties'][$field->key] = $open ? [] : $context->convert($field->type);
             if (! $field->optional) {
                 $required[] = (string) $field->key;
             }
