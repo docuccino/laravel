@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Docuccino\Laravel\Integrations\QueryBuilder;
 
 use BackedEnum;
+use Docuccino\Core\Extensions\Schema\DeclarationFiles;
 use Docuccino\Core\Inference\ConstValue;
 use Docuccino\Core\Inference\DType\ClassT;
 use Docuccino\Core\Inference\DType\DType;
@@ -23,6 +24,7 @@ use Docuccino\Laravel\Integrations\Support\PaginatorPageKey;
 use Docuccino\Laravel\Integrations\Support\RequestPageSizeReader;
 use PhpParser\Comment;
 use PhpParser\Node;
+use Throwable;
 
 /**
  * Harvests a `Spatie\QueryBuilder\QueryBuilder` chain into {@see QueryBuilderFacts}. Pure semantics
@@ -129,6 +131,12 @@ final class QueryBuilderTraceVisitor implements FollowsReturnType, TraceVisitor
     /** @var array<string, true> call sites already diagnosed — see {@see recordUnresolved()} */
     private array $diagnosed = [];
 
+    /** @var array<string, true> classes a property of which was read, wherever it is declared */
+    private array $read = [];
+
+    /** @var array<string, true> classes a visited body builds with `new` */
+    private array $built = [];
+
     /** Enums whose cases were read as default values. */
     private readonly DependencyFileSet $enumFiles;
 
@@ -154,6 +162,19 @@ final class QueryBuilderTraceVisitor implements FollowsReturnType, TraceVisitor
 
     public function enterNode(Node $node, TypeScope $scope): bool
     {
+        try {
+            $this->visit($node, $scope);
+        } catch (Throwable) {
+            // What one expression names cannot be loaded, say. The rest of the method is still read.
+        }
+
+        // Descend into any app-code call so allow-lists built inside a helper are reached; the engine
+        // declines vendor / magic / over-budget descent on its own.
+        return $node instanceof Node\Expr\MethodCall || $node instanceof Node\Expr\StaticCall;
+    }
+
+    private function visit(Node $node, TypeScope $scope): void
+    {
         $this->pageSize->observe($node, $scope);
 
         if ($node instanceof Node\Expr\MethodCall && $node->name instanceof Node\Identifier) {
@@ -171,13 +192,44 @@ final class QueryBuilderTraceVisitor implements FollowsReturnType, TraceVisitor
             }
         }
 
+        if ($node instanceof Node\Expr\New_ && $node->class instanceof Node\Name) {
+            // By name: typing one costs more, and loads it.
+            $type = $node->class->isSpecialClassName() ? $scope->typeOf($node) : new ClassT($node->class->toString());
+            if ($type instanceof ClassT) {
+                $this->built[$type->fqcn] = true;
+            }
+        }
+
+        if ($node instanceof Node\Expr\PropertyFetch) {
+            $type = $scope->typeOf($node->var);
+            if ($type instanceof ClassT) {
+                $this->read[$type->fqcn] = true;
+            }
+        }
+
         // Resolved after every node, not once at the end: a size key written inside a helper only shows up
         // once the engine has descended into it, which is after the call site was walked.
         $this->facts->pageSize = $this->pageSize->recovered();
+    }
 
-        // Descend into any app-code call so allow-lists built inside a helper are reached; the engine
-        // declines vendor / magic / over-budget descent on its own.
-        return $node instanceof Node\Expr\MethodCall || $node instanceof Node\Expr\StaticCall;
+    /**
+     * The classes built in what was walked, whose constructors are no call to descend into ({@see QbBuilderRoots}).
+     *
+     * @return list<string>
+     */
+    public function built(): array
+    {
+        return array_keys($this->built);
+    }
+
+    /**
+     * The classes whose declared properties said what is a query and what is not.
+     *
+     * @return list<string>
+     */
+    public function read(): array
+    {
+        return array_keys($this->read);
     }
 
     /**
@@ -207,7 +259,7 @@ final class QueryBuilderTraceVisitor implements FollowsReturnType, TraceVisitor
         }
 
         foreach (self::FOLLOWED_RETURNS as $fqcn) {
-            if (is_a($returnType->fqcn, $fqcn, true)) {
+            if (DeclarationFiles::isA($returnType->fqcn, $fqcn)) {
                 return true;
             }
         }
@@ -217,7 +269,8 @@ final class QueryBuilderTraceVisitor implements FollowsReturnType, TraceVisitor
 
     private function visitMethodCall(Node\Expr\MethodCall $node, string $name, TypeScope $scope): void
     {
-        if (! $this->receiverIsBuilder($node->var, $scope)) {
+        // Typing a receiver is most of what a walk costs, so only where the answer is needed.
+        if (! (isset(self::CONFIG_METHODS[$name]) || isset($this->terminals[$name])) || ! $this->receiverIsBuilder($node->var, $scope)) {
             return;
         }
 
@@ -245,7 +298,7 @@ final class QueryBuilderTraceVisitor implements FollowsReturnType, TraceVisitor
         }
 
         $type = $scope->typeOf($node);
-        if (! ($type instanceof ClassT && is_a($type->fqcn, self::QUERY_BUILDER, true))) {
+        if (! ($type instanceof ClassT && DeclarationFiles::isA($type->fqcn, self::QUERY_BUILDER))) {
             return;
         }
 
@@ -369,6 +422,16 @@ final class QueryBuilderTraceVisitor implements FollowsReturnType, TraceVisitor
     /** Folds one allow-list expression into an entry, defers it to the engine, or records it unresolved. */
     private function collect(Node\Expr $expr, ?Node $itemNode, string $bucket, string $defaultKind, string $method, TypeScope $scope): void
     {
+        try {
+            $this->readEntry($expr, $itemNode, $bucket, $defaultKind, $method, $scope);
+        } catch (Throwable) {
+            // One entry that cannot be read makes the list incomplete, and never shorter without a word.
+            $this->recordUnresolved(new QbEntrySlot($bucket, $defaultKind, $method, $itemNode, $scope->location($expr), new QbModifiers));
+        }
+    }
+
+    private function readEntry(Node\Expr $expr, ?Node $itemNode, string $bucket, string $defaultKind, string $method, TypeScope $scope): void
+    {
         [$base, $modifiers] = $this->peelModifiers($expr, $scope);
         $slot = new QbEntrySlot($bucket, $defaultKind, $method, $itemNode, $scope->location($expr), $modifiers);
 
@@ -448,18 +511,18 @@ final class QueryBuilderTraceVisitor implements FollowsReturnType, TraceVisitor
         $this->slots[$token] = $slot;
         $this->record($slot->bucket, new QbEntry($token, 'pending'));
 
-        $queued = $scope->deferReturnFold($base, function (?ConstValue $value, ?Node\Expr $returned) use ($token): void {
-            $this->resolveSlot($token, $value, $returned);
-        });
-        if ($queued) {
-            return true;
+        $queued = false;
+        try {
+            return $queued = $scope->deferReturnFold($base, function (?ConstValue $value, ?Node\Expr $returned) use ($token): void {
+                $this->resolveSlot($token, $value, $returned);
+            });
+        } finally {
+            // Nothing queued, so nothing will ever fill the slot: take it back out and let the caller degrade.
+            if (! $queued) {
+                unset($this->slots[$token]);
+                $this->replaceSlot($slot->bucket, $token, []);
+            }
         }
-
-        // Nothing queued, so nothing will ever fill the slot: take it back out and let the caller degrade.
-        unset($this->slots[$token]);
-        $this->replaceSlot($slot->bucket, $token, []);
-
-        return false;
     }
 
     /**
@@ -526,11 +589,15 @@ final class QueryBuilderTraceVisitor implements FollowsReturnType, TraceVisitor
     /** One folded value as an entry, with the modifiers its own chain carries merged under the call site's. */
     private function foldedEntry(QbEntrySlot $slot, ConstValue $value, ?Node\Expr $valueNode, ?Node $itemNode): ?QbEntry
     {
-        $entry = $this->entryFor($value, $slot->defaultKind);
+        try {
+            $entry = $this->entryFor($value, $slot->defaultKind);
 
-        return $entry === null
-            ? null
-            : $this->entryWithContext($entry, $value, $slot, $valueNode, null, $itemNode, $this->chainModifiers($value));
+            return $entry === null
+                ? null
+                : $this->entryWithContext($entry, $value, $slot, $valueNode, null, $itemNode, $this->chainModifiers($value));
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     /**
@@ -949,7 +1016,7 @@ final class QueryBuilderTraceVisitor implements FollowsReturnType, TraceVisitor
     {
         foreach ($value->args as $arg) {
             if ($arg->isScalar() && is_string($arg->scalar) && $arg->scalar !== ''
-                && enum_exists($arg->scalar) && is_subclass_of($arg->scalar, BackedEnum::class)
+                && DeclarationFiles::isEnum($arg->scalar) && DeclarationFiles::isSubclassOf($arg->scalar, BackedEnum::class)
             ) {
                 return $arg->scalar;
             }
@@ -1038,7 +1105,7 @@ final class QueryBuilderTraceVisitor implements FollowsReturnType, TraceVisitor
     {
         $type = $scope->typeOf($receiver);
 
-        return $type instanceof ClassT && is_a($type->fqcn, self::QUERY_BUILDER, true);
+        return $type instanceof ClassT && DeclarationFiles::isA($type->fqcn, self::QUERY_BUILDER);
     }
 
     /**

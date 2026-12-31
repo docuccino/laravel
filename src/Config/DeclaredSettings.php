@@ -32,7 +32,7 @@ final class DeclaredSettings
      * it sits, because the file declares one bag per name.
      *
      * This is where an author-keyed bag belongs when Docuccino's own keys resume BELOW the name:
-     * `workflows.<id>` carries `summary`, `description` and `inputs`, each a setting worth checking.
+     * `workflows.<id>` carries `summary`, `description`, `inputs` and `outputs`, each a setting worth checking.
      * {@see UnknownSettings::OPEN} is the other answer, for a bag with nothing of ours underneath at
      * all — it silences the whole subtree, so using it here would trade a false report on a workflow
      * id for a misspelled `summary` that publishes nothing and says nothing.

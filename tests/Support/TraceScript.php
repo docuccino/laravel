@@ -7,6 +7,7 @@ namespace Docuccino\Laravel\Tests\Support;
 use Docuccino\Core\Inference\ConstValue;
 use Docuccino\Core\Inference\DType\ClassT;
 use Docuccino\Core\Inference\DType\DType;
+use Docuccino\Core\Inference\DType\UnknownT;
 use Docuccino\Core\Inference\TraceVisitor;
 use PhpParser\Node;
 use PhpParser\NodeFinder;
@@ -69,6 +70,26 @@ final class TraceScript
             $traverser->traverse($ast);
             // The engine answers deferred return folds once the walk is over; so does the stub.
             $scope->drainReturnFolds();
+        };
+    }
+
+    /**
+     * A scripted walk over a method body written out as source, its statements included.
+     *
+     * @param  string  $body  fully-qualified names only, since the snippet has no imports
+     * @param  array<string, DType>  $variableTypes  variable name → its type
+     * @param  array<string, DType>  $callTypes  method name → what a call to it gives
+     * @return callable(TraceVisitor): void
+     */
+    public static function forBody(string $body, array $variableTypes = [], array $callTypes = []): callable
+    {
+        return static function (TraceVisitor $visitor) use ($body, $variableTypes, $callTypes): void {
+            $ast = (new ParserFactory)->createForNewestSupportedVersion()->parse('<?php '.$body) ?? [];
+            $ast = (new NodeTraverser(new NameResolver))->traverse($ast);
+            $scope = new StubTraceScope(new UnknownT('not stubbed'), variableTypes: $variableTypes, callTypes: $callTypes);
+            foreach ((new NodeFinder)->find($ast, static fn (): bool => true) as $node) {
+                $visitor->enterNode($node, $scope);
+            }
         };
     }
 

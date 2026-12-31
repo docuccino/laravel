@@ -23,6 +23,9 @@ use Docuccino\Core\Extensions\Validation\ValidationRule;
  * the type it does not belong to, so the two together say what the one rule states — whichever container
  * the request turns out to carry, the count is bounded.
  *
+ * A `decimal` is sized by its value, and no keyword bounds the value of a string: a note says it, beside the
+ * keywords for the numbers it may be too.
+ *
  * On a file field these bounds are kilobytes, not string length, so `file|max:2048` must not become
  * `maxLength: 2048`. OpenAPI has no file-size keyword, so it becomes a note instead.
  */
@@ -48,7 +51,16 @@ final class SizeRuleTransformer implements RuleTransformer
             return;
         }
 
-        foreach ($this->keywords($field->types()) as [$minKeyword, $maxKeyword]) {
+        $types = $field->types();
+        if (DecimalString::is($field)) {
+            $this->decimalSize($field, $rule);
+            $types = array_values(array_diff($types, ['string']));
+            if ($types === []) {
+                return;
+            }
+        }
+
+        foreach ($this->keywords($types) as [$minKeyword, $maxKeyword]) {
             match ($rule->name) {
                 'min' => $this->write($field, $minKeyword, $rule->parameter()),
                 'max' => $this->write($field, $maxKeyword, $rule->parameter()),
@@ -56,6 +68,21 @@ final class SizeRuleTransformer implements RuleTransformer
                 default => $this->between($field, $minKeyword, $maxKeyword, $rule),
             };
         }
+    }
+
+    private function decimalSize(ValidationField $field, ValidationRule $rule): void
+    {
+        [$first, $second] = [$rule->parameter(0), $rule->parameter(1)];
+        if (! is_numeric($first) || ($rule->name === 'between' && ! is_numeric($second))) {
+            return;
+        }
+
+        match ($rule->name) {
+            'min' => DecimalString::bound($field, sprintf('Must be at least %s.', $first), $first <= 1),
+            'max' => DecimalString::bound($field, sprintf('Must be at most %s.', $first), $first >= 1),
+            'size' => DecimalString::bound($field, sprintf('Must be %s.', $first), $first == 1),
+            default => DecimalString::bound($field, sprintf('Must be between %s and %s.', $first, $second), $first <= 1 && $second >= 1),
+        };
     }
 
     /** A note in KB rather than a wrong length keyword. Non-numeric parameters are skipped. */

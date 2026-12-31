@@ -100,6 +100,7 @@ final readonly class DocumentConfigFactory
             )->keyword,
             tagMapper: (new ConfiguredTagMapper($this->container))->resolve($tags),
             raw: $config,
+            isOnlyDocument: $this->container->make(ConfiguredDocuments::class)->keys() === [$key],
         );
     }
 

@@ -62,8 +62,7 @@ final class FileResponseVisitor implements TraceVisitor
      * Read against the framework: `file()` passes no disposition to `BinaryFileResponse`, so it sets no
      * header at all; `eventStream()` merges its own `Content-Type` OVER the caller's, which is why its
      * headers argument is not one to read while `streamJson()`'s — which the caller can still override —
-     * is; and `stream()`/`streamDownload()` set no type at all, which is why an unstated one degrades to
-     * {@see BinaryRepresentation::ANY_MEDIA_TYPE} rather than to a plausible-looking one.
+     * is; and `stream()`/`streamDownload()` set no type at all.
      *
      * @var array<string, array<string, CallSpec>>
      */
@@ -152,10 +151,11 @@ final class FileResponseVisitor implements TraceVisitor
 
         $this->calls[] = new FileResponseCall(
             responseClass: $spec['class'],
-            mediaType: $mediaType ?? ($spec['file'] === null ? BinaryRepresentation::ANY_MEDIA_TYPE : BinaryRepresentation::OCTET_STREAM),
+            mediaType: $mediaType ?? BinaryRepresentation::ANY_MEDIA_TYPE,
             schema: $spec['schema'],
             disposition: $this->disposition($spec, $name, $scope, $argument($spec['disposition'])),
             filename: $this->literalString($name, $scope) ?? ($path === null ? null : basename($path)),
+            fromFile: $spec['file'] !== null,
         );
     }
 

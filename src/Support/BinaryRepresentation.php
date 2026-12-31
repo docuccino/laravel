@@ -9,18 +9,12 @@ namespace Docuccino\Laravel\Support;
  * with `format: binary`, under whatever media type the call proves. A download has no structure the code
  * can describe, so the schema says only how to receive it.
  *
- * The two fallbacks are different facts, not two spellings of one. A FILE body falls back to
- * {@see OCTET_STREAM}, because that is what the server itself sends when its own sniff of the file
- * fails. A CALLBACK body falls back to the {@see ANY_MEDIA_TYPE} range, because nothing states a type
- * anywhere — Symfony ends up labelling it `text/html`, so naming a concrete type would be a confident
- * wrong answer.
+ * One nothing states falls back to the {@see ANY_MEDIA_TYPE} range: a file is labelled by the server with what it
+ * finds in it, and a callback's body as `text/html`, so naming a type would be a confident wrong answer.
  */
 final class BinaryRepresentation
 {
-    /** A file body whose media type nothing named — the server's own fallback. */
-    public const OCTET_STREAM = 'application/octet-stream';
-
-    /** A streamed body whose media type nothing named at all. */
+    /** A body whose media type nothing named. */
     public const ANY_MEDIA_TYPE = '*/*';
 
     /**

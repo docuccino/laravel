@@ -190,7 +190,7 @@
         "responses": {
           "206": {
             "x-docuccino": {
-              "id": "res:v1:ns5jfxqoqc5vve2g",
+              "id": "res:v1:6g2bpldbnn4yuhxa",
               "provenance": [
                 {
                   "producer": "fallback",
@@ -203,7 +203,7 @@
             },
             "description": "Partial Content",
             "content": {
-              "application/octet-stream": {
+              "*/*": {
                 "schema": {
                   "x-docuccino": {
                     "provenance": [
@@ -986,7 +986,7 @@
     "document": {
       "id": "doc:default",
       "configHash": "dada0f543501a51b93b7f0f6b12ac9d3781268c2e4f97bf4c53149ee60ad6802",
-      "contentHash": "a710790d416906c51dc06ad24e1c0dc76606827fccffc62c0e0f078b28a3c005"
+      "contentHash": "8a7ab8b93cd123c0421f16e4942cd043bbf24251f23440195ed1b6fc01e873ca"
     },
     "generator": {
       "name": "docuccino/laravel",

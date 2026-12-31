@@ -5,13 +5,16 @@ declare(strict_types=1);
 use Docuccino\Core\Inference\ConstValue;
 use Docuccino\Core\Inference\DType\ClassT;
 use Docuccino\Core\Inference\DType\DType;
+use Docuccino\Core\Inference\DType\UnknownT;
 use Docuccino\Core\Inference\FoldsCallReturns;
 use Docuccino\Core\Inference\SourceLocation;
 use Docuccino\Core\Inference\TypeScope;
 use Docuccino\Core\Provenance\SourcePathResolver;
 use Docuccino\Laravel\Integrations\QueryBuilder\QbEntry;
 use Docuccino\Laravel\Integrations\QueryBuilder\QueryBuilderTraceVisitor;
+use Docuccino\Laravel\Tests\Fixtures\QueryBuilder\UninstalledGrade;
 use Docuccino\Laravel\Tests\Support\StubTraceScope;
+use Docuccino\Laravel\Tests\Support\ThrowingTraceScope;
 use Docuccino\Laravel\Tests\Support\TraceScript;
 use PhpParser\Node;
 use PhpParser\NodeTraverser;
@@ -672,3 +675,65 @@ it('recovers the wrapped filter class of a name-less factory entry from the same
     expect(entryPairs($facts->filters))->toBe([['q', 'custom']])
         ->and($facts->filters[0]->filterClass)->toBe('Workbench\\App\\Filters\\PublicIdFilter');
 });
+
+it('keeps every filter of a list where one names an enum that cannot be loaded', function (): void {
+    // The server runs without loading the enum, so it takes all three.
+    $facts = traceQbSnippet(
+        "QueryBuilder::for(App\\Models\\User::class)->allowedFilters('title', ListFilters::enum('grade', ".UninstalledGrade::class."::class), 'id')"
+    )->facts;
+
+    expect(array_map(static fn (QbEntry $e): string => $e->name, $facts->filters))->toBe(['title', 'grade', 'id'])
+        ->and($facts->filters[1]->factoryEnum)->toBeNull();
+});
+
+it('keeps every filter a helper answers with where one names an enum that cannot be loaded', function (): void {
+    $facts = traceQbSnippet('QueryBuilder::for(App\\Models\\User::class)->allowedFilters(...$this->filters())', foldedReturns: [
+        'filters' => [ConstValue::array([
+            ConstValue::scalar('title'),
+            ConstValue::descriptor('ListFilters::enum', [ConstValue::scalar('grade'), ConstValue::scalar(UninstalledGrade::class)]),
+            ConstValue::scalar('id'),
+        ]), null],
+    ])->facts;
+
+    expect(array_map(static fn (QbEntry $e): string => $e->name, $facts->filters))->toBe(['title', 'grade', 'id']);
+});
+
+it('reports an entry that fails to be read and keeps the rest of its list', function (string $method, string $list, string $entry, bool $spread): void {
+    // An entry gone without a word would publish an enum that refuses a value the server takes.
+    $entries = $spread ? "...['title', {$entry}, 'id']" : "'title', {$entry}, 'id'";
+    $facts = traceQbSnippet(
+        "QueryBuilder::for(App\\Models\\User::class)->{$method}({$entries})",
+        scope: new ThrowingTraceScope(new StubTraceScope(new ClassT('Spatie\\QueryBuilder\\QueryBuilder'))),
+    )->facts;
+
+    expect(array_map(static fn (QbEntry|string $e): string => is_string($e) ? $e : $e->name, $facts->{$list}))->toBe(['title', 'id'])
+        ->and($facts->unresolvedLists)->toBe([$list => true])
+        ->and($facts->unresolved)->toBe([$method.' entry at test.php:2']);
+})->with([
+    'filters' => ['allowedFilters', 'filters'],
+    'sorts' => ['allowedSorts', 'sorts'],
+    'includes' => ['allowedIncludes', 'includes'],
+    'fields' => ['allowedFields', 'fields'],
+    'default sorts' => ['defaultSorts', 'defaultSorts'],
+])->with([
+    'its value' => ["'boom'"],
+    'the helper it comes from' => ['$this->boom()'],
+])->with(['written out' => [false], 'in an array' => [true]]);
+
+it('reads the rest of a method where one expression cannot be typed', function (): void {
+    $facts = traceQbSnippet(
+        "[\$boom->name, QueryBuilder::for(App\\Models\\User::class)->allowedFilters('title')]",
+        scope: new ThrowingTraceScope(new StubTraceScope(new ClassT('Spatie\\QueryBuilder\\QueryBuilder'))),
+    )->facts;
+
+    expect(array_map(static fn (QbEntry $e): string => $e->name, $facts->filters))->toBe(['title']);
+});
+
+it('follows a method by what it says it returns', function (DType $returns, bool $followed): void {
+    expect((new QueryBuilderTraceVisitor)->followsReturnType($returns))->toBe($followed);
+})->with([
+    'a query builder' => [new ClassT('Spatie\\QueryBuilder\\QueryBuilder'), true],
+    'an allow-list entry' => [new ClassT('Spatie\\QueryBuilder\\AllowedFilter'), true],
+    'a class that cannot be loaded' => [new ClassT(UninstalledGrade::class), false],
+    'no class' => [new UnknownT('test'), false],
+]);

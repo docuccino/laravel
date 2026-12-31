@@ -190,6 +190,7 @@ it('says nothing about the configuration a workflow author writes', function ():
                     'properties' => ['basketId' => ['type' => 'string']],
                     'required' => ['basketId'],
                 ],
+                'outputs' => ['hold' => '$steps.reserve.outputs.holdId'],
             ],
             'placeOrder' => ['description' => 'An ID no operation declares is its own report.'],
         ],
@@ -209,6 +210,7 @@ it('says nothing about the configuration a workflow author writes', function ():
         // The other half of why that report was false: the settings under the ID really are read.
         ->and($workflows[0]['summary'])->toBe('Take payment for a basket')
         ->and($workflows[0]['inputs']['required'])->toBe(['basketId'])
+        ->and($workflows[0]['outputs'])->toBe(['hold' => '$steps.reserve.outputs.holdId'])
         // …and the unclaimed ID keeps the report that IS about it, so the silence above is this
         // report standing down on the KEY rather than on the mistake.
         ->and($codes)->toContain('workflow.describes-nothing');
@@ -254,7 +256,21 @@ it('still reports two different declarations that collide', function (): void {
  * mistake, and a report there fires on every build of every application that splits its routes.
  */
 it('says nothing about a reference to a step this document does not publish', function (): void {
-    expect(workflowCodes(['api/flows/pay']))->toBe([]);
+    $document = static fn (string $route): array => [
+        'info' => ['title' => 'Flows API', 'version' => '1.0.0'],
+        'routes' => ['include' => [$route]],
+        'error_responses' => 'none',
+    ];
+    setDocuments(['default' => $document('api/flows/pay'), 'holds' => $document('api/flows/reserve')]);
+
+    expect(array_filter(array_column(generateDocument()->diagnostics, 'code'), static fn (string $code): bool => str_starts_with($code, 'workflow.')))->toBe([]);
+});
+
+/*
+ * With one document there is no other for the step to be in, so nobody who follows the workflow ever gets the value.
+ */
+it('reports a reference to a step the only document does not publish', function (): void {
+    expect(workflowCodes(['api/flows/pay']))->toBe(['workflow.output-unresolved']);
 });
 
 it('still reports a reference to a step it does publish', function (): void {

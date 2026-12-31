@@ -5,18 +5,29 @@ declare(strict_types=1);
 use Docuccino\Core\Diagnostics\Diagnostic;
 use Docuccino\Core\Extensions\Contracts\RouteFilter;
 use Docuccino\Core\Inference\ActionAnalysis;
+use Docuccino\Core\Inference\DType\ArrayShapeField;
+use Docuccino\Core\Inference\DType\ArrayShapeT;
+use Docuccino\Core\Inference\DType\ClassT;
+use Docuccino\Core\Inference\DType\ScalarT;
+use Docuccino\Core\Inference\ReturnSite;
+use Docuccino\Core\Inference\SourceLocation;
 use Docuccino\Core\Inference\TypeEngine;
 use Docuccino\Core\Pipeline\BuildWorkers;
 use Docuccino\Core\Tests\Support\StubTypeEngine;
 use Docuccino\Laravel\Facades\Docuccino;
 use Docuccino\Laravel\Tests\Fixtures\BuildFailure\AuthenticatedRoutes;
 use Docuccino\Laravel\Tests\Fixtures\BuildFailure\OrphanController;
+use Docuccino\Laravel\Tests\Fixtures\BuildFailure\RedisStore;
+use Docuccino\Laravel\Tests\Fixtures\BuildFailure\StoredReportController;
 use Docuccino\Laravel\Tests\Fixtures\BuildFailure\ThrowingExtension;
 use Docuccino\Laravel\Tests\Fixtures\BuildFailure\UnboundController;
 use Docuccino\Laravel\Tests\Fixtures\BuildFailure\UnconstructableController;
 use Docuccino\Laravel\Tests\Fixtures\BuildFailure\UninstalledController;
 use Docuccino\Laravel\Tests\Support\ThrowingTypeEngine;
+use Docuccino\Laravel\Tests\Support\TraceScript;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
+use Illuminate\Http\JsonResponse;
+use Spatie\QueryBuilder\QueryBuilder;
 use Workbench\App\Http\Controllers\BrokenController;
 use Workbench\App\Http\Controllers\FormController;
 
@@ -63,6 +74,31 @@ it('says which class is missing where the controller will not load', function ()
             'Nothing can be loaded under that name. Check how it is spelled where it is used and that its package is installed. A class that was just added or moved needs `composer dump-autoload`; a name the container should know needs a binding.',
         ]));
 });
+
+it('keeps an operation that touches a class it cannot load, with what else is known of it', function (string $action, string $body, array $parameters): void {
+    $builder = new ClassT(QueryBuilder::class);
+    $controller = StoredReportController::class;
+    $trace = TraceScript::forBody($body, callTypes: array_fill_keys(['for', 'allowedSorts', 'query'], $builder) + ['store' => new ClassT(RedisStore::class)]);
+    app()->instance(TypeEngine::class, WorkbenchEngine::make(
+        analysisOverrides: [$controller.'::'.$action => new ActionAnalysis(returns: [new ReturnSite(new ClassT(JsonResponse::class, [new ArrayShapeT([
+            new ArrayShapeField('stored', ScalarT::bool()),
+        ])]), new SourceLocation(''))])],
+        traceOverrides: [$controller.'::'.$action => $trace],
+    ));
+    app('router')->get('api/zz-stored', [$controller, $action]);
+
+    $result = generateDocument();
+    $operation = $result->document->toArray()['paths']['/api/zz-stored']['get'] ?? null;
+
+    expect(array_column(diagnosticsCoded($result->diagnostics, 'route.build-failed'), 'routeSignature'))->not->toContain('GET /api/zz-stored')
+        ->and($operation)->toBeArray()
+        ->and(array_column($operation['parameters'] ?? [], 'name'))->toBe($parameters)
+        ->and($operation['responses'])->toHaveKey('200');
+})->with([
+    'built' => ['built', '$store = new \\'.RedisStore::class.'; \\'.QueryBuilder::class."::for(\\Workbench\\App\\Models\\Gadget::class)->allowedSorts('name')->paginate();", ['sort', 'page']],
+    'held by what the action is handed, and asked of its constructor' => ['held', '$reports->query()->allowedSorts("name")->paginate();', ['sort', 'page']],
+    'given back' => ['returned', '$reports->store()->get("daily");', []],
+]);
 
 it('leaves out a route whose controller could not be asked for its middleware, in every document of the run', function (): void {
     bindStubEngine();

@@ -10,8 +10,7 @@ namespace Docuccino\Laravel\Support;
  * therefore not a guess about a different value — it is the same answer the sniff will reach.
  *
  * Deliberately a short list of formats an API hands back, not a full MIME database: an extension that
- * isn't here leaves the media type unresolved and the response falls back to octet-stream, which is
- * what the server sends when its own sniff fails too.
+ * isn't here leaves the media type unresolved.
  */
 final class FileMediaTypes
 {

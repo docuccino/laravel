@@ -134,7 +134,7 @@ final class InferredResponsesExtension implements OperationExtension
             // Every status the class landed on, not just the first: two return paths of one bare
             // JsonResponse are two responses the document cannot describe, and a declaration at one of
             // them settles that one.
-            $bare = $this->unrecoveredResponse($return->type, $bodies);
+            $bare = $this->unrecoveredResponse($return->type, $bodies, $fileCalls);
             foreach ($bare === null ? [] : $statuses as $status) {
                 if (! in_array($status, $unrecovered[$bare] ?? [], true)) {
                     $unrecovered[$bare][] = $status;
@@ -501,8 +501,7 @@ final class InferredResponsesExtension implements OperationExtension
 
     /**
      * What the response CLASS alone proves, for a return whose building call was never reached. A streamed
-     * JSON response fixes its own media type; a file response falls back to the octet-stream the server
-     * itself sends; a callback-written stream names nothing at all.
+     * JSON response fixes its own media type; nothing else does.
      *
      * @return array<string, array<string, mixed>>
      */
@@ -512,9 +511,7 @@ final class InferredResponsesExtension implements OperationExtension
             return ['application/json' => []];
         }
 
-        return FrameworkClasses::isBinaryFile($fqcn)
-            ? [BinaryRepresentation::OCTET_STREAM => BinaryRepresentation::SCHEMA]
-            : [BinaryRepresentation::ANY_MEDIA_TYPE => BinaryRepresentation::SCHEMA];
+        return [BinaryRepresentation::ANY_MEDIA_TYPE => BinaryRepresentation::SCHEMA];
     }
 
     /**
@@ -564,12 +561,12 @@ final class InferredResponsesExtension implements OperationExtension
     /**
      * The FQCN of a framework response whose body the document still cannot describe — the case that costs
      * a consumer something, so the one worth a diagnostic. A redirect isn't one: it proves all a redirect
-     * has. Neither is a file download whose bytes are documented under a media type; what remains is a body
-     * with no media type at all, or a JSON body of an unrecovered shape.
+     * has. Neither is a file, which the server labels with the type it finds; what remains is a body a callback
+     * writes with no media type at all, or a JSON body of an unrecovered shape.
      *
      * @param  array<string, array<string, mixed>>  $bodies
      */
-    private function unrecoveredResponse(DType $type, array $bodies): ?string
+    private function unrecoveredResponse(DType $type, array $bodies, ?FileResponseVisitor $fileCalls): ?string
     {
         if (! $type instanceof ClassT || ! FrameworkClasses::isResponse($type->fqcn) || FrameworkClasses::isRedirect($type->fqcn)) {
             return null;
@@ -593,12 +590,21 @@ final class InferredResponsesExtension implements OperationExtension
         }
 
         foreach ($bodies as $mediaType => $schema) {
-            if ($mediaType === BinaryRepresentation::ANY_MEDIA_TYPE || $schema === []) {
+            if ($schema === [] || ($mediaType === BinaryRepresentation::ANY_MEDIA_TYPE && ! self::labelledFromFile($type->fqcn, $fileCalls))) {
                 return $type->fqcn;
             }
         }
 
         return null;
+    }
+
+    /** Whether each response of the class whose media type nothing states is a file, which the server labels itself. */
+    private static function labelledFromFile(string $fqcn, ?FileResponseVisitor $fileCalls): bool
+    {
+        $unstated = array_filter($fileCalls?->forClass($fqcn) ?? [], static fn (FileResponseCall $call): bool => $call->mediaType === BinaryRepresentation::ANY_MEDIA_TYPE);
+
+        return FrameworkClasses::isBinaryFile($fqcn)
+            || ($unstated !== [] && array_filter($unstated, static fn (FileResponseCall $call): bool => ! $call->fromFile) === []);
     }
 
     /**

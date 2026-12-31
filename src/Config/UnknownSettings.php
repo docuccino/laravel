@@ -65,9 +65,11 @@ final class UnknownSettings
         'documents.*.tags.map',
         // A JSON Schema for what a workflow is started with, published as the Arazzo workflow's
         // `inputs`. The workflow ID above it is a name rather than a key, so it is a keyed map
-        // ({@see DeclaredSettings::KEYED_MAPS}) and `summary`, `description` and `inputs` stay
+        // ({@see DeclaredSettings::KEYED_MAPS}) and `summary`, `description`, `inputs` and `outputs` stay
         // checked; the schema written UNDER `inputs` is the spec's vocabulary, not ours.
         'documents.*.workflows.*.inputs',
+        // Output name => the runtime expression that reads it, both halves yours.
+        'documents.*.workflows.*.outputs',
         // Token => label heuristics, both halves yours.
         'lint.leakage.patterns',
         // Filter kind => your own sentence. The kinds are a closed set, reported by

@@ -4,12 +4,13 @@ declare(strict_types=1);
 
 namespace Docuccino\Laravel\Integrations\QueryBuilder;
 
+use Docuccino\Core\Extensions\Schema\DeclarationFiles;
 use Docuccino\Core\Inference\ActionRef;
 use ReflectionClass;
 use ReflectionMethod;
 use ReflectionNamedType;
 use ReflectionParameter;
-use ReflectionType;
+use ReflectionProperty;
 use Throwable;
 
 /**
@@ -18,7 +19,10 @@ use Throwable;
  * call in the action body leads there — a `new` is not a call the trace descends into. Each such
  * parameter's constructor is a root of its own.
  *
- * Deliberately narrow: only a subclass of the package's builder, and only a constructor that subclass
+ * The same goes for a class that holds a builder rather than being one, and for either of them built with
+ * `new` in a body the trace did reach.
+ *
+ * Deliberately narrow: only a class that is or declares such a builder, and only a constructor that class
  * declares (the vendor one is never a root). Roots come back in reflection parameter order — source order
  * — and deduped, so the walk stays deterministic and a repeated type is never traced twice.
  *
@@ -40,23 +44,61 @@ final class QbBuilderRoots
     public static function forAction(ActionRef $action, ?callable $isVendorFile = null): array
     {
         $roots = [];
-        foreach (self::parameters($action) as $parameter) {
-            $constructor = self::builderConstructor($parameter->getType());
-            if ($constructor === null) {
-                continue;
+        foreach (self::handed($action) as $class) {
+            $root = self::forClass($class, $isVendorFile);
+            if ($root !== null) {
+                $roots[$root->symbol()] = $root;
             }
-
-            $file = $constructor->getFileName();
-            if ($file === false || ($isVendorFile !== null && $isVendorFile($file))) {
-                continue;
-            }
-
-            $line = $constructor->getStartLine();
-            $root = new ActionRef($file, $constructor->getDeclaringClass()->getName(), '__construct', $line === false ? 0 : $line);
-            $roots[$root->symbol()] = $root;
         }
 
         return array_values($roots);
+    }
+
+    /**
+     * Walk every root of the action, and those of the classes a walk finds being built, each once. Hands back
+     * every class it asked about, or read a property of: one that holds no builder today may hold one after an edit.
+     *
+     * @param  callable(ActionRef): mixed  $trace  walks one with the visitor given
+     * @param  (callable(string): bool)|null  $isVendorFile
+     * @return list<string>
+     */
+    public static function trace(ActionRef $action, QueryBuilderTraceVisitor $visitor, callable $trace, ?callable $isVendorFile = null): array
+    {
+        $traced = [];
+        $handed = self::handed($action);
+        do {
+            $roots = [];
+            foreach ([...$handed, ...$visitor->built()] as $class) {
+                $root = self::forClass($class, $isVendorFile);
+                if ($root !== null && ! isset($traced[$root->symbol()])) {
+                    $roots[$root->symbol()] = $root;
+                }
+            }
+            foreach ($roots as $root) {
+                $traced[$root->symbol()] = true;
+                $trace($root);
+            }
+        } while ($roots !== []);
+
+        $asked = [...$handed, ...$visitor->built()];
+
+        return array_values(array_unique([...$asked, ...$visitor->read(), ...array_merge(...array_map(self::held(...), $asked))]));
+    }
+
+    /**
+     * @param  (callable(string): bool)|null  $isVendorFile
+     */
+    private static function forClass(string $class, ?callable $isVendorFile): ?ActionRef
+    {
+        $constructor = self::builderConstructor($class);
+        $file = $constructor?->getFileName();
+        if ($constructor === null || ! is_string($file) || ($isVendorFile !== null && $isVendorFile($file))) {
+            return null;
+        }
+
+        $line = $constructor->getStartLine();
+
+        return new ActionRef($file, $constructor->getDeclaringClass()->getName(), '__construct', $line === false ? 0 : $line);
     }
 
     /**
@@ -82,33 +124,53 @@ final class QbBuilderRoots
         }
     }
 
-    /**
-     * The constructor to trace for a parameter type, or null when the type isn't a builder subclass or the
-     * only constructor it has is the package's own — which configures nothing this documents. Unloadable
-     * for the same reason as {@see parameters()}, and just as harmless.
-     */
-    private static function builderConstructor(?ReflectionType $type): ?ReflectionMethod
+    /** @return list<string> the classes the action's parameters are typed as */
+    private static function handed(ActionRef $action): array
     {
-        if (! $type instanceof ReflectionNamedType || $type->isBuiltin()) {
+        return self::classes(self::parameters($action));
+    }
+
+    /**
+     * The constructor to trace for a class, or null when it neither is a builder nor holds one, or the
+     * only constructor it has is the package's own — which configures nothing this documents. Null too for one
+     * that cannot be loaded.
+     */
+    private static function builderConstructor(string $fqcn): ?ReflectionMethod
+    {
+        $constructor = DeclarationFiles::reflect($fqcn)?->getConstructor();
+        if ($constructor === null || $constructor->getDeclaringClass()->getName() === self::QUERY_BUILDER) {
             return null;
         }
+        $builders = array_filter([$fqcn, ...self::held($fqcn)], static fn (string $class): bool => DeclarationFiles::isA($class, self::QUERY_BUILDER));
 
-        try {
-            $fqcn = $type->getName();
-            if (! class_exists($fqcn) || ! is_subclass_of($fqcn, self::QUERY_BUILDER)) {
-                return null;
-            }
+        return $builders === [] ? null : $constructor;
+    }
 
-            $constructor = (new ReflectionClass($fqcn))->getConstructor();
-            if ($constructor === null) {
-                return null;
-            }
-
-            return is_subclass_of($constructor->getDeclaringClass()->getName(), self::QUERY_BUILDER)
-                ? $constructor
-                : null;
-        } catch (Throwable) {
-            return null;
+    /** @return list<string> the classes its properties, and its parents' own, are typed as */
+    private static function held(string $class): array
+    {
+        $properties = [];
+        for ($declares = DeclarationFiles::reflect($class); $declares instanceof ReflectionClass; $declares = $declares->getParentClass()) {
+            array_push($properties, ...$declares->getProperties());
         }
+
+        return self::classes($properties);
+    }
+
+    /**
+     * @param  list<ReflectionParameter|ReflectionProperty>  $typed
+     * @return list<string>
+     */
+    private static function classes(array $typed): array
+    {
+        $classes = [];
+        foreach ($typed as $each) {
+            $type = $each->getType();
+            if ($type instanceof ReflectionNamedType && ! $type->isBuiltin()) {
+                $classes[] = $type->getName();
+            }
+        }
+
+        return array_values(array_unique($classes));
     }
 }

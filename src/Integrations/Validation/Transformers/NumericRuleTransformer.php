@@ -10,13 +10,16 @@ use Docuccino\Core\Extensions\Validation\ValidationField;
 use Docuccino\Core\Extensions\Validation\ValidationRule;
 
 /**
- * `multiple_of` → `multipleOf`; `decimal` → a `number` with a decimal-places note; and the
+ * `multiple_of` → `multipleOf`; `decimal` → a string of its pattern or a number; and the
  * numeric-literal forms of `gt`/`gte`/`lt`/`lte` → `exclusiveMinimum`/`minimum`/`exclusiveMaximum`/`maximum`.
  * The comparisons also accept a field reference (`gt:other_field`), which is not a bound — that form is
  * described, never read as a literal. Untyped fields default to `number`.
  */
 final class NumericRuleTransformer implements RuleTransformer
 {
+    /** Past this a value is noise rather than an illustration. */
+    private const MAX_PLACES = 20;
+
     private const NAMES = ['decimal', 'multiple_of', 'gt', 'gte', 'lt', 'lte'];
 
     public function supports(ValidationRule $rule): bool
@@ -40,11 +43,11 @@ final class NumericRuleTransformer implements RuleTransformer
 
     private function decimal(ValidationField $field, ValidationRule $rule): void
     {
-        $this->defaultNumber($field);
-
         $min = $rule->parameter(0);
         $max = $rule->parameter(1);
         if ($min === null || ! ctype_digit($min)) {
+            $this->defaultNumber($field);
+
             return;
         }
 
@@ -54,9 +57,23 @@ final class NumericRuleTransformer implements RuleTransformer
 
         $this->describe($field, $note);
 
-        // JSON numbers carry no trailing zeros, so no literal can state "two decimal places" — an
-        // example would be a value this endpoint rejects.
-        $field->proposeExample(null);
+        $least = (int) $min;
+        $most = $max !== null && ctype_digit($max) ? (int) $max : $least;
+        $types = $field->types();
+        if ($least > $most || $field->has('enum') || ($types !== [] && array_intersect($types, ['number', 'string']) === [])) {
+            $this->defaultNumber($field);
+            $field->proposeExample(null);
+
+            return;
+        }
+
+        // A JSON number carries no trailing zero, so `decimal:2` takes 12.55 as one and 12.50 only as a string. No
+        // keyword tells those numbers apart: the note does.
+        $number = $most === 0 ? 'integer' : 'number';
+        $field->setTypes($types === ['string'] ? ['string'] : ['string', $number]);
+        $field->set('format', DecimalString::FORMAT);
+        $field->set('pattern', DecimalString::pattern($least, $most));
+        $field->proposeExample($least > self::MAX_PLACES ? null : DecimalString::one($least));
     }
 
     private function multipleOf(ValidationField $field, ValidationRule $rule): void
@@ -67,7 +84,13 @@ final class NumericRuleTransformer implements RuleTransformer
         }
 
         $this->defaultNumber($field);
-        $field->set('multipleOf', $this->number($value));
+        if (DecimalString::is($field)) {
+            $this->describe($field, sprintf('Must be a multiple of %s.', $value));
+            $field->proposeExample(null);
+        }
+        if ($field->types() !== ['string']) {
+            $field->set('multipleOf', $this->number($value));
+        }
     }
 
     private function comparison(ValidationField $field, ValidationRule $rule): void
@@ -87,6 +110,18 @@ final class NumericRuleTransformer implements RuleTransformer
         }
 
         $this->defaultNumber($field);
+        if (DecimalString::is($field)) {
+            DecimalString::bound($field, sprintf('%s %s.', $this->phrase($rule->name), $value), match ($rule->name) {
+                'gt' => (float) $value < 1,
+                'gte' => (float) $value <= 1,
+                'lt' => (float) $value > 1,
+                default => (float) $value >= 1,
+            });
+            if ($field->types() === ['string']) {
+                return;
+            }
+        }
+
         $keyword = match ($rule->name) {
             'gt' => 'exclusiveMinimum',
             'gte' => 'minimum',

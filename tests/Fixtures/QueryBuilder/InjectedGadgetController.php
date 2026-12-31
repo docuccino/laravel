@@ -49,6 +49,18 @@ final class InjectedGadgetController
         return (new GadgetListQuery)->paginateList($perPage + $request->integer('extra'));
     }
 
+    /** The builder is a property of what is injected. */
+    public function holder(GadgetList $list): int
+    {
+        return $list->query->count();
+    }
+
+    /** The builder is a private property of its parent. */
+    public function inheritor(NamedGadgets $gadgets): int
+    {
+        return $gadgets->total();
+    }
+
     public function noParameters(): int
     {
         return 0;

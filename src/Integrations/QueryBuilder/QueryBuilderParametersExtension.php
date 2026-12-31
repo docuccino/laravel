@@ -20,6 +20,7 @@ use Docuccino\Core\Extensions\Schema\DeclarationFiles;
 use Docuccino\Core\Extensions\Schema\EnumReflection;
 use Docuccino\Core\Extensions\Schema\ListValueNames;
 use Docuccino\Core\Extensions\Validation\ResponseDraftApplier;
+use Docuccino\Core\Inference\ActionRef;
 use Docuccino\Core\Inference\ClassMetadata;
 use Docuccino\Core\Inference\ClassRef;
 use Docuccino\Core\Inference\DType\EnumT;
@@ -35,8 +36,8 @@ use ReflectionClass;
 
 /**
  * Documents a `spatie/laravel-query-builder` list endpoint: a {@see QueryBuilderTraceVisitor} recovers the
- * subject model, allow-lists and pagination from the action and from the constructor of every builder
- * subclass it is handed, then each filter is typed by its column's cast and stated as query parameters
+ * subject model, allow-lists and pagination from the action and from the constructor of every query
+ * class it is handed or builds, then each filter is typed by its column's cast and stated as query parameters
  * under the package's own names. Which layout they are published in is the document's to say.
  *
  * Writes at the integration layer, so docblocks and attributes still override.
@@ -76,9 +77,13 @@ final class QueryBuilderParametersExtension implements OperationExtension
             paths: $context->pathResolver,
         );
         // The action first — the outermost paginating terminal has to be the one the action itself writes —
-        // then each injected builder's constructor, into the same facts.
+        // then the constructor of each builder it is handed or builds, into the same facts.
         $context->trace($visitor);
-        $this->traceInjectedBuilders($visitor, $context);
+        // {@see RouteContext::traceFrom()} records each walk's files, so editing a query class invalidates the fragment.
+        $asked = QbBuilderRoots::trace($context->actionRef, $visitor, static fn (ActionRef $root) => $context->traceFrom($root, $visitor), $this->isVendorFile);
+        foreach ($asked as $class) {
+            $context->recordDependencyFiles(array_values(array_filter(DeclarationFiles::of($class), fn (string $file): bool => $this->isVendorFile === null || ! ($this->isVendorFile)($file))));
+        }
 
         // The page-size clamp's own file (and its parents/traits) — the trace reports what it descended
         // into, but the recovery also reflects, and a fact is keyed on where it was WRITTEN.
@@ -114,19 +119,6 @@ final class QueryBuilderParametersExtension implements OperationExtension
         $this->reportLegacyPackage($facts, $context);
         $this->reportEnumNameCollisions($facts, $context);
         $this->documentStrictModeError($operation, $context, $facts);
-    }
-
-    /**
-     * Traces the constructor of every builder subclass the action is handed ({@see QbBuilderRoots}) with the
-     * SAME visitor, so a query object that configures itself in its constructor contributes to the same
-     * facts. {@see RouteContext::traceFrom()} records each walk's files, so editing the query class
-     * invalidates the fragment.
-     */
-    private function traceInjectedBuilders(QueryBuilderTraceVisitor $visitor, RouteContext $context): void
-    {
-        foreach (QbBuilderRoots::forAction($context->actionRef, $this->isVendorFile) as $root) {
-            $context->traceFrom($root, $visitor);
-        }
     }
 
     /**

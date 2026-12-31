@@ -106,15 +106,16 @@ documents:
     # as `['resources/docs/overlays/*.yaml']`.
     overlays: []
 
-    # Prose and inputs for the workflows your `#[WorkflowStep]` attributes declare, keyed by workflow id.
+    # Prose, inputs and outputs for the workflows your `#[WorkflowStep]` attributes declare, keyed by id.
     # Enrichment only — config never creates a workflow, the way `tags.definitions` never creates a tag.
     # An entry naming a workflow no operation declares is reported rather than published. `inputs` is a
-    # JSON Schema describing what the workflow is started with.
+    # JSON Schema describing what the workflow is started with, and `outputs` names what it hands back.
     # workflows:
     #   checkout:
     #     summary: 'Take payment for a basket'
     #     description: 'Reserve the basket, take payment, then confirm.'
     #     inputs: {}
+    #     outputs: {} # e.g. { receipt: '$steps.pay.outputs.receiptId' }
 
     # How inferred facts are expressed in the spec. Every default below is the shape most codegen
     # tools expect; change one only if your consumers prefer the alternative.

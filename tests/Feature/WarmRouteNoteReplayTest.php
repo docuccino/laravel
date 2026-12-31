@@ -131,6 +131,10 @@ it('never reports one document’s finding against the next document in the same
 });
 
 it('emits the deferral-summary document and its diagnostics byte-identically, cold and warm', function () use ($deferring, $deferringEngine): void {
+    // `show` is the second step of a workflow and the route of the first is not registered here. In an application with
+    // another document that is no mistake, so this golden stays about the summary.
+    setDocuments(['default' => documentSettings(), 'forms' => documentSettings()]);
+
     $engine = $deferringEngine();
 
     $warm = assertWarmEqualsCold($deferring, $deferring, $engine);

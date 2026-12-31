@@ -13,6 +13,7 @@ use Docuccino\Core\Inference\ActionRef;
 use Docuccino\Core\Tests\Support\StubTypeEngine;
 use Docuccino\Inference\PhpStan\Tests\Support\FixtureRunner;
 use Docuccino\Laravel\Integrations\QueryBuilder\QueryBuilderParametersExtension;
+use Docuccino\Laravel\Tests\Fixtures\QueryBuilder\UntypedGadgetList;
 use Docuccino\Laravel\Tests\Support\TraceScript;
 
 /**
@@ -118,6 +119,20 @@ it('does not type a filter by its column where the value may hold an operator', 
         ->and($parameters['filter[status_too]']['schema']['items'])->toHaveKey('enum');
 });
 
+it('keys an operation on a class it builds, whether or not that holds a builder yet', function (): void {
+    $context = new RouteContext(
+        route: new RouteDescriptor(['GET'], 'api/gadgets'),
+        actionRef: new ActionRef('', 'App\\Gadgets', 'index'),
+        attributes: new AttributeSet([]),
+        engine: new StubTypeEngine(traces: ['App\\Gadgets::index' => TraceScript::forBody('return (new \\'.UntypedGadgetList::class.')->query()->paginate();', callTypes: [])]),
+        extensions: new ResolvedExtensions(typeToSchema: DefaultTypeMappers::all()),
+        document: new DocumentConfig('default', []),
+    );
+    (new QueryBuilderParametersExtension)->handle(new OperationDraft, $context);
+
+    expect($context->dependencies()->files())->toContain((new ReflectionClass(UntypedGadgetList::class))->getFileName());
+});
+
 it('reads a query class written as an application would, on the real engine', function (string $action, array $filters, array $sorts, array $includes, ?string $size): void {
     $harvest = FixtureRunner::traceQbEnrich('app/Http/Controllers/ListingQueryClassController.php', 'App\\Http\\Controllers\\ListingQueryClassController', $action);
 
@@ -128,7 +143,24 @@ it('reads a query class written as an application would, on the real engine', fu
         ->and($harvest['includes'])->toBe($includes)
         ->and($harvest['pageSizeKey'])->toBe($size)
         ->and($harvest['unresolved'])->toBe([])
-        ->and(array_map(basename(...), $harvest['dependencyFiles']))->toContain(str_starts_with($action, 'reader') ? 'ListingQuery.php' : 'ListingList.php');
+        ->and(array_map(basename(...), $harvest['dependencyFiles']))->toContain(match ($action) {
+            'reader' => 'ListingQuery.php',
+            'injected', 'built' => 'ListingList.php',
+            default => 'ListingQueryClassController.php',
+        });
 })->with([
     'one that is a builder' => ['reader', ['status' => 'status', 'title' => null, 'views' => null], ['title', 'views', 'created'], ['employer', 'notesCount'], null],
+    'one that holds a builder, injected' => ['injected', ['status' => 'status'], ['title'], ['employer'], 'per_page'],
+    'one that holds a builder, built by the action' => ['built', ['status' => 'status'], ['title'], ['employer'], 'per_page'],
+    'a query beside a class whose parent is not installed' => ['exported', ['status' => 'status'], ['title'], ['employer'], 'per_page'],
+    'after a property of such a class' => ['named', ['status' => 'status'], ['title'], ['employer'], 'per_page'],
+    'with a page size such a class gives' => ['sized', ['status' => 'status'], ['title'], ['employer'], null],
 ])->group('fixture');
+
+it('keeps the filters beside one whose enum cannot be loaded, on the real engine', function (): void {
+    // The server never loads the enum to take `filter[id]`.
+    $harvest = FixtureRunner::traceQbEnrich('app/Http/Controllers/ListingQueryClassController.php', 'App\\Http\\Controllers\\ListingQueryClassController', 'graded');
+
+    expect(array_column($harvest['filters'], 'name'))->toBe(['title', 'views', 'id'])
+        ->and($harvest['unresolved'])->toBe([]);
+})->group('fixture');

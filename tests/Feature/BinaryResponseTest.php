@@ -57,8 +57,7 @@ it('names a media type for every extension it lists', function (string $extensio
 ));
 
 it('leaves an extension it does not list unresolved', function (?string $path): void {
-    // The unknown-entry contract: a path it cannot name leaves the media type to the octet-stream
-    // fallback rather than guessing one from the name.
+    // The unknown-entry contract: a path it cannot name leaves the media type open rather than guessed.
     expect(FileMediaTypes::forPath($path))->toBeNull();
 })->with([
     'unknown extension' => ['exports/report.sqlite3'],
@@ -247,19 +246,19 @@ it('reads a spread the call site wrote out, whose items ARE the arguments', func
 
 it('widens rather than reads through a spread inside a path helper', function (): void {
     // The helper's own argument is a separate read, and a spread there folds to an array rather than a
-    // string — so the path is simply unknown. Octet-stream and no name is what the call still proves.
+    // string — so the path is simply unknown. Any type and no name is what the call still proves.
     $calls = recoveredCalls("response()->download(storage_path(...['app/exports/invoices.pdf']))");
 
     expect($calls)->toHaveCount(1)
-        ->and($calls[0]->mediaType)->toBe(BinaryRepresentation::OCTET_STREAM)
+        ->and($calls[0]->mediaType)->toBe(BinaryRepresentation::ANY_MEDIA_TYPE)
         ->and($calls[0]->filename)->toBeNull()
         ->and($calls[0]->disposition)->toBe('attachment');
 });
 
 it('falls back to what the response class alone proves', function (string $fqcn, string $mediaType, array $schema, bool $diagnosed): void {
-    // No call was reached, so only the class speaks. A file body gets the octet-stream the server itself
-    // falls back to; a callback-written stream gets no media type at all, which is the one case left
-    // where the author can still do something.
+    // No call was reached, so only the class speaks. A file is sent as whatever type its
+    // content is, which no code has to state; a callback-written stream is sent as `text/html` unless its
+    // author states one, so only that is reported.
     [$responses, $document, $diagnostics] = documentForReturn(new ClassT($fqcn));
 
     $body = $responses['200']['content'][$mediaType]['schema'];
@@ -272,9 +271,23 @@ it('falls back to what the response class alone proves', function (string $fqcn,
         ->and(in_array('inferred-response.payload-unrecoverable', array_map(static fn ($d): string => $d->code, $diagnostics), true))
         ->toBe($diagnosed);
 })->with([
-    'binary file' => [FrameworkClasses::BINARY_FILE_RESPONSE, BinaryRepresentation::OCTET_STREAM, BinaryRepresentation::SCHEMA, false],
+    'binary file' => [FrameworkClasses::BINARY_FILE_RESPONSE, BinaryRepresentation::ANY_MEDIA_TYPE, BinaryRepresentation::SCHEMA, false],
     'streamed' => [FrameworkClasses::STREAMED_RESPONSE, BinaryRepresentation::ANY_MEDIA_TYPE, BinaryRepresentation::SCHEMA, true],
     'streamed json' => [FrameworkClasses::STREAMED_JSON_RESPONSE, 'application/json', [], true],
+]);
+
+it('documents a file whose name is only known when it is sent as any type', function (string $class, string $call, string $receiver): void {
+    // Laravel labels the response with the type of the file it finds: a photo is sent as `image/png`, and a
+    // client that is promised `application/octet-stream` refuses it. The author has nothing to correct.
+    [$responses, , $diagnostics] = documentForReturn(new ClassT($class), trace: fileResponseTrace($call, $receiver));
+
+    expect(array_keys($responses['200']['content']))->toBe(['*/*'])
+        ->and(array_map(static fn ($d): string => $d->code, $diagnostics))->not->toContain('inferred-response.payload-unrecoverable');
+})->with([
+    'a file' => [FrameworkClasses::BINARY_FILE_RESPONSE, 'response()->file($photo->path())', BINARY_RESPONSE_FACTORY],
+    'a download' => [FrameworkClasses::BINARY_FILE_RESPONSE, 'response()->download($photo->path())', BINARY_RESPONSE_FACTORY],
+    'a stored file' => [FrameworkClasses::STREAMED_RESPONSE, "\$disk->response(\$photo['path'])", BINARY_RESPONSE_FILESYSTEM],
+    'an extension that is not known' => [FrameworkClasses::STREAMED_RESPONSE, "\$disk->download('exports/report.sqlite3')", BINARY_RESPONSE_FILESYSTEM],
 ]);
 
 it('documents a download as its own media type, with the disposition the call sets', function (): void {

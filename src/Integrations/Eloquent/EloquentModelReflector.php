@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Docuccino\Laravel\Integrations\Eloquent;
 
 use Docuccino\Core\Extensions\BuiltIn\JsonTypes;
+use Docuccino\Core\Extensions\Schema\DeclarationFiles;
 use Docuccino\Core\Extensions\Schema\SchemaIdentity;
 use Docuccino\Core\Inference\ClassMetadata;
 use Docuccino\Core\Inference\DType\DType;
@@ -59,7 +60,7 @@ final class EloquentModelReflector
     /** A concrete Eloquent model — the schema mapper's trigger. */
     public static function isModel(string $fqcn): bool
     {
-        return $fqcn !== self::MODEL && is_a($fqcn, self::MODEL, true);
+        return $fqcn !== self::MODEL && DeclarationFiles::isA($fqcn, self::MODEL);
     }
 
     /**

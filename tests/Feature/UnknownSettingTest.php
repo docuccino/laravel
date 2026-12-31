@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use Docuccino\Core\Config\ConfigFile;
 use Docuccino\Core\Diagnostics\Severity;
+use Docuccino\Core\Workflows\WorkflowAssembly;
 use Docuccino\Laravel\Config\ConfigSplit;
 use Docuccino\Laravel\Config\DeclaredSettings;
 use Docuccino\Laravel\Config\UnknownSettings;
@@ -370,6 +371,20 @@ it('leaves every framework-owned key unreadable from this file, and says so', fu
     }
 });
 
+/*
+ * Every other guard here starts from the shipped file, so a setting it never shows is outside them all, and
+ * `workflows.<id>.outputs` was published while the report said it did nothing. This one is for workflows alone.
+ */
+it('shows every setting of a workflow that the code reads', function (): void {
+    $source = (string) file_get_contents((string) (new ReflectionClass(WorkflowAssembly::class))->getFileName());
+    preg_match_all('/\$bag(?:\[|, )\'(\w+)\'/', $source, $reads);
+
+    expect(array_values(array_unique($reads[1])))->toBe(['summary', 'description', 'inputs', 'outputs']);
+    foreach ($reads[1] as $key) {
+        expect(DeclaredSettings::shipped())->toContain('documents.*.workflows.*.'.$key);
+    }
+});
+
 it('says whose a key written anywhere in the shipped file is', function (): void {
     // What went wrong before this guard: `documents.*.workflows` was missing from OPEN, and the only
     // thing holding the lists together asserted AUTHOR_KEYED ⊆ OPEN — two lists that were short in the
@@ -442,10 +457,12 @@ it('says whose a key written anywhere in the shipped file is', function (): void
         'documents.*.webhooks' => 'a setting',
         // The workflow ID your `#[WorkflowStep]` attributes declare…
         'documents.*.workflows' => 'a name',
-        // …and `summary`, `description` and `inputs` under it, which are ours.
+        // …and `summary`, `description`, `inputs` and `outputs` under it, which are ours.
         'documents.*.workflows.*' => 'a setting',
-        // …while what is written inside `inputs` is a JSON Schema, whose keywords are the spec's.
+        // …while what is written inside `inputs` is a JSON Schema, whose keywords are the spec's, and an
+        // output is named by whoever wrote the workflow.
         'documents.*.workflows.*.inputs' => 'verbatim',
+        'documents.*.workflows.*.outputs' => 'a name',
         'engine' => 'a setting',
         'lint' => 'a setting',
         'lint.descriptions' => 'a setting',
@@ -517,6 +534,7 @@ it('names each open subtree for a reason, and none of them broadly', function ()
         'documents.*.security.document',
         'documents.*.tags.map',
         'documents.*.workflows.*.inputs',
+        'documents.*.workflows.*.outputs',
         'lint.leakage.patterns',
         'documents.*.integrations.query_builder.filter_descriptions',
         'documents.*.representation.examples.formats',

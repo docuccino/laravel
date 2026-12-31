@@ -90,7 +90,7 @@ function publishedNotes(ValidationSchema $result): ValidationSchema
  * Each row also pins the synthesized `example`, so this doubles as the rule → example table: a row
  * WITHOUT one is a rule that earns no example, and the reason is on the row. The two ways that happens
  * are both here — the rule pinned only a base type (`string`, `integer`), or it left the value constrained
- * outside the schema (`decimal`, `before`, `file`). A rule that knows the exact bytes publishes them and
+ * outside the schema (`before`, `file`). A rule that knows the exact bytes publishes them and
  * claims a `format` only where the pattern's own values satisfy it, so no row's proposal is refused by the
  * schema its own rule wrote.
  */
@@ -300,8 +300,26 @@ it('maps every schema-producing string rule to its fragment', function (array $r
     'array_not_in with no list' => [[['array'], ['array_not_in']], ['type' => 'array']],
 
     // NumericRuleTransformer — decimal note, multipleOf, and the numeric-literal comparison bounds.
-    'decimal (fixed)' => [[['decimal', ['2']]], ['description' => 'Must have 2 decimal places.', 'type' => 'number']],
-    'decimal (range)' => [[['decimal', ['2', '4']]], ['description' => 'Must have between 2 and 4 decimal places.', 'type' => 'number']],
+    // A JSON number drops the zero of 12.50, so a string is what always keeps the places asked for.
+    'decimal (fixed)' => [[['decimal', ['2']]], ['description' => 'Must have 2 decimal places.', 'type' => ['string', 'number'], 'format' => 'decimal', 'pattern' => '^[+-]?[0-9]*\\.[0-9]{2}$', 'example' => '1.00']],
+    'decimal (range)' => [[['numeric'], ['decimal', ['2', '4']]], ['description' => 'Must have between 2 and 4 decimal places.', 'type' => ['string', 'number'], 'format' => 'decimal', 'pattern' => '^[+-]?[0-9]*\\.[0-9]{2,4}$', 'example' => '1.00']],
+    'decimal (up to)' => [[['decimal', ['0', '2']]], ['description' => 'Must have between 0 and 2 decimal places.', 'type' => ['string', 'number'], 'format' => 'decimal', 'pattern' => '^[+-]?(?:[0-9]+(?:\\.[0-9]{0,2})?|\\.[0-9]{1,2})$', 'example' => '1']],
+    'decimal (none)' => [[['decimal', ['0']]], ['description' => 'Must have 0 decimal places.', 'type' => ['string', 'integer'], 'format' => 'decimal', 'pattern' => '^[+-]?[0-9]+\\.?$', 'example' => '1']],
+    'decimal beside string' => [[['string'], ['decimal', ['0', '1']]], ['description' => 'Must have between 0 and 1 decimal places.', 'type' => 'string', 'format' => 'decimal', 'pattern' => '^[+-]?(?:[0-9]+(?:\\.[0-9]{0,1})?|\\.[0-9]{1,1})$', 'example' => '1']],
+    'decimal beside string, bounded' => [[['string'], ['decimal', ['0', '1']], ['min', ['1']], ['lt', ['9']]], ['description' => 'Must have between 0 and 1 decimal places. Must be at least 1. Must be less than 9.', 'type' => 'string', 'format' => 'decimal', 'pattern' => '^[+-]?(?:[0-9]+(?:\\.[0-9]{0,1})?|\\.[0-9]{1,1})$', 'example' => '1']],
+    'decimal beside integer' => [[['integer'], ['decimal', ['0']]], ['description' => 'Must have 0 decimal places.', 'type' => 'integer']],
+    'decimal beside a list' => [[['decimal', ['1']], ['in', ['1.5', '2.5']]], ['description' => 'Must have 1 decimal places.', 'type' => 'string', 'enum' => ['1.5', '2.5'], 'x-enum-varnames' => ['_15', '_25'], 'x-enumNames' => ['_15', '_25']]],
+    'decimal (places that cross)' => [[['decimal', ['4', '2']]], ['description' => 'Must have between 4 and 2 decimal places.', 'type' => 'number']],
+    'decimal (places that are no number)' => [[['decimal', ['two']]], ['type' => 'number']],
+    // Laravel bounds the value of a decimal, never its length, and no keyword bounds the value of a string.
+    'decimal, bounded' => [[['decimal', ['0', '2']], ['between', ['0', '100']]], ['description' => 'Must have between 0 and 2 decimal places. Must be between 0 and 100.', 'type' => ['string', 'number'], 'format' => 'decimal', 'pattern' => '^[+-]?(?:[0-9]+(?:\\.[0-9]{0,2})?|\\.[0-9]{1,2})$', 'minimum' => 0, 'maximum' => 100, 'example' => '1']],
+    'decimal, bounded past the example' => [[['decimal', ['2']], ['min', ['5']]], ['description' => 'Must have 2 decimal places. Must be at least 5.', 'type' => ['string', 'number'], 'minimum' => 5, 'format' => 'decimal', 'pattern' => '^[+-]?[0-9]*\\.[0-9]{2}$']],
+    'decimal, at most' => [[['decimal', ['2']], ['max', ['5']]], ['description' => 'Must have 2 decimal places. Must be at most 5.', 'type' => ['string', 'number'], 'maximum' => 5, 'format' => 'decimal', 'pattern' => '^[+-]?[0-9]*\\.[0-9]{2}$', 'example' => '1.00']],
+    'decimal, of one size' => [[['decimal', ['2']], ['size', ['5']]], ['description' => 'Must have 2 decimal places. Must be 5.', 'type' => ['string', 'number'], 'minimum' => 5, 'maximum' => 5, 'format' => 'decimal', 'pattern' => '^[+-]?[0-9]*\\.[0-9]{2}$']],
+    'decimal, compared' => [[['decimal', ['2']], ['gt', ['0']], ['lte', ['9']]], ['description' => 'Must have 2 decimal places. Must be greater than 0. Must be less than or equal to 9.', 'type' => ['string', 'number'], 'exclusiveMinimum' => 0, 'maximum' => 9, 'format' => 'decimal', 'pattern' => '^[+-]?[0-9]*\\.[0-9]{2}$', 'example' => '1.00']],
+    'decimal, compared both ways' => [[['decimal', ['0', '2']], ['gte', ['0']], ['lt', ['1']]], ['description' => 'Must have between 0 and 2 decimal places. Must be greater than or equal to 0. Must be less than 1.', 'type' => ['string', 'number'], 'format' => 'decimal', 'pattern' => '^[+-]?(?:[0-9]+(?:\\.[0-9]{0,2})?|\\.[0-9]{1,2})$', 'minimum' => 0, 'exclusiveMaximum' => 1]],
+    'decimal, a multiple' => [[['decimal', ['2']], ['multiple_of', ['0.05']]], ['description' => 'Must have 2 decimal places. Must be a multiple of 0.05.', 'type' => ['string', 'number'], 'multipleOf' => 0.05, 'format' => 'decimal', 'pattern' => '^[+-]?[0-9]*\\.[0-9]{2}$']],
+    'decimal, with a size that is no number' => [[['decimal', ['2']], ['min', ['few']]], ['description' => 'Must have 2 decimal places.', 'type' => ['string', 'number'], 'format' => 'decimal', 'pattern' => '^[+-]?[0-9]*\\.[0-9]{2}$', 'example' => '1.00']],
     'multiple_of' => [[['multiple_of', ['5']]], ['multipleOf' => 5, 'type' => 'number', 'example' => 5]],
     'multiple_of (float)' => [[['multiple_of', ['0.5']]], ['multipleOf' => 0.5, 'type' => 'number', 'example' => 1]],
     'gt (numeric literal)' => [[['gt', ['0']]], ['exclusiveMinimum' => 0, 'type' => 'number', 'example' => 1]],
@@ -886,6 +904,41 @@ it('publishes a choice list in the type its field declares', function (string $r
     // With no type rule, an all-integer list still reads as integers.
     'a listed integer, untyped' => ['in:1,2', 1, true, false],
     'a listed integer as a string, untyped' => ['in:1,2', '1', false, true],
+]);
+
+/*
+ * A number the rule may refuse for its places is published all the same: `multipleOf: 0.01` is
+ * refused for 19.99 by validators that divide floats, so the note says it instead.
+ */
+it('publishes a decimal as the server takes it', function (string $rules, mixed $value, bool $published, bool $accepted): void {
+    $schema = json_decode((string) json_encode(convertLaravelRules(['f' => $rules])->schema['properties']['f']), flags: JSON_THROW_ON_ERROR);
+
+    expect(Validator::make(['f' => $value], ['f' => $rules])->passes())->toBe($accepted)
+        ->and((new Opis\JsonSchema\Validator)->validate(json_decode((string) json_encode($value), flags: JSON_THROW_ON_ERROR), $schema)->isValid())->toBe($published);
+})->with([
+    'the places asked for' => ['decimal:2', '12.50', true, true],
+    'a number that lost its zero, which the note says' => ['decimal:2', 12.50, true, false],
+    'a number that has them' => ['decimal:2', 12.55, true, true],
+    'a number of the fewest places' => ['decimal:1,4', 12.5, true, true],
+    'a number, beside string' => ['string|decimal:2', 12.55, false, false],
+    'a number below its bound' => ['decimal:2|min:20', 12.55, false, false],
+    'a sign and no whole part' => ['decimal:2', '-.25', true, true],
+    'too few' => ['decimal:2', '12.5', false, false],
+    'too many' => ['decimal:2', '12.500', false, false],
+    'none' => ['decimal:2', '12', false, false],
+    'none, where none may be' => ['numeric|decimal:0,2', '0', true, true],
+    'a trailing point' => ['decimal:0,2', '12.', true, true],
+    'a point alone' => ['decimal:0,2', '.', false, false],
+    'a whole number' => ['decimal:0,2', 12, true, true],
+    'a fraction' => ['decimal:0,2', 12.5, true, true],
+    'a fraction of too many places' => ['decimal:0,2', 12.125, true, false],
+    'an exponent' => ['decimal:0,2', '1e2', false, false],
+    'a word' => ['decimal:0,2', 'ten', false, false],
+    'a whole number as a string, of no places' => ['decimal:0', '12', true, true],
+    'a fraction, of no places' => ['decimal:0', 12.5, false, false],
+    'below its bound' => ['decimal:0,2|min:10', 9, false, false],
+    'a string below it, which the note says' => ['decimal:0,2|min:10', '9', true, false],
+    'a string longer than its bound' => ['decimal:0,2|max:3', '1.25', true, true],
 ]);
 
 /*
