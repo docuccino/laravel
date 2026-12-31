@@ -135,7 +135,7 @@ it('runs the rebuild with no shell between it and artisan', function (): void {
         // Every argument arrived whole: no word splitting, no expansion, no quotes to unpick.
         ->and($output->text())->toContain("argv:docuccino:export|a b & c'd|--memory-limit=2G|--ansi")
         // And the fragment cache the loop depends on reached the child without touching our own env.
-        ->and($output->text())->toContain("cache='1'")
+        ->and($output->text())->toContain("cache='true'")
         ->and(getenv(ArtisanBuildRunner::FRAGMENT_CACHE))->toBeFalse();
 });
 

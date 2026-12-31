@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Docuccino\Core\Content\ContentCompiler;
+use Docuccino\Core\Diagnostics\Diagnostic;
 use Docuccino\Core\Extensions\Context\DocumentConfig;
 use Docuccino\Core\Extensions\Context\RepresentationPolicy;
 use Docuccino\Core\Extensions\Context\ViewerContext;
@@ -93,14 +94,6 @@ function configuredSwitchSites(): array
         ],
         'representation.pagination.components' => [
             fn (mixed $v): bool => RepresentationPolicy::fromConfig(['pagination' => ['components' => $v]])->paginationComponents,
-            true,
-        ],
-        'enabled (the master switch)' => [
-            function (mixed $v): bool {
-                config()->set('docuccino.enabled', $v);
-
-                return ConfiguredFlags::enabled();
-            },
             true,
         ],
         'nav.hidden (markdown frontmatter)' => [
@@ -194,8 +187,24 @@ it('answers every configured switch the same way, whatever the key holds', funct
     }
 
     // A row list that stopped listing would agree with anything.
-    expect($sites)->toHaveCount(12)
+    expect($sites)->toHaveCount(11)
         ->and($disagreed)->toBe([]);
+})->with(configuredSwitchValues());
+
+it('reads the master switch as an environment spells it, since DOCUCCINO_ENABLED fills it', function (mixed $value, ?bool $answer): void {
+    // The one switch not in the table above: `DOCUCCINO_ENABLED=0` read as the string "0" left the viewer
+    // served by an application that had turned it off.
+    config()->set('docuccino.enabled', $value);
+
+    $words = ['no' => false, 'off' => false, '0' => false, 'yes' => true, 'on' => true, '1' => true];
+    $expected = is_string($value) ? $words[$value] ?? null : $answer;
+    $reports = array_filter(
+        ConfiguredFlags::forInstall(),
+        static fn (Diagnostic $diagnostic): bool => str_starts_with($diagnostic->message, 'enabled is '),
+    );
+
+    expect(ConfiguredFlags::enabled())->toBe($expected ?? true)
+        ->and($reports)->toHaveCount($expected === null ? 1 : 0);
 })->with(configuredSwitchValues());
 
 it('answers every configured switch its own default when nobody wrote the key', function (): void {

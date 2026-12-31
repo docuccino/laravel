@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use Docuccino\Core\Diagnostics\Severity;
+use Docuccino\Core\Inference\TypeEngine;
 use Docuccino\Core\Pipeline\WorkerCount;
 use Docuccino\Laravel\Config\BuildConfig;
 use Docuccino\Laravel\Config\ConfiguredFlags;
@@ -14,6 +15,7 @@ use Docuccino\Laravel\Config\UnusableRouteFilterException;
 use Docuccino\Laravel\Config\ViewerConfig;
 use Docuccino\Laravel\Engine\TypeEngineMode;
 use Docuccino\Laravel\Pipeline\DocumentBuilder;
+use Docuccino\Laravel\Pipeline\FragmentStore;
 use Docuccino\Laravel\Tests\Support\BuildSettings;
 use Docuccino\Laravel\Tests\Support\SettingReadingTransformer;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
@@ -390,12 +392,57 @@ it('leaves the file alone when the environment says nothing', function (): void 
         ->and(app(BuildConfig::class)->cache()['enabled'])->toBeTrue();
 });
 
-it('hands a value the environment set on to the reader that owns the setting, unconverted', function (): void {
-    // `1` is not a switch, and this is not the place that decides what to do about that: the flag
-    // catalogue refuses it and names it, exactly as it would a `1` written in the file.
-    BuildSettings::set('cache.enabled', false);
+it('reads the fragment cache switch as an environment spells one, whatever the file says', function (string $value, bool $on): void {
+    BuildSettings::set('cache.enabled', ! $on);
+    bindStubEngine();
 
-    withDocuccinoEnv(ArtisanBuildRunner::FRAGMENT_CACHE, '1', function (): void {
-        expect(app(BuildConfig::class)->cache()['enabled'])->toBe('1');
+    withDocuccinoEnv(ArtisanBuildRunner::FRAGMENT_CACHE, $value, function () use ($on): void {
+        expect(app(FragmentStore::class)->enabled)->toBe($on)
+            ->and(diagnosticsCoded(ConfiguredFlags::forInstall(), ConfiguredFlags::CODE))->toBe([]);
     });
+})->with([
+    'true' => ['true', true],
+    '1' => ['1', true],
+    'on' => ['on', true],
+    'yes' => ['yes', true],
+    'ON, in capitals' => ['ON', true],
+    'false' => ['false', false],
+    '0' => ['0', false],
+    'off' => ['off', false],
+    'no' => ['no', false],
+]);
+
+it('refuses a fragment cache variable that spells no switch, and names the variable', function (string $value): void {
+    // The file's own value is fine, so a report naming `cache.enabled` would send its reader to the wrong place.
+    BuildSettings::set('cache.enabled', true);
+    bindStubEngine();
+
+    withDocuccinoEnv(ArtisanBuildRunner::FRAGMENT_CACHE, $value, function (): void {
+        $refusals = diagnosticsCoded(
+            app(DocumentBuilder::class)->build('default', WorkbenchEngine::make())->diagnostics,
+            ConfiguredFlags::CODE,
+        );
+
+        expect(app(FragmentStore::class)->enabled)->toBeFalse()
+            ->and($refusals)->toHaveCount(1)
+            ->and($refusals[0]->message)->toStartWith('DOCUCCINO_FRAGMENT_CACHE is ')
+            ->and($refusals[0]->message)->toEndWith('read as false, its default.');
+    });
+})->with(['enabled', '2', '', ' ']);
+
+it('keeps the file strict where the environment is not', function (): void {
+    BuildSettings::set('cache.enabled', '1');
+
+    expect(app(FragmentStore::class)->enabled)->toBeFalse()
+        ->and(ConfiguredFlags::forInstall()[0]->message)->toStartWith('cache.enabled is string');
 });
+
+it('reports an engine mode the environment spelled as a switch', function (string $value): void {
+    bindStubEngine();
+
+    withDocuccinoEnv(BuildConfig::ENGINE_MODE, $value, function (): void {
+        $diagnostics = app(DocumentBuilder::class)->build('default', app(TypeEngine::class))->diagnostics;
+
+        expect(diagnosticsCoded($diagnostics, 'engine.mode-unknown'))->toHaveCount(1);
+    });
+})->with(['0', 'off', 'false']);

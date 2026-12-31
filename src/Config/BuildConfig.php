@@ -7,6 +7,7 @@ namespace Docuccino\Laravel\Config;
 use Docuccino\Core\Config\ConfigFile;
 use Docuccino\Core\Config\ConfigValues;
 use Docuccino\Core\Diagnostics\Diagnostic;
+use Docuccino\Core\Support\ConfiguredFlag;
 use Docuccino\Core\Support\Hydrate;
 use Docuccino\Laravel\Commands\MemoryLimitOption;
 use Docuccino\Laravel\DocuccinoServiceProvider;
@@ -175,6 +176,12 @@ final class BuildConfig
             $bag['mode'] = TypeEngineMode::Null->value;
         }
 
+        // `false` and `true` arrive converted too, and name no mode: as the words they were written as, they
+        // are reported like any other unknown one.
+        if (self::inEnvironment(self::ENGINE_MODE) && is_bool($bag['mode'] ?? null)) {
+            $bag['mode'] = $bag['mode'] ? 'true' : 'false';
+        }
+
         $limit = MemoryLimitOption::requested();
         if ($limit !== null) {
             $bag['memory_limit'] = $limit;
@@ -194,7 +201,20 @@ final class BuildConfig
      */
     public function cache(): array
     {
-        return $this->overridden($this->section('cache'), 'enabled', ArtisanBuildRunner::FRAGMENT_CACHE);
+        $bag = $this->overridden($this->section('cache'), 'enabled', ArtisanBuildRunner::FRAGMENT_CACHE);
+
+        // Only what the variable supplied: the same word in the file is refused.
+        if (self::inEnvironment(ArtisanBuildRunner::FRAGMENT_CACHE)) {
+            $bag['enabled'] = ConfiguredFlag::fromEnvironment($bag['enabled'] ?? null);
+        }
+
+        return $bag;
+    }
+
+    /** Whether the environment sets `$variable`, so a report on the setting names the place to change it. */
+    public static function inEnvironment(string $variable): bool
+    {
+        return env($variable, $variable) !== $variable;
     }
 
     /**

@@ -38,7 +38,7 @@ final class ConsoleBuild
      * Whether `$input` is this process's own command line. The artisan binary hands the command it starts an
      * ArgvInput; one called in-process gets an ArrayInput, or a StringInput, which borrows ArgvInput's parser.
      */
-    private static function isCommandLine(InputInterface $input): bool
+    public static function isCommandLine(InputInterface $input): bool
     {
         return $input instanceof ArgvInput && ! $input instanceof StringInput;
     }

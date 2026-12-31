@@ -10,6 +10,7 @@ use Docuccino\Core\Extensions\Context\DocumentConfig;
 use Docuccino\Core\Support\ConfiguredFlag;
 use Docuccino\Core\Support\Hydrate;
 use Docuccino\Laravel\Registry\IntegrationToggles;
+use Docuccino\Laravel\Watch\ArtisanBuildRunner;
 
 /**
  * Every on/off switch Docuccino's own configuration carries, and the one diagnostic that says a key
@@ -88,10 +89,25 @@ final class ConfiguredFlags
      */
     public static function enabled(): bool
     {
+        return self::read(self::framework(), 'enabled', self::ENABLED_DEFAULT)->on;
+    }
+
+    /**
+     * The framework's half of the configuration. Its `enabled` is filled from `DOCUCCINO_ENABLED` by the
+     * shipped file, and a cached config no longer says so, so it is always read as an environment spells it.
+     *
+     * @return array<string, mixed>
+     */
+    private static function framework(): array
+    {
         /** @var array<string, mixed> $config */
         $config = (array) config('docuccino', []);
 
-        return self::read($config, 'enabled', self::ENABLED_DEFAULT)->on;
+        if (array_key_exists('enabled', $config)) {
+            $config['enabled'] = ConfiguredFlag::fromEnvironment($config['enabled']);
+        }
+
+        return $config;
     }
 
     /**
@@ -144,8 +160,16 @@ final class ConfiguredFlags
      */
     public static function forInstall(): array
     {
-        $config = app(BuildConfig::class)->all();
+        $build = app(BuildConfig::class);
+        $config = $build->all();
         $paths = self::INSTALL_FLAGS;
+
+        // Reported as the build read it, under the name of whichever place supplied it.
+        if (BuildConfig::inEnvironment(ArtisanBuildRunner::FRAGMENT_CACHE)) {
+            unset($paths['cache.enabled']);
+            $config[ArtisanBuildRunner::FRAGMENT_CACHE] = $build->cache()['enabled'];
+            $paths[ArtisanBuildRunner::FRAGMENT_CACHE] = self::INSTALL_FLAGS['cache.enabled'];
+        }
 
         foreach (LintSwitches::DEFAULTS as $rule => $default) {
             $paths['lint.'.$rule.'.enabled'] = $default;
@@ -159,9 +183,7 @@ final class ConfiguredFlags
             }
         }
 
-        /** @var array<string, mixed> $framework */
-        $framework = (array) config('docuccino', []);
-        $master = self::report($framework, 'enabled', self::ENABLED_DEFAULT);
+        $master = self::report(self::framework(), 'enabled', self::ENABLED_DEFAULT);
 
         return $master === null ? $diagnostics : [$master, ...$diagnostics];
     }

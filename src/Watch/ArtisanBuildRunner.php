@@ -45,7 +45,7 @@ final readonly class ArtisanBuildRunner implements BuildRunner
     public function build(OutputInterface $output, ?string $document, ?string $memoryLimit): int
     {
         try {
-            $result = Process::env([self::FRAGMENT_CACHE => '1'])
+            $result = Process::env([self::FRAGMENT_CACHE => 'true'])
                 ->timeout($this->timeout)
                 // Both streams go to the one output the session is already writing to, as they did
                 // when the child inherited the terminal, and each chunk goes as it arrives so a
