@@ -219,3 +219,32 @@ it('names an operation by its operationId as readily as by its signature', funct
         ->and(array_keys($items('/api/versioned-forms/archived')['properties']))->toBe(['id', 'name', 'publishedAt'])
         ->and($items('/api/versioned-forms'))->toBe(['$ref' => '#/components/schemas/FormData']);
 });
+
+it('reaches every method of a route by the id the route gives them', function (): void {
+    app('router')->match(['put', 'patch'], 'api/versioned-forms', [VersionedFormController::class, 'index'])->name('versioned-forms.update');
+    setDocuments(['v' => scopedVersionDocument('tests/Fixtures/Versioning/ScopedByRoute')]);
+
+    $operations = generateDocument(key: 'v')->document->toArray()['paths']['/api/versioned-forms'];
+    $items = static fn (string $method): array => $operations[$method]['responses']['200']['content']['application/json']['schema']['items'];
+
+    // The PATCH has an id of its own, and the change was written about the route: an older version that kept
+    // today's name for the PATCH would tell its clients something false.
+    expect($operations['patch']['operationId'])->toBe('versioned-forms.update.patch')
+        ->and(array_keys($items('put')['properties']))->toBe(['id', 'name', 'publishedAt'])
+        ->and(array_keys($items('patch')['properties']))->toBe(['id', 'name', 'publishedAt'])
+        ->and($items('get'))->toBe(['$ref' => '#/components/schemas/FormData']);
+});
+
+it('leaves alone a route of its own that is only named like a method of another', function (): void {
+    app('router')->put('api/versioned-forms', [VersionedFormController::class, 'index'])->name('versioned-forms.update');
+    app('router')->patch('api/versioned-forms', [VersionedFormController::class, 'index'])->name('versioned-forms.update.patch');
+    setDocuments(['v' => scopedVersionDocument('tests/Fixtures/Versioning/ScopedByRoute')]);
+
+    $operations = generateDocument(key: 'v')->document->toArray()['paths']['/api/versioned-forms'];
+    $items = static fn (string $method): array => $operations[$method]['responses']['200']['content']['application/json']['schema']['items'];
+
+    // The ids are those of one route that answers both, and the change names only the PUT.
+    expect($operations['patch']['operationId'])->toBe('versioned-forms.update.patch')
+        ->and(array_keys($items('put')['properties']))->toBe(['id', 'name', 'publishedAt'])
+        ->and($items('patch'))->toBe(['$ref' => '#/components/schemas/FormData']);
+});

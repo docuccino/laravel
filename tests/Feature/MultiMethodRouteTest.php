@@ -2,9 +2,11 @@
 
 declare(strict_types=1);
 
+use Docuccino\Core\Emit\UirEmitter;
 use Docuccino\Core\Inference\TypeEngine;
 use Docuccino\Laravel\Config\DocumentConfigFactory;
 use Docuccino\Laravel\Pipeline\DocumentGenerator;
+use Docuccino\Laravel\Tests\Fixtures\ResponseLinks\ParcelController;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
 use Illuminate\Routing\Router;
 use Workbench\App\Http\Controllers\FormController;
@@ -43,3 +45,25 @@ it('documents every verb of a match() route as its own operation', function (): 
         ->and($patchId)->not->toBeNull()
         ->and($putId)->not->toBe($patchId);
 });
+
+it('gives the PUT and the PATCH of a resource an id each', function (): void {
+    $result = localityBuild(static function (Router $router): void {
+        $router->apiResource('api/parcels', ParcelController::class)->only('update');
+    });
+
+    expect(array_map(static fn (array $operation): string => $operation['operationId'], $result->document->toArray()['paths']['/api/parcels/{parcel}']))
+        ->toBe(['put' => 'parcels.update', 'patch' => 'parcels.update.patch'])
+        ->and(array_column(array_map(static fn ($diagnostic): array => $diagnostic->toArray(), $result->diagnostics), 'code'))->not->toContain('route.duplicate-operation-id');
+
+    assertGolden('resource-update.uir.json', (new UirEmitter)->emit($result->document));
+});
+
+it('names a PATCH after its route, whatever another route takes from it', function (?string $other): void {
+    $result = localityBuild(static function (Router $router) use ($other): void {
+        $router->match(['PUT', 'PATCH'], 'api/parcels/{parcel}', [ParcelController::class, 'update'])->name('parcels.update');
+        $other === null ?: $router->put($other, [ParcelController::class, 'show'])->name('parcels.replace');
+    });
+
+    // A client's parcelsUpdate() must not turn from a PUT into a PATCH because a route was added.
+    expect($result->document->toArray()['paths']['/api/parcels/{parcel}']['patch']['operationId'])->toBe('parcels.update.patch');
+})->with(['alone' => [null], 'its PUT taken' => ['api/parcels/{parcel}'], 'another path' => ['api/crates/{parcel}']]);

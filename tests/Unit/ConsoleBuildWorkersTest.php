@@ -5,6 +5,7 @@ declare(strict_types=1);
 use Composer\Autoload\ClassLoader;
 use Docuccino\Core\Inference\TypeEngine;
 use Docuccino\Core\Pipeline\BuildWorkers;
+use Docuccino\Core\Support\AvailableCpus;
 use Docuccino\Laravel\Commands\MemoryLimitOption;
 use Docuccino\Laravel\Engine\ConsoleBuild;
 use Docuccino\Laravel\Engine\ConsoleBuildWorkers;
@@ -84,6 +85,26 @@ it('takes the configured count on the console', function (): void {
     markConsoleBuild();
 
     expect(ConsoleBuildWorkers::for(app())->for(1000))->toBe(3);
+})->skip(fn (): bool => ! BuildWorkers::forkable(), 'Forking needs the pcntl and posix extensions.');
+
+it('shares the operations between a configured count as it stands, and works it out from the memory limit otherwise', function (): void {
+    markConsoleBuild();
+    // Eight CPUs, whatever this machine has: on four, any rule for more than four would pass.
+    $workers = static fn (): BuildWorkers => ConsoleBuildWorkers::for(app(), new AvailableCpus(
+        static fn (string $path): ?string => $path === '/proc/self/status' ? "Cpus_allowed_list:\t0-7\n" : null,
+        static fn (string $command): ?string => null,
+    ));
+    $before = ini_set('memory_limit', '1G');
+
+    try {
+        setBuild('engine.workers', 7);
+        expect($workers()->for(1000))->toBe(7);
+
+        setBuild('engine.workers', null);
+        expect(array_map($workers()->for(...), [100, 450, 1000]))->toBe([5, 6, 8]);
+    } finally {
+        ini_set('memory_limit', (string) $before);
+    }
 })->skip(fn (): bool => ! BuildWorkers::forkable(), 'Forking needs the pcntl and posix extensions.');
 
 it('builds in one process on the console for a count it cannot read', function (mixed $configured): void {

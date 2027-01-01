@@ -553,7 +553,7 @@ final readonly class ApiVersionTransformer implements DocumentTransformer
     /**
      * The names a selector may call an operation by. A webhook has no signature — it is a request the
      * SERVER makes, and no client pins it — so it is spelled by its operationId or not at all, and never
-     * by an empty string a `*` would happily match.
+     * by an empty string a `*` would happily match. The id a route's methods share names every one of them.
      *
      * @param  OperationSite  $site
      * @return list<string>
@@ -561,7 +561,7 @@ final readonly class ApiVersionTransformer implements DocumentTransformer
     private static function spellings(array $site): array
     {
         return array_values(array_filter(
-            [$site['signature'], $site['operationId']],
+            [$site['signature'], $site['operationId'], $site['routeId']],
             static fn (?string $name): bool => $name !== null,
         ));
     }

@@ -6,6 +6,7 @@ namespace Docuccino\Laravel\Engine;
 
 use Docuccino\Core\Pipeline\BuildWorkers;
 use Docuccino\Core\Pipeline\WorkerCount;
+use Docuccino\Core\Support\AvailableCpus;
 use Docuccino\Laravel\Config\BuildConfig;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Debug\ExceptionHandler;
@@ -22,17 +23,17 @@ use Throwable;
  */
 final class ConsoleBuildWorkers
 {
-    public static function for(Container $app): BuildWorkers
+    public static function for(Container $app, ?AvailableCpus $cpus = null): BuildWorkers
     {
+        $configured = static fn (): mixed => $app->make(BuildConfig::class)->engine()['workers'] ?? null;
+        $ceiling = static fn (): ?int => MemoryLimit::bytes((string) ini_get('memory_limit'));
+
         return new BuildWorkers(
-            limit: static fn (): int => ConsoleBuild::active()
-                ? WorkerCount::of(
-                    $app->make(BuildConfig::class)->engine()['workers'] ?? null,
-                    ceiling: MemoryLimit::bytes((string) ini_get('memory_limit')),
-                )
-                : 1,
+            limit: static fn (): int => ConsoleBuild::active() ? WorkerCount::of($configured(), $cpus, ceiling: $ceiling()) : 1,
             beforeFork: static fn () => self::closeConnections($app),
             inWorker: static fn () => self::quietWorker($app),
+            // A count the application wrote is used as it stands.
+            enough: static fn (int $operations): int => $configured() === null ? WorkerCount::enough($operations, $ceiling()) : PHP_INT_MAX,
         );
     }
 

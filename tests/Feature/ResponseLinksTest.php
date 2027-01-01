@@ -173,6 +173,16 @@ it('links a create endpoint to every route that binds the model it gives back', 
         ->and($links['get.api.parcels.@parcel']['x-docuccino']['provenance'])->toBe([['producer' => 'inference', 'layer' => 'inference']]);
 });
 
+it('links to the PUT and to the PATCH of one route, each by its own id', function (): void {
+    $document = emittedArray(localityBuild(static function (Router $router): void {
+        $router->apiResource('api/parcels', ParcelController::class)->only('store', 'show', 'update');
+    }, $this->engine));
+
+    // A link names its target by id, so neither could be linked to while both had one.
+    expect(array_keys($document['paths']['/api/parcels']['post']['responses']['200']['links']))
+        ->toBe(['parcels.show', 'parcels.update', 'parcels.update.patch']);
+});
+
 it('links a resource to its own other routes', function (): void {
     $document = emittedArray(localityBuild($this->routes, $this->engine));
     $links = $document['paths']['/api/parcels/{parcel}']['get']['responses']['200']['links'];
