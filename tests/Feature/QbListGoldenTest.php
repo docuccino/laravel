@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Docuccino\Core\Emit\UirEmitter;
 use Docuccino\Core\Inference\TypeEngine;
 use Docuccino\Laravel\Config\DocumentConfigFactory;
-use Docuccino\Laravel\Pipeline\DocumentGenerator;
+use Docuccino\Laravel\Tests\Support\BundledBuild;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
 use Illuminate\Routing\Router;
 use Workbench\App\Http\Controllers\QbListController;
@@ -37,7 +37,7 @@ it('emits the flagship QB list document byte-identical to its committed golden',
     $raw['integrations'] = ['query_builder' => ['pagination_terminals' => ['paginateList']]];
 
     $config = app(DocumentConfigFactory::class)->make('qb-list', $raw);
-    $emitted = (new UirEmitter)->emit(app(DocumentGenerator::class)->generate($config, app(TypeEngine::class))->document);
+    $emitted = (new UirEmitter)->emit(BundledBuild::generate($config)->document);
 
     assertGolden('workbench-qb-list.uir.json', $emitted);
 

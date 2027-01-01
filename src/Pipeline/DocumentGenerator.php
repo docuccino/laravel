@@ -12,6 +12,7 @@ use Docuccino\Core\Diagnostics\DiagnosticCollector;
 use Docuccino\Core\Diagnostics\Severity;
 use Docuccino\Core\Document\UirDocument;
 use Docuccino\Core\Draft\OperationDraft;
+use Docuccino\Core\Extensions\Context\BuildFindings;
 use Docuccino\Core\Extensions\Context\DocumentConfig;
 use Docuccino\Core\Extensions\Context\RepresentationPolicy;
 use Docuccino\Core\Extensions\Context\RouteContext;
@@ -22,7 +23,10 @@ use Docuccino\Core\Extensions\ResolvedExtensions;
 use Docuccino\Core\Extensions\Schema\ComponentNames;
 use Docuccino\Core\Extensions\Schema\ComponentRegistry;
 use Docuccino\Core\Extensions\Schema\SchemaConverter;
-use Docuccino\Core\Facts\DirectWrites;
+use Docuccino\Core\Facts\Fact;
+use Docuccino\Core\Facts\OpenApiFact;
+use Docuccino\Core\Facts\ResponseFact;
+use Docuccino\Core\Facts\TypedFact;
 use Docuccino\Core\Identity\IdentityGenerator;
 use Docuccino\Core\Identity\OperationIdentities;
 use Docuccino\Core\Inference\ReportsBootFailure;
@@ -38,7 +42,6 @@ use Docuccino\Core\Pipeline\RestoredComponents;
 use Docuccino\Core\Provenance\MessagePaths;
 use Docuccino\Core\Provenance\RootRelativeSourcePathResolver;
 use Docuccino\Laravel\Engine\LazyTypeEngine;
-use Docuccino\Laravel\Integrations\Validation\UnreadRuleNotices;
 use Docuccino\Laravel\Registry\ConfigDiagnostics;
 use Docuccino\Laravel\Registry\DefaultExtensions;
 use Docuccino\Laravel\Registry\ExtensionRegistry;
@@ -97,7 +100,7 @@ final class DocumentGenerator
      * @param  list<class-string|object>  $configExtensions
      * @param  list<OverlayDocument>  $overlays
      * @param  (Closure(UirDocument): void)|null  $meanwhile  {@see DocumentCompiler::compile()}
-     * @param  (Closure(list<OperationFragment>, ComponentRegistry, list<Diagnostic>): array{list<OperationFragment>, list<Diagnostic>})|null  $assembling  given what was found in the application and what was reported of it, answers with what to assemble and to report, for a facts bundle. Being there is what has each fragment keep its facts
+     * @param  (Closure(list<OperationFragment>, ComponentRegistry, list<Diagnostic>): void)|null  $assembling  given what a facts bundle is written from: what was found in the application, and what was reported of it. The document takes out of the registry what it does not publish, so copy it here. Being there is what has each fragment keep its facts
      */
     public function generate(
         DocumentConfig $document,
@@ -222,18 +225,20 @@ final class DocumentGenerator
             }
         }
 
-        if ($assembling !== null) {
-            [$fragments, $reported] = $assembling($fragments, $components, $bag->all());
-            $bag = new DiagnosticCollector;
-            $bag->addAll($reported);
-        }
-
-        // What the project's own files say, which is no part of what was found in the application: config-shape
-        // info diagnostics (design §9), surfaced instead of silently coerced, and the content tree's.
+        // Config-shape info diagnostics (design §9), surfaced instead of silently coerced, and the content tree's.
         $bag->addAll(ConfigDiagnostics::for($document));
         $bag->addAll($contentDiagnostics);
+        $bag->addAll(TagCollisions::of($fragments, $document));
+        $found = new BuildFindings($document, $fragments);
+        foreach ($resolved->buildReporters as $reporter) {
+            $bag->addAll($reporter->report($found));
+        }
 
-        $result = $this->compiler->compile(
+        if ($assembling !== null) {
+            $assembling($fragments, $components, $bag->all());
+        }
+
+        return $this->compiler->compile(
             $document,
             $fragments,
             $components,
@@ -244,9 +249,6 @@ final class DocumentGenerator
             $resolved->routeNoteCollectors,
             $meanwhile,
         );
-
-        // A rule class on many fields is one remedy, read across every route's notices once all are in.
-        return new GenerationResult($result->document, UnreadRuleNotices::grouped($result->diagnostics), $result->schemaSources);
     }
 
     /**
@@ -629,21 +631,17 @@ final class DocumentGenerator
             $operation = $keepsFacts ? OperationDraft::keepingFacts($context->representation()) : new OperationDraft($context->representation());
             $this->pipeline->run($operation, $context, $resolved);
             UnreadAccess::check($operation, $context, $this->authentication, $this->contextBuilder->unreadMiddleware($descriptor));
-            $diagnostics = $this->analysisDiagnostics($context, $signature);
-            $directWrites = DirectWrites::report($operation, $signature);
-            if ($directWrites !== null) {
-                $diagnostics[] = $directWrites;
-            }
+            $diagnostics = [...$this->analysisDiagnostics($context, $signature), ...$operation->refusedStatuses($signature)];
 
             $frozen = $operation->freeze();
-            [$referencedSchemas, $referencedSchemaIds, $referencedResponses, $referencedSchemaBases, $referencedSecuritySchemes, $referencedResponseBases, $referencedSchemeBases] = $this->componentClosure($frozen->toArray(), $components);
+            [$referencedSchemas, $referencedSchemaIds, $referencedResponses, $referencedSchemaBases, $referencedSecuritySchemes, $referencedResponseBases, $referencedSchemeBases] = $this->componentClosure($frozen->toArray(), $components, $operation->facts() ?? []);
 
             // What this route's component work reported moves onto the fragment, so a warm hit — which
             // restores components without re-registering anything — still replays it.
             $diagnostics = [...$diagnostics, ...$components->takeDiagnosticsSince($snapshot)];
 
             // …and so does what it found for the whole document to report, for the same reason.
-            $fragment = new OperationFragment($path, $method, $frozen, $signature, $diagnostics, $referencedSchemas, $referencedSchemaIds, $referencedResponses, $context->actionRef->class, $referencedSchemaBases, $referencedSecuritySchemes, $referencedResponseBases, $referencedSchemeBases, $context->notes()->all(), facts: $operation->factData());
+            $fragment = new OperationFragment($path, $method, $frozen, $signature, $diagnostics, $referencedSchemas, $referencedSchemaIds, $referencedResponses, $context->actionRef->class, $referencedSchemaBases, $referencedSecuritySchemes, $referencedResponseBases, $referencedSchemeBases, $context->notes()->all(), facts: $operation->factData(), host: $keepsFacts ? $descriptor->domain : null, handler: $keepsFacts ? $context->actionLabel() : null);
             // Trace-derived dependency files widen the key, so a deep chain invalidates when any file
             // it walked changes (design §10 seam). A reader that found an output-shaping input no file
             // hash can express refuses the store outright, and this route rebuilds every build
@@ -722,9 +720,9 @@ final class DocumentGenerator
             }
 
             $frozen = $operation->freeze();
-            [$referencedSchemas, $referencedSchemaIds, $referencedResponses, $referencedSchemaBases, $referencedSecuritySchemes, $referencedResponseBases, $referencedSchemeBases] = $this->componentClosure($frozen->toArray(), $components);
+            [$referencedSchemas, $referencedSchemaIds, $referencedResponses, $referencedSchemaBases, $referencedSecuritySchemes, $referencedResponseBases, $referencedSchemeBases] = $this->componentClosure($frozen->toArray(), $components, $operation->facts() ?? []);
 
-            $diagnostics = [...$diagnostics, ...$components->takeDiagnosticsSince($snapshot)];
+            $diagnostics = [...$diagnostics, ...$operation->refusedStatuses($webhook->signature()), ...$components->takeDiagnosticsSince($snapshot)];
 
             $fragment = new OperationFragment(
                 path: $webhook->name,
@@ -791,12 +789,14 @@ final class DocumentGenerator
      * a survivor with a dangling `$ref`, and a build where every fragment came back warm still has the
      * schemes its operations authenticate with. The refs are the ones {@see ComponentNames::referenced()}
      * reads, so a pointer an example states carries nothing: restored, it would publish a component warm
-     * that nothing publishes cold.
+     * that nothing publishes cold. What only a fact names, since something else is published in its place, travels
+     * too, or its name could be another component's by the time the fragment is read back.
      *
      * @param  array<string, mixed>  $operation
+     * @param  list<Fact>  $facts
      * @return array{0: array<string, array<string, mixed>>, 1: array<string, string>, 2: array<string, array<string, mixed>>, 3: array<string, string>, 4: array<string, array<string, mixed>>, 5: array<string, string>, 6: array<string, string>}
      */
-    private function componentClosure(array $operation, ComponentRegistry $components): array
+    private function componentClosure(array $operation, ComponentRegistry $components, array $facts): array
     {
         $schemaRegistry = $components->schemas();
         $schemaIdMap = $components->schemaIds();
@@ -815,6 +815,12 @@ final class DocumentGenerator
         $seenResponse = [];
         $schemaQueue = ComponentNames::referenced($operation);
         $responseQueue = ComponentNames::referenced($operation, 'responses');
+        foreach ($facts as $fact) {
+            foreach ($fact instanceof TypedFact ? $fact->schemas() : [] as $schema) {
+                array_push($schemaQueue, ...ComponentNames::referenced($schema));
+            }
+            array_push($responseQueue, ...($fact instanceof ResponseFact || $fact instanceof OpenApiFact ? $fact->sharedResponses() : []));
+        }
 
         // Responses first: pulling in a response can reveal further schema (or response) refs.
         while ($responseQueue !== []) {

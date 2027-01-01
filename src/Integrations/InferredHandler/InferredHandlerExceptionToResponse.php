@@ -93,8 +93,8 @@ final class InferredHandlerExceptionToResponse implements ExceptionToResponse
 
             // The deferral is noted per callback for one summary diagnostic at build. The note goes on the
             // ROUTE and not into the log the summary reads: it has to ride this route's fragment, or a warm
-            // build comes back without the summary a cold one publishes ({@see HandlerDeferralLog}).
-            HandlerDeferralLog::record($context, $callable->target(), $exception->exceptionFqcn);
+            // build comes back without the summary a cold one publishes ({@see HandlerDeferralReport}).
+            HandlerDeferralReport::record($context, $callable->target(), $exception->exceptionFqcn);
 
             return null;
         }

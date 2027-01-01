@@ -2,22 +2,9 @@
 
 declare(strict_types=1);
 
-use Docuccino\Core\Draft\OperationDraft;
-use Docuccino\Core\Emit\UirEmitter;
-use Docuccino\Core\Extensions\Context\RouteContext;
-use Docuccino\Core\Extensions\Contracts\OperationExtension;
-use Docuccino\Core\Extensions\Contracts\OperationPhase;
-use Docuccino\Core\Facts\FactsBundle;
 use Docuccino\Core\Inference\TypeEngine;
-use Docuccino\Core\Pipeline\GenerationResult;
-use Docuccino\Laravel\Facades\Docuccino;
 use Docuccino\Laravel\Tests\Fixtures\OperationFacts\StatedAccessController;
 use Docuccino\Laravel\Tests\Support\BundledBuild;
-use Docuccino\Laravel\Tests\Support\BundledHeadersExtension;
-use Docuccino\Laravel\Tests\Support\BundledRequestExtension;
-use Docuccino\Laravel\Tests\Support\BundledSecurityExtension;
-use Docuccino\Laravel\Tests\Support\FactsCollector;
-use Docuccino\Laravel\Tests\Support\FactsCollectorEnd;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
 use Illuminate\Routing\Router;
 use Laravel\Passport\Passport;
@@ -77,7 +64,7 @@ $access = static fn (string $document): array => array_map(
 );
 
 it('says who may call each operation, from a bundle', function () use ($access): void {
-    $found = $access(BundledBuild::from(BundledBuild::collect('found')[0], 'found')[0]);
+    $found = $access(BundledBuild::compiled(BundledBuild::collect('found')[0], 'found')[0]);
 
     expect($found['/api/access/public'])->toBe([])
         ->and($found['/api/access/either'])->toBe(['security' => [['sanctumToken' => []], ['sanctumStateful' => []]]])
@@ -98,7 +85,7 @@ it('says who may call each operation, from a bundle', function () use ($access):
 });
 
 it('says what the project configured, from a bundle', function () use ($access): void {
-    $configured = $access(BundledBuild::from(BundledBuild::collect('configured')[0], 'configured')[0]);
+    $configured = $access(BundledBuild::compiled(BundledBuild::collect('configured')[0], 'configured')[0]);
 
     expect($configured['/api/access/public'])->toBe([])
         ->and($configured['/api/access/able']['security'])->toBe([['main' => []], ['key' => []]])
@@ -141,12 +128,11 @@ it('names contested schemes as the document does', function (): void {
     expect(array_keys(json_decode($json, true)['securitySchemes']))->toEqualCanonicalizing($schemes)
         ->and($json)->not->toContain('passport_2"');
 
-    // That they were contested is found while the document is assembled, when what the adapter reports is gone.
     expect(array_filter($diagnostics, $collision))->not->toBe([])
-        ->and(BundledBuild::from($json, 'found'))->toBe([$document, array_values(array_filter($diagnostics, static fn (array $diagnostic): bool => ! $collision($diagnostic)))]);
+        ->and(BundledBuild::compiled($json, 'found'))->toBe([$document, $diagnostics]);
 });
 
-/** Without this the tests above would pass on a stand-in that ignored what it was given. */
+/** Without this the tests above would pass if what the bundle says were ignored. */
 it('builds another document from another bundle', function (string $path, Closure $change): void {
     [$json, $direct] = BundledBuild::collect('found');
     $bundle = json_decode($json);
@@ -159,7 +145,7 @@ it('builds another document from another bundle', function (string $path, Closur
     $operation->authorization = $last['authorization']->requires ?? [];
 
     expect(serialize($bundle))->not->toBe($before)
-        ->and(BundledBuild::from((string) json_encode($bundle), 'found')[0])->not->toBe($direct[0]);
+        ->and(BundledBuild::compiled((string) json_encode($bundle), 'found')[0])->not->toBe($direct[0]);
 })->with([
     'with no facts' => ['either', function (array &$facts): void {
         $facts = [];
@@ -204,18 +190,17 @@ it('never publishes an operation as easier to call than it is', function (string
             $bundle->operations[$at]->facts[$index] = $changed;
             $tried++;
 
-            $read = BundledBuild::read((string) json_encode($bundle), $key);
-            $published = $access(BundledBuild::publish($read, $key));
+            [$published, $diagnostics] = BundledBuild::compiled((string) json_encode($bundle), $key);
 
-            expect($read->problems())->not->toBe([])
-                ->and($published)->toBe(array_diff_key($expected, [$operation->path => true]));
+            expect(array_column($diagnostics, 'code'))->toContain('facts.unread')
+                ->and($access($published))->toBe(array_diff_key($expected, [$operation->path => true]));
         }
     }
 
     expect($tried)->toBeGreaterThan(0);
 })->with(['found', 'configured', 'documented'])->with([
     'not a fact' => [fn (stdClass $fact) => null],
-    'a kind from a later version' => [fn (stdClass $fact) => (object) [...(array) $fact, 'fact' => 'security.v2']],
+    'something seen and not translated' => [fn (stdClass $fact) => (object) [...(array) $fact, 'fact' => 'native']],
     'about something else' => [fn (stdClass $fact) => (object) [...(array) $fact, 'affects' => 'query']],
     'a member from a later version' => [fn (stdClass $fact) => (object) [...(array) $fact, 'alsoNeeds' => ['mfa']]],
     'a layer it may not claim' => [fn (stdClass $fact) => (object) [...(array) $fact, 'layer' => 'config']],
@@ -263,7 +248,7 @@ it('never publishes an operation differently because a fact is gone', function (
 
             $bundle = json_decode($json);
             array_splice($bundle->operations[$at]->facts, $index, 1);
-            $published = $whole(BundledBuild::publish(BundledBuild::read((string) json_encode($bundle), $key), $key));
+            $published = $whole(BundledBuild::compiled((string) json_encode($bundle), $key)[0]);
             $leftOut += count($expected) - count($published);
 
             expect(array_diff_key($published, [$operation->path => true]))->toBe(array_diff_key($expected, [$operation->path => true]))
@@ -275,16 +260,10 @@ it('never publishes an operation differently because a fact is gone', function (
 })->with(['found', 'configured', 'documented']);
 
 it('writes a bundle of one document', function (): void {
-    $collector = new FactsCollector;
-    Docuccino::extend($collector);
-    Docuccino::extend(new FactsCollectorEnd($collector));
-    BundledBuild::types(static fn (): GenerationResult => generateDocument(key: 'found'));
-    $one = $collector->bundle();
-    BundledBuild::types(static fn (): GenerationResult => generateDocument(key: 'configured'));
+    [$found, $configured] = array_map(static fn (string $key): array => json_decode(BundledBuild::collect($key)[0], true)['securitySchemes'] ?? [], ['found', 'configured']);
 
-    expect(array_keys(json_decode($one, true)['securitySchemes']))->not->toContain('main')
-        ->and(array_keys(json_decode(BundledBuild::collect('configured')[0], true)['securitySchemes'] ?? []))->not->toContain('sanctumToken')
-        ->and(fn (): string => $collector->bundle())->toThrow(LogicException::class);
+    expect(array_keys($found))->not->toContain('main')
+        ->and(array_keys($configured))->not->toContain('sanctumToken');
 });
 
 /** An operation the bundle does not have, or whose place in it cannot be read, was not said to be open either. */
@@ -293,7 +272,7 @@ it('publishes no operation the bundle does not have', function (Closure $change)
     $bundle = json_decode($json);
     $either = array_search('/api/access/either', array_column($bundle->operations, 'path'), true);
     $change($bundle->operations, $either);
-    $built = BundledBuild::publish(FactsBundle::read((string) json_encode($bundle)), 'found');
+    $built = BundledBuild::compiled((string) json_encode($bundle), 'found')[0];
 
     expect($access($built))->toBe(array_diff_key($access($direct), ['/api/access/either' => true]));
 })->with([
@@ -312,11 +291,10 @@ it('still asks for a scheme the bundle does not define', function (Closure $chan
     [$json, [$direct]] = BundledBuild::collect('found');
     $bundle = json_decode($json);
     $change($bundle);
-    BundledBuild::standIn(FactsBundle::read((string) json_encode($bundle)));
-    $built = generateDocument(key: 'found');
+    [$built, $diagnostics] = BundledBuild::compiled((string) json_encode($bundle), 'found');
 
-    expect($access((new UirEmitter)->emit($built->document)))->toBe($access($direct))
-        ->and(array_column(diagnosticRecords($built->diagnostics), 'code'))->toContain('security.undefined-scheme');
+    expect($access($built))->toBe($access($direct))
+        ->and(array_column($diagnostics, 'code'))->toContain('security.undefined-scheme');
 })->with([
     'none defined' => [function (stdClass $bundle): void {
         unset($bundle->securitySchemes);
@@ -324,32 +302,3 @@ it('still asks for a scheme the bundle does not define', function (Closure $chan
     'one that is not an object' => [fn (stdClass $bundle) => $bundle->securitySchemes->sanctumToken = 'bearer'],
     'one of no type there is' => [fn (stdClass $bundle) => $bundle->securitySchemes->sanctumToken->type = 'bearer'],
 ]);
-
-it('leaves nothing to write security but the stand-ins', function (): void {
-    [$direct, $after] = operationExtensionsBesideStandIns('found', OperationPhase::Security);
-    $others = [BundledRequestExtension::class, BundledHeadersExtension::class];
-
-    expect($after)->toBe([...array_fill(0, count($direct) - count($others), BundledSecurityExtension::class), ...$others]);
-});
-
-/** The scheme's name may be taken by the time the bundle's is registered, and the operation has to ask for its own. */
-it('asks for a scheme under the name it was given', function (): void {
-    [$json] = BundledBuild::collect('found');
-    $taken = new class implements OperationExtension
-    {
-        public function phase(): OperationPhase
-        {
-            return OperationPhase::Parameters;
-        }
-
-        public function handle(OperationDraft $operation, RouteContext $context): void
-        {
-            $context->components->registerSecurityScheme('sanctumToken', ['type' => 'http', 'scheme' => 'digest']);
-        }
-    };
-    Docuccino::extend($taken);
-    $document = json_decode(BundledBuild::publish(FactsBundle::read($json), 'found'), true);
-    $asked = array_key_first($document['paths']['/api/access/able']['get']['security'][0]);
-
-    expect($document['components']['securitySchemes'][$asked]['scheme'])->toBe('bearer');
-});

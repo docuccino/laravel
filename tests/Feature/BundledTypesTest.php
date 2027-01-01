@@ -2,10 +2,12 @@
 
 declare(strict_types=1);
 
+use Docuccino\Core\Extensions\Context\DocumentConfig;
 use Docuccino\Core\Extensions\Schema\ComponentRegistry;
 use Docuccino\Core\Facts\FactsBundle;
 use Docuccino\Core\Facts\ValueReader;
 use Docuccino\Core\Pipeline\GenerationResult;
+use Docuccino\Core\Provenance\MessagePaths;
 use Docuccino\Laravel\Facts\FactsWriter;
 use Docuccino\Laravel\Facts\TypeFacts;
 use Docuccino\Laravel\Tests\Fixtures\ComponentNames\ClaimController;
@@ -17,24 +19,16 @@ use Illuminate\Routing\Router;
 use PHPUnit\Framework\ExpectationFailedException;
 
 /*
- * The types of a build written in its bundle. Each golden whose components are of a kind of their own is also
- * built from its bundle, beside the test that holds it; here is what a bundle owes whatever it holds.
+ * The types of a build written in its bundle. Every golden is held to what core makes of its bundle
+ * ({@see BundledBuild}); here is what a bundle owes whatever it holds.
  */
 
 afterEach(fn () => removeFragmentCacheDirs('bundled-types'));
 
-it('publishes the workbench document from the types of a bundle', function (): void {
-    bindStubEngine();
-    // As the package ships it: where it cannot be read the finder says so, and a bundle does not carry that yet.
-    config()->set('json-api-paginate', require dirname(__DIR__, 4).'/vendor/spatie/laravel-json-api-paginate/config/json-api-paginate.php');
-
-    BundledBuild::expectGolden('workbench.uir.json', generateDocument(...));
-});
-
 /** It may only fall. Three have a field with an example, and one a column that is a list or an object. */
 it('writes few types as a literal', function (): void {
     bindStubEngine();
-    [$types] = BundledBuild::types(generateDocument(...));
+    $types = json_decode(BundledBuild::collect()[0], true)['types'];
     $literals = array_filter($types, static fn (array $type): bool => isset($type['schema']));
 
     expect(count($types))->toBeGreaterThanOrEqual(20)
@@ -55,10 +49,10 @@ it('writes the same types whatever built them, and whatever order they were met 
             $router->{$method}($uri, $action);
         }
     };
-    $types = static fn (bool $reversed = false): string => FactsWriter::write([], BundledBuild::types(static fn (): GenerationResult => localityBuild($routes($reversed), LocalityEngine::factory()))[0]);
+    $types = static fn (bool $reversed = false): string => (string) json_encode(json_decode(BundledBuild::collect(build: static fn (): GenerationResult => localityBuild($routes($reversed), LocalityEngine::factory()))[0])->types);
 
     $cold = $types();
-    expect(json_decode($cold, true)['types'])->toHaveKeys(['AuthenticationSSOConnectionData', 'SSOSSOConnectionData']);
+    expect(json_decode($cold, true))->toHaveKeys(['AuthenticationSSOConnectionData', 'SSOSSOConnectionData']);
 
     $dir = fragmentCacheDir('bundled-types');
     expect($types())->toBe($cold)
@@ -77,7 +71,7 @@ it('leaves out a type named after a file of this machine, and says so', function
     $components->registerSchema('Order', ['properties' => ['value' => ['$ref' => '#/components/schemas/Value']]], 'App\Order');
     $problems = new ValueReader;
 
-    $json = FactsWriter::write([], TypeFacts::of($components, $problems));
+    $json = FactsWriter::write([], $components, $components, new DocumentConfig('default', []), app(MessagePaths::class), problems: $problems);
 
     expect($json)->not->toContain(basename(__FILE__))
         ->and($problems->problems())->toBe(['types.Value.identity is not text of 1 to 512 characters, none of them a control character.'])

@@ -114,14 +114,14 @@ it('builds the same document from its facts, cold, warm and in parallel', functi
     expectSameFromBundle('requests', 'request-facts');
 });
 
-/** Without this the test above would pass on a stand-in that ignored what it was given. */
+/** Without this the test above would pass if what the bundle says were ignored. */
 it('publishes no body where the bundle states none', function (): void {
     [$json, [$direct]] = BundledBuild::collect('requests');
     $bundle = json_decode($json);
     foreach ($bundle->operations as $operation) {
         $operation->facts = array_values(array_filter($operation->facts, static fn (stdClass $fact): bool => $fact->fact !== 'body'));
     }
-    $built = BundledBuild::publish(BundledBuild::read((string) json_encode($bundle), 'requests'), 'requests');
+    $built = BundledBuild::compiled((string) json_encode($bundle), 'requests')[0];
 
     expect($direct)->toContain('"requestBody"')
         ->and($built)->not->toContain('"requestBody"');

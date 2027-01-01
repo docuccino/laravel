@@ -6,7 +6,7 @@ use Docuccino\Core\Document\UirDocument;
 use Docuccino\Core\Emit\UirEmitter;
 use Docuccino\Core\Inference\TypeEngine;
 use Docuccino\Laravel\Config\DocumentConfigFactory;
-use Docuccino\Laravel\Pipeline\DocumentGenerator;
+use Docuccino\Laravel\Tests\Support\BundledBuild;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
 use Illuminate\Routing\Router;
 use Spatie\Permission\Middleware\PermissionMiddleware;
@@ -60,7 +60,7 @@ function permissionMiddlewareDocument(): array
     $raw = documentSettings('permissions');
     $config = app(DocumentConfigFactory::class)->make('permissions', $raw);
 
-    return app(DocumentGenerator::class)->generate($config, app(TypeEngine::class))->document->toArray();
+    return BundledBuild::generate($config)->document->toArray();
 }
 
 it('emits the permission-middleware routes byte-identical to the golden', function (): void {

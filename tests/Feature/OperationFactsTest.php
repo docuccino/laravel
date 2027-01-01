@@ -3,20 +3,14 @@
 declare(strict_types=1);
 
 use Docuccino\Core\Emit\UirEmitter;
-use Docuccino\Core\Extensions\BuiltIn\AttributeOverridesExtension;
-use Docuccino\Core\Extensions\Contracts\OperationPhase;
 use Docuccino\Core\Extensions\Schema\ComponentRegistry;
-use Docuccino\Core\Facts\FactsBundle;
 use Docuccino\Core\Inference\TypeEngine;
 use Docuccino\Core\Pipeline\BuildWorkers;
-use Docuccino\Core\Pipeline\GenerationResult;
 use Docuccino\Laravel\Config\BuildConfig;
 use Docuccino\Laravel\Config\DocumentConfigFactory;
-use Docuccino\Laravel\Extensions\RecordedExamplesExtension;
 use Docuccino\Laravel\Pipeline\DocumentGenerator;
 use Docuccino\Laravel\Tests\Fixtures\OperationFacts\StatedOperationController;
 use Docuccino\Laravel\Tests\Support\BundledBuild;
-use Docuccino\Laravel\Tests\Support\BundledOverridesExtension;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
 use Illuminate\Routing\Router;
 
@@ -43,7 +37,7 @@ afterEach(function (): void {
 });
 
 it('says of each operation what its author said', function (): void {
-    $paths = json_decode(BundledBuild::from(BundledBuild::collect('stated')[0], 'stated')[0], true)['paths'];
+    $paths = json_decode(BundledBuild::compiled(BundledBuild::collect('stated')[0], 'stated')[0], true)['paths'];
 
     expect($paths['/api/stated/everything']['get'])->toMatchArray([
         'operationId' => 'listStated',
@@ -66,7 +60,7 @@ it('builds the same document from its facts, cold, warm and in parallel', functi
     expectSameFromBundle('stated', 'operation-facts');
 });
 
-/** Without this the test above would pass on a stand-in that ignored what it was given. */
+/** Without this the test above would pass if what the bundle says were ignored. */
 it('builds another document from another bundle', function (Closure $change): void {
     [$json, $direct] = BundledBuild::collect('stated');
     $bundle = json_decode($json);
@@ -75,7 +69,7 @@ it('builds another document from another bundle', function (Closure $change): vo
     $change($operation->facts);
 
     expect(serialize($operation))->not->toBe($before)
-        ->and(BundledBuild::from((string) json_encode($bundle), 'stated')[0])->not->toBe($direct[0]);
+        ->and(BundledBuild::compiled((string) json_encode($bundle), 'stated')[0])->not->toBe($direct[0]);
 })->with([
     'with no facts' => [function (array &$facts): void {
         $facts = [];
@@ -97,7 +91,7 @@ it('builds another document from another bundle', function (Closure $change): vo
 /** Its facts say the same whether they were stated here, in a worker, or on an earlier run. */
 it('keeps the same facts for every operation, however it was built', function (): void {
     $kept = static function (): array {
-        BundledBuild::types(static fn (): GenerationResult => generateDocument(key: 'stated'));
+        generateDocument(key: 'stated');
         $facts = [];
         foreach (glob(app(BuildConfig::class)->cache()['path'].'/*.json') ?: [] as $file) {
             $fragment = json_decode((string) file_get_contents($file), true)['fragment'];
@@ -128,13 +122,11 @@ it('keeps facts only for the build that asks for them, whichever came first', fu
     }
     $build = static function (bool $asked) use ($key): array {
         $kept = [];
-        $keep = static function (array $fragments, ComponentRegistry $components, array $reported) use (&$kept): array {
+        $keep = static function (array $fragments, ComponentRegistry $components, array $reported) use (&$kept): void {
             // By name, since the slot a type is filed in turns on what was built first.
             foreach ($fragments as $fragment) {
                 $kept[$fragment->routeSignature] = json_encode($fragment->withRenamedComponents($components->schemaRenames(), $components->responseRenames())->facts, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION);
             }
-
-            return [$fragments, $reported];
         };
         $config = app(DocumentConfigFactory::class)->make($key, documentSettings($key), 'skeleton');
         $result = app(DocumentGenerator::class)->generate($config, app(TypeEngine::class), assembling: $asked ? $keep : null);
@@ -178,28 +170,14 @@ it('keeps facts only for the build that asks for them, whichever came first', fu
     'with them first' => [[true, true, false, false, true]],
 ]);
 
-it('runs the stand-in where the extension it replaces runs', function (): void {
-    [$direct, $after] = operationExtensionsBesideStandIns('stated', OperationPhase::Overrides);
-
-    expect($after)->toBe(array_map(
-        static fn (string $class): string => in_array($class, [AttributeOverridesExtension::class, RecordedExamplesExtension::class], true) ? BundledOverridesExtension::class : $class,
-        $direct,
-    ));
-});
-
-it('leaves out what the bundle may not publish', function (bool $cached): void {
+it('leaves out what the bundle may not publish', function (): void {
     $bundle = json_decode(BundledBuild::collect('stated')[0]);
     $either = array_values(array_filter($bundle->operations, static fn (stdClass $each): bool => $each->path === '/api/stated/either' && $each->method === 'GET'));
-    $either[0]->facts[] = (object) ['fact' => 'acme.new', 'affects' => 'security'];
+    $either[0]->facts[] = (object) ['fact' => 'native', 'affects' => 'security', 'producer' => 'inference', 'layer' => 'inference'];
     $bundle->operations = array_values(array_filter($bundle->operations, static fn (stdClass $each): bool => $each->path !== '/api/stated/nothing'));
-    $read = FactsBundle::read((string) json_encode($bundle));
-    if ($cached) {
-        fragmentCacheDir('operation-facts');
-        BundledBuild::publish($read, 'stated');
-    }
 
-    $paths = json_decode(BundledBuild::publish($read, 'stated'), true)['paths'];
+    $paths = json_decode(BundledBuild::compiled((string) json_encode($bundle), 'stated')[0], true)['paths'];
     expect(array_keys($paths))->toBe(['/api/stated/docblock', '/api/stated/either', '/api/stated/everything', '/api/stated/filled', '/api/stated/reason'])
         ->and($paths['/api/stated/either'])->toHaveKey('post')
         ->and($paths['/api/stated/either'])->not->toHaveKey('get');
-})->with(['built' => [false], 'cached' => [true]]);
+});

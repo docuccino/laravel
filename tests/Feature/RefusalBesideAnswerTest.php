@@ -212,7 +212,7 @@ it('says the same from the facts as from the build that stated them', function (
     [$json, $direct] = BundledBuild::collect(build: $build);
 
     expect($json)->toContain('"isThrown":true')
-        ->and(BundledBuild::from($json))->toBe($direct);
+        ->and(BundledBuild::compiled($json))->toBe($direct);
 });
 
 it('says the same built in workers', function (): void {

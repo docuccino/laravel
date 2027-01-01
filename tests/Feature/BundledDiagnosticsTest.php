@@ -11,11 +11,11 @@ use Docuccino\Laravel\Facts\FactsWriter;
 use Docuccino\Laravel\Tests\Support\BundledBuild;
 
 /*
- * What a build reports of the application travels in its bundle, and what it reports of docuccino.yaml does not,
- * because the core reads that file itself.
+ * What a build reports travels in its bundle, of the application and of docuccino.yaml alike, so that the document
+ * made of the bundle alone reports the same.
  */
 
-it('reports from a bundle what was reported of the application, and nothing else', function (): void {
+it('reports from a bundle what the build reported', function (): void {
     bindStubEngine();
     app('router')->get('api/nothing-there', ['Missing\\Controller', 'show']);
     // A setting of the wrong type, which is the project's mistake and no route's.
@@ -25,11 +25,11 @@ it('reports from a bundle what was reported of the application, and nothing else
 
     expect(array_column($bundle->diagnostics, 'code'))->toContain('route.build-failed')
         ->and(array_column($direct[1], 'code'))->toContain('config.not-a-switch')
-        ->and(array_column($bundle->diagnostics, 'code'))->not->toContain('config.not-a-switch')
-        ->and(BundledBuild::from($json))->toBe($direct);
+        ->and(array_column($bundle->diagnostics, 'code'))->toContain('config.not-a-switch')
+        ->and(BundledBuild::compiled($json))->toBe($direct);
 
     unset($bundle->diagnostics);
-    expect(array_column(BundledBuild::from((string) json_encode($bundle, JSON_PRESERVE_ZERO_FRACTION))[1], 'code'))->not->toContain('route.build-failed');
+    expect(array_column(BundledBuild::compiled((string) json_encode($bundle, JSON_PRESERVE_ZERO_FRACTION))[1], 'code'))->not->toContain('route.build-failed');
 });
 
 it('sends no path of this machine', function (): void {

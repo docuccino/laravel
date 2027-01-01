@@ -11,9 +11,7 @@ use Docuccino\Core\Inference\DType\ClassT;
 use Docuccino\Core\Inference\ReturnSite;
 use Docuccino\Core\Inference\SourceLocation;
 use Docuccino\Core\Inference\TypeEngine;
-use Docuccino\Core\Pipeline\GenerationResult;
 use Docuccino\Laravel\Tests\Fixtures\OverriddenResponse\OverriddenResponseController;
-use Docuccino\Laravel\Tests\Support\BundledBuild;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
 use Illuminate\Routing\Router;
 use Workbench\App\Data\FormData;
@@ -37,7 +35,6 @@ it('publishes the declared response, and the inferred one only as the trail of w
     $document = localityBuild($this->routes, $this->engine)->document;
 
     assertGolden('overridden-response.uir.json', (new UirEmitter)->emit($document));
-    BundledBuild::expectGolden('overridden-response.uir.json', fn (): GenerationResult => localityBuild($this->routes, $this->engine));
     assertGolden('overridden-response.openapi31.json', (new OpenApi31DownlevelEmitter)->emit($document));
 });
 

@@ -9,6 +9,7 @@ use Docuccino\Core\Extensions\Contracts\OperationPhase;
 use Docuccino\Core\Inference\TypeEngine;
 use Docuccino\Core\Patch\Contribution;
 use Docuccino\Laravel\Facades\Docuccino;
+use Docuccino\Laravel\Tests\Support\BundledBuild;
 use Docuccino\Laravel\Tests\Support\CountingTypeEngine;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
 
@@ -76,6 +77,7 @@ it('hoists a shared response component once and resolves every $ref to it', func
     // Many operations, one component — the $refs all resolve to the single hoisted response.
     expect($refs)->not->toBeEmpty()
         ->and(array_unique($refs))->toBe(['#/components/responses/SharedProblem']);
+    BundledBuild::holdLast();
 });
 
 it('rolls back a response component registered by a route that then throws', function (): void {

@@ -31,7 +31,7 @@ it('compares a golden past a generator version the golden was not recorded with'
 
     // The bytes really do differ — and the comparison the goldens run through does not care.
     expect($bumped)->not->toBe($emitted);
-    assertGolden('workbench.uir.json', $bumped);
+    assertGoldenAt(golden('workbench.uir.json'), $bumped);
     // Doctored bytes must never reach the regeneration path, which writes what it is given.
 })->skip(getenv('DOCUCCINO_UPDATE_GOLDEN') === '1', 'Would write a doctored version into the golden.');
 

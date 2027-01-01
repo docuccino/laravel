@@ -6,9 +6,9 @@ use Docuccino\Core\Document\UirDocument;
 use Docuccino\Core\Emit\UirEmitter;
 use Docuccino\Core\Inference\TypeEngine;
 use Docuccino\Laravel\Config\DocumentConfigFactory;
-use Docuccino\Laravel\Pipeline\DocumentGenerator;
 use Docuccino\Laravel\Support\AuthMiddlewareNames;
 use Docuccino\Laravel\Tests\Fixtures\Middleware\ApplicationAuthenticate;
+use Docuccino\Laravel\Tests\Support\BundledBuild;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
 use Illuminate\Auth\Middleware\Authenticate;
 use Illuminate\Routing\Router;
@@ -54,7 +54,7 @@ function spellingDocument(): array
     $raw = documentSettings('spelling');
     $config = app(DocumentConfigFactory::class)->make('spelling', $raw);
 
-    return app(DocumentGenerator::class)->generate($config, app(TypeEngine::class))->document->toArray();
+    return BundledBuild::generate($config)->document->toArray();
 }
 
 it('emits both spellings of the authenticator byte-identical to its golden', function (): void {

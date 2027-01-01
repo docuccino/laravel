@@ -42,7 +42,7 @@ final class UnreadAccess extends RuntimeException
             return;
         }
 
-        $access = Access::of($operation, $context->document->documentSecurity());
+        $access = Access::of($operation->guard()->resolved(), $context->document->documentSecurity());
         $declared = DeclaredAccess::of($attributes);
         if ($declared->open
             || $declared->optional

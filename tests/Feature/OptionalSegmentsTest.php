@@ -11,6 +11,7 @@ use Docuccino\Core\SpecValidation\OpenApiMetaSchema;
 use Docuccino\Laravel\Tests\Fixtures\RouteConstraints\ConstraintController;
 use Docuccino\Laravel\Tests\Fixtures\RouteConstraints\DeclaredIdController;
 use Docuccino\Laravel\Tests\Fixtures\RouteConstraints\OptionalSegmentController;
+use Docuccino\Laravel\Tests\Support\BundledBuild;
 use Illuminate\Routing\CompiledRouteCollection;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Routing\Router;
@@ -354,6 +355,7 @@ it('publishes the same short form of two whichever is registered first', functio
         $numberedFirst ? [$numbered(), $lettered()] : [$lettered(), $numbered()];
     };
     $result = localityBuild($routes);
+    BundledBuild::holdLast();
     $collisions = diagnosticsCoded($result->diagnostics, 'route.operation-collision');
 
     // Both short forms are served — neither route's segment accepts the other's values — and OpenAPI has

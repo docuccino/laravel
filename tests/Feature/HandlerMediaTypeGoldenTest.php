@@ -11,8 +11,6 @@ use Docuccino\Core\Inference\DType\UnknownT;
 use Docuccino\Core\Inference\ReturnSite;
 use Docuccino\Core\Inference\SourceLocation;
 use Docuccino\Core\Inference\TypeEngine;
-use Docuccino\Core\Pipeline\GenerationResult;
-use Docuccino\Laravel\Tests\Support\BundledBuild;
 use Docuccino\Laravel\Tests\Support\ProbeProblemRenderer;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
 use Illuminate\Contracts\Debug\ExceptionHandler;
@@ -67,7 +65,6 @@ it('emits an error stating only the media type its handler proved, byte-identica
     $warm = assertWarmEqualsCold($routes, $routes, $engine);
 
     assertGolden('workbench-handler-media-type.uir.json', (new UirEmitter)->emit($warm->document));
-    BundledBuild::expectGolden('workbench-handler-media-type.uir.json', static fn (): GenerationResult => localityBuild($routes, $engine));
 
     expect(diagnosticsCoded($warm->diagnostics, 'inferred-handler.too-dynamic'))->toHaveCount(1);
 });

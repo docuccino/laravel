@@ -3,10 +3,8 @@
 declare(strict_types=1);
 
 use Docuccino\Core\Emit\UirEmitter;
-use Docuccino\Core\Pipeline\GenerationResult;
 use Docuccino\Laravel\Tests\Fixtures\ComponentNames\ClaimController;
 use Docuccino\Laravel\Tests\Fixtures\ComponentNames\SsoController;
-use Docuccino\Laravel\Tests\Support\BundledBuild;
 use Docuccino\Laravel\Tests\Support\LocalityEngine;
 use Illuminate\Routing\Router;
 
@@ -35,8 +33,4 @@ it('emits the contested component names and their report byte-identically', func
         'component-collisions.diagnostics.json',
         json_encode(diagnosticRecords(diagnosticsCoded($result->diagnostics, 'components.name-collision')), JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n",
     );
-});
-
-it('publishes the same from a bundle', function () use ($routes): void {
-    BundledBuild::expectGolden('component-collisions.uir.json', static fn (): GenerationResult => localityBuild($routes, LocalityEngine::factory()));
 });

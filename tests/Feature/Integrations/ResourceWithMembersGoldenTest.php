@@ -13,7 +13,6 @@ use Docuccino\Core\Inference\DType\UnionT;
 use Docuccino\Core\Inference\ReturnSite;
 use Docuccino\Core\Inference\SourceLocation;
 use Docuccino\Core\Inference\TypeEngine;
-use Docuccino\Core\Pipeline\GenerationResult;
 use Docuccino\Laravel\Integrations\ApiResources\ResourceReflector;
 use Docuccino\Laravel\Tests\Fixtures\ApiResources\ArticleResource;
 use Docuccino\Laravel\Tests\Fixtures\ApiResources\CastMetaResource;
@@ -23,7 +22,6 @@ use Docuccino\Laravel\Tests\Fixtures\ApiResources\ReleaseCollection;
 use Docuccino\Laravel\Tests\Fixtures\ApiResources\ReleaseResource;
 use Docuccino\Laravel\Tests\Fixtures\ApiResources\SparseResource;
 use Docuccino\Laravel\Tests\Fixtures\ApiResources\WithPropertyResource;
-use Docuccino\Laravel\Tests\Support\BundledBuild;
 use Docuccino\Laravel\Tests\Support\CountingTypeEngine;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
 use Illuminate\Routing\Router;
@@ -135,8 +133,4 @@ it('keys the fragment on the file with() is written in, and a warm build equals 
         ->and((new UirEmitter)->emit($warm->document))->toBe((new UirEmitter)->emit($cold->document))
         ->and(fragmentEntries($dir)['get /api/zz-release']['dependencies'])
         ->toContain(dirname(__DIR__, 2).'/Fixtures/ApiResources/EnvelopedResource.php');
-});
-
-it('publishes the same from a bundle', function (): void {
-    BundledBuild::expectGolden('resource-with-members.uir.json', fn (): GenerationResult => localityBuild($this->routes, $this->engine));
 });

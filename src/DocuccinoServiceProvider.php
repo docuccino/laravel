@@ -62,7 +62,6 @@ use Docuccino\Laravel\Engine\TypeEngineFactory;
 use Docuccino\Laravel\Extensions\RecordedExamplesExtension;
 use Docuccino\Laravel\Http\DocsController;
 use Docuccino\Laravel\Integrations\InferredHandler\ExceptionRenderers;
-use Docuccino\Laravel\Integrations\InferredHandler\HandlerDeferralLog;
 use Docuccino\Laravel\Integrations\JsonApiPaginate\JsonApiPaginateConfig;
 use Docuccino\Laravel\Integrations\JsonApiPaginate\JsonApiPaginateConfigDigestContributor;
 use Docuccino\Laravel\Integrations\JsonApiPaginate\JsonApiPaginateParametersExtension;
@@ -195,10 +194,6 @@ final class DocuccinoServiceProvider extends PackageServiceProvider
             $app->make(MiddlewareClasses::class),
             static fn (DocumentConfig $document): array => IntegrationToggles::authenticators($document),
         ));
-
-        // Same deal: the inferred-handler tier writes response-fold deferrals, the summary transformer
-        // drains them once per build.
-        $this->app->scoped(HandlerDeferralLog::class);
 
         // Vendor-package controller routes are excluded by default (route:list --except-vendor
         // semantics); this is the boundary. The install command's route survey reads the same one, so

@@ -158,7 +158,7 @@ final class HandlerResponseBuilder
                 // author is told the shape was lost, since a partial recovery that says nothing is a
                 // silent degradation.
                 $draft->content($mediaType ?? self::DEFAULT_MEDIA_TYPE);
-                HandlerDeferralLog::record($context, $renderer, $exception->exceptionFqcn);
+                HandlerDeferralReport::record($context, $renderer, $exception->exceptionFqcn);
             }
 
             return $draft;

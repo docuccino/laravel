@@ -105,15 +105,15 @@ it('takes a response the application shares from the bundle', function (): void 
     [$json, $direct] = BundledBuild::collect();
 
     expect(json_decode($direct[0], true)['paths']['/api/zz-shared/{form}']['get']['responses']['404']['$ref'])->toBe('#/components/responses/AcmeError')
-        ->and(BundledBuild::from($json))->toBe($direct);
+        ->and(BundledBuild::compiled($json))->toBe($direct);
 
     // It is the bundle's word that is published, not the build's own.
     $changed = str_replace('"It failed."', '"It broke."', $json);
-    expect(json_decode(BundledBuild::from($changed)[0], true)['components']['responses']['AcmeError']['description'])->toBe('It broke.');
+    expect(json_decode(BundledBuild::compiled($changed)[0], true)['components']['responses']['AcmeError']['description'])->toBe('It broke.');
 });
 
 /** The declared status has no body, so the type inferred for the status nobody read is published nowhere. */
-it('carries a body whose type nothing publishes as one of any shape', function () use ($answers): void {
+it('carries a body whose type nothing publishes, and publishes neither', function () use ($answers): void {
     $build = static fn (): GenerationResult => localityBuild(
         static fn (Router $router) => $router->delete('api/quiet', [UnreadStatusController::class, 'destroy']),
         static fn (): TypeEngine => WorkbenchEngine::make(analysisOverrides: [
@@ -124,11 +124,13 @@ it('carries a body whose type nothing publishes as one of any shape', function (
     );
     [$json, $direct] = BundledBuild::collect(build: $build);
     $bodies = array_values(array_filter($answers($json), static fn (array $fact): bool => isset($fact['mediaType'])));
+    $type = $bodies[0]['type']['type'] ?? '';
 
     expect(array_keys(json_decode($direct[0], true)['paths']['/api/quiet']['delete']['responses']))->toBe([204])
         ->and(array_column($bodies, 'status'))->toBe(['default'])
-        ->and($bodies[0]['type']['kind'] ?? null)->toBe('unknown')
-        ->and(BundledBuild::from($json, build: $build))->toBe($direct);
+        ->and(json_decode($json, true)['types'])->toHaveKey($type)
+        ->and($direct[0])->not->toContain($type)
+        ->and(BundledBuild::compiled($json))->toBe($direct);
 });
 
 it('takes the examples an author declared of a response from the bundle', function (): void {
@@ -146,7 +148,7 @@ it('takes the examples an author declared of a response from the bundle', functi
     }
 
     expect($changed)->toBe(1)
-        ->and(BundledBuild::from((string) json_encode($bundle, JSON_PRESERVE_ZERO_FRACTION))[0])->toContain('Said by the bundle.');
+        ->and(BundledBuild::compiled((string) json_encode($bundle, JSON_PRESERVE_ZERO_FRACTION))[0])->toContain('Said by the bundle.');
 });
 
 it('publishes no answer a bundle does not state', function (): void {
@@ -156,8 +158,13 @@ it('publishes no answer a bundle does not state', function (): void {
         array_values(json_decode($document, true)['paths']),
     ));
 
+    $bundle = json_decode($json);
+    foreach ($bundle->operations as $operation) {
+        $operation->facts = array_values(array_filter($operation->facts, static fn (stdClass $fact): bool => $fact->fact !== 'error' && ! str_starts_with($fact->fact, 'response')));
+    }
+
     expect($answers($direct[0]))->not->toBe([])
-        ->and($answers(BundledBuild::from(BundledBuild::withoutAnswers($json))[0]))->toBe([]);
+        ->and($answers(BundledBuild::compiled((string) json_encode($bundle, JSON_PRESERVE_ZERO_FRACTION))[0]))->toBe([]);
 });
 
 /** Lower this as the neutral types come to say more. It never rises. */

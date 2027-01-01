@@ -6,9 +6,10 @@ use Docuccino\Core\Diagnostics\Diagnostic;
 use Docuccino\Core\Document\UirDocument;
 use Docuccino\Core\Emit\UirEmitter;
 use Docuccino\Laravel\Facades\Docuccino;
-use Docuccino\Laravel\Integrations\InferredHandler\HandlerDeferralLog;
+use Docuccino\Laravel\Integrations\InferredHandler\HandlerDeferralReport;
 use Docuccino\Laravel\Tests\Fixtures\InferredHandler\DeferralCarrierController;
 use Docuccino\Laravel\Tests\Fixtures\InferredHandler\PortableCallbackLabels;
+use Docuccino\Laravel\Tests\Support\BundledBuild;
 use Docuccino\Laravel\Tests\Support\RouteNoteRecorder;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Routing\Router;
@@ -32,7 +33,7 @@ it('emits the callback diagnostics byte-identical to their committed golden', fu
     /** @var object $handler */
     $handler = app(ExceptionHandler::class);
     $handler->renderable(PortableCallbackLabels::unanalysable());
-    Docuccino::extend(new RouteNoteRecorder(HandlerDeferralLog::CHANNEL, PortableCallbackLabels::deferralLabel(), RuntimeException::class));
+    Docuccino::extend(new RouteNoteRecorder(HandlerDeferralReport::CHANNEL, PortableCallbackLabels::deferralLabel(), RuntimeException::class));
 
     $result = localityBuild(static fn (Router $router) => $router->get('api/zz-deferring', [DeferralCarrierController::class, 'index']));
 
@@ -46,7 +47,9 @@ it('emits the callback diagnostics byte-identical to their committed golden', fu
 
     $emitted = (new UirEmitter)->emit(UirDocument::fromArray($document));
 
-    assertGolden('handler-diagnostics.uir.json', $emitted);
+    // Changed since it was built, so it is no document of a bundle's.
+    assertGoldenAt(golden('handler-diagnostics.uir.json'), $emitted);
+    BundledBuild::holdLast();
 
     // What the golden is for, said out loud: neither the app's base path nor the checkout above it
     // may appear anywhere in those bytes, and both labels still name a file and a line.

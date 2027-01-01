@@ -8,6 +8,7 @@ use Docuccino\Core\Inference\TypeEngine;
 use Docuccino\Laravel\Config\DocumentConfigFactory;
 use Docuccino\Laravel\Pipeline\DocumentGenerator;
 use Docuccino\Laravel\Tests\Fixtures\Middleware\ApplicationAuthenticate;
+use Docuccino\Laravel\Tests\Support\BundledBuild;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
 use Illuminate\Auth\Middleware\Authenticate;
 use Illuminate\Routing\Router;
@@ -59,7 +60,7 @@ function securedGolden(string $key, string $file): void
     /** @var array<string, mixed> $raw */
     $raw = documentSettings($key);
     $config = app(DocumentConfigFactory::class)->make($key, $raw);
-    $document = app(DocumentGenerator::class)->generate($config, app(TypeEngine::class))->document->toArray();
+    $document = BundledBuild::generate($config)->document->toArray();
 
     assertGolden($file, (new UirEmitter)->emit(UirDocument::fromArray($document)));
 }

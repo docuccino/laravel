@@ -12,7 +12,7 @@ use Docuccino\Core\Inference\ReturnSite;
 use Docuccino\Core\Inference\SourceLocation;
 use Docuccino\Core\Inference\TypeEngine;
 use Docuccino\Laravel\Config\DocumentConfigFactory;
-use Docuccino\Laravel\Pipeline\DocumentGenerator;
+use Docuccino\Laravel\Tests\Support\BundledBuild;
 use Docuccino\Laravel\Tests\Support\PageSizeTraceScript;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
 use Illuminate\Routing\Router;
@@ -86,7 +86,7 @@ it('emits the page-size document byte-identical to its committed golden', functi
     $raw['routes'] = ['include' => ['api/paged/*']];
 
     $config = app(DocumentConfigFactory::class)->make('page-size', $raw);
-    $emitted = (new UirEmitter)->emit(app(DocumentGenerator::class)->generate($config, app(TypeEngine::class))->document);
+    $emitted = (new UirEmitter)->emit(BundledBuild::generate($config)->document);
 
     assertGolden('workbench-page-size.uir.json', $emitted);
 

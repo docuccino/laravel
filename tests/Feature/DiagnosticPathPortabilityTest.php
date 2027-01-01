@@ -12,7 +12,7 @@ use Docuccino\Core\Inference\ActionAnalysis;
 use Docuccino\Core\Inference\TypeEngine;
 use Docuccino\Core\Tests\Support\StubTypeEngine;
 use Docuccino\Laravel\Facades\Docuccino;
-use Docuccino\Laravel\Integrations\InferredHandler\HandlerDeferralLog;
+use Docuccino\Laravel\Integrations\InferredHandler\HandlerDeferralReport;
 use Docuccino\Laravel\Pipeline\DocumentBuilder;
 use Docuccino\Laravel\Tests\Fixtures\TagNames\Admin\ReportController as AdminReportController;
 use Docuccino\Laravel\Tests\Fixtures\TagNames\Api\ReportController as ApiReportController;
@@ -199,7 +199,7 @@ it('publishes no machine path in the summary of what an exception handler could 
     // where the message is composed and cannot be at the tier. Seeding the log instead would prove
     // nothing — the pipeline empties it before the first route.
     bindStubEngine();
-    Docuccino::extend(new RouteNoteRecorder(HandlerDeferralLog::CHANNEL, base_path('bootstrap/app.php').'::closure@42', 'RuntimeException'));
+    Docuccino::extend(new RouteNoteRecorder(HandlerDeferralReport::CHANNEL, base_path('bootstrap/app.php').'::closure@42', 'RuntimeException'));
 
     $summaries = diagnosticsCoded(generateDocument()->diagnostics, 'inferred-handler.too-dynamic');
 
@@ -217,7 +217,7 @@ it('publishes no machine path in that summary on a WARM build either', function 
     $routes = static function (Router $router): void {
         $router->get('api/zz-noted', [ApiReportController::class, 'index']);
     };
-    Docuccino::extend(new RouteNoteRecorder(HandlerDeferralLog::CHANNEL, base_path('bootstrap/app.php').'::closure@42', 'RuntimeException'));
+    Docuccino::extend(new RouteNoteRecorder(HandlerDeferralReport::CHANNEL, base_path('bootstrap/app.php').'::closure@42', 'RuntimeException'));
 
     $warm = assertWarmEqualsCold($routes, $routes, static fn (): TypeEngine => WorkbenchEngine::make());
     $summaries = diagnosticsCoded($warm->diagnostics, 'inferred-handler.too-dynamic');
@@ -252,7 +252,7 @@ it('leaves a callback label that names no file exactly as it stands', function (
     // separators, a relative path's directories and a bare `::method` are not machine paths and must
     // survive whole, or the scrub costs the reader the name it was meant to protect.
     bindStubEngine();
-    Docuccino::extend(new RouteNoteRecorder(HandlerDeferralLog::CHANNEL, $label, 'RuntimeException'));
+    Docuccino::extend(new RouteNoteRecorder(HandlerDeferralReport::CHANNEL, $label, 'RuntimeException'));
 
     $summaries = diagnosticsCoded(generateDocument()->diagnostics, 'inferred-handler.too-dynamic');
 

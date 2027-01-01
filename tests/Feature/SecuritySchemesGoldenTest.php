@@ -5,7 +5,7 @@ declare(strict_types=1);
 use Docuccino\Core\Emit\UirEmitter;
 use Docuccino\Core\Inference\TypeEngine;
 use Docuccino\Laravel\Config\DocumentConfigFactory;
-use Docuccino\Laravel\Pipeline\DocumentGenerator;
+use Docuccino\Laravel\Tests\Support\BundledBuild;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
 
 /**
@@ -34,7 +34,7 @@ it('emits a secured document byte-identical to its committed golden', function (
     ];
 
     $config = app(DocumentConfigFactory::class)->make('secured', $raw);
-    $emitted = (new UirEmitter)->emit(app(DocumentGenerator::class)->generate($config, app(TypeEngine::class))->document);
+    $emitted = (new UirEmitter)->emit(BundledBuild::generate($config)->document);
 
     assertGolden('workbench-secured.uir.json', $emitted);
 });

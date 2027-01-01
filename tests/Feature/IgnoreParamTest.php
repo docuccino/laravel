@@ -295,12 +295,12 @@ it('escapes the two values it did not write into the location report', function 
  * the container's members, with the application's own rules requiring one member and nesting two below
  * another. Registered ad-hoc, so no committed golden churns.
  */
-function ignoredMembersDocument(): GenerationResult
+function ignoredMembersDocument(bool $again = false): GenerationResult
 {
     // One build for the whole family. The result is a value, and every caller only reads it, so the
     // routes and the engine instance are installed once rather than once per assertion.
     static $memo = null;
-    if ($memo instanceof GenerationResult) {
+    if ($memo instanceof GenerationResult && ! $again) {
         return $memo;
     }
 
@@ -434,7 +434,7 @@ it('says nothing where a bracketed ignore reached a member', function (string $p
  * committed golden churns.
  */
 it('emits the subtracted deepObject container and its diagnostics byte-identically', function (): void {
-    $result = ignoredMembersDocument();
+    $result = ignoredMembersDocument(again: true);
 
     assertGolden('workbench-ignored-members.uir.json', (new UirEmitter)->emit($result->document));
     assertGolden(

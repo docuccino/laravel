@@ -103,7 +103,7 @@ it('says the same warm, in workers and from the facts', function (): void {
         ->and(inWorkers(3, static fn (): string => (new UirEmitter)->emit($build()->document))[0])->toBe($cold);
 
     [$json, $direct] = BundledBuild::collect(build: $build);
-    expect(BundledBuild::from($json))->toBe($direct);
+    expect(BundledBuild::compiled($json))->toBe($direct);
 });
 
 it('documents the answer to a subclass and to the class itself where either may be thrown', function (): void {

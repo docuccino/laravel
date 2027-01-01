@@ -10,7 +10,7 @@ use Docuccino\Core\Extensions\Context\RouteDescriptor;
 use Docuccino\Core\Inference\TypeEngine;
 use Docuccino\Core\Pipeline\GenerationResult;
 use Docuccino\Laravel\Config\DocumentConfigFactory;
-use Docuccino\Laravel\Pipeline\DocumentGenerator;
+use Docuccino\Laravel\Tests\Support\BundledBuild;
 use Docuccino\Laravel\Tests\Support\CountingTypeEngine;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
 use Illuminate\Contracts\Http\Kernel as HttpKernelContract;
@@ -67,7 +67,7 @@ function inheritedBuild(): GenerationResult
     $raw = documentSettings('inherited');
     $config = app(DocumentConfigFactory::class)->make('inherited', $raw);
 
-    return app(DocumentGenerator::class)->generate($config, app(TypeEngine::class));
+    return BundledBuild::generate($config);
 }
 
 /** @return array<string, mixed> */

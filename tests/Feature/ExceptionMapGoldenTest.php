@@ -16,9 +16,7 @@ use Docuccino\Core\Inference\ThrowConfidence;
 use Docuccino\Core\Inference\ThrowDisposition;
 use Docuccino\Core\Inference\ThrownException;
 use Docuccino\Core\Inference\TypeEngine;
-use Docuccino\Core\Pipeline\GenerationResult;
 use Docuccino\Inference\PhpStan\Tests\Support\FixtureRunner;
-use Docuccino\Laravel\Tests\Support\BundledBuild;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -104,7 +102,6 @@ it('publishes each mapped throw as the exception it is translated to, byte-ident
     $document = emittedArray($warm);
 
     assertGolden('workbench-exception-map.uir.json', (new UirEmitter)->emit($warm->document));
-    BundledBuild::expectGolden('workbench-exception-map.uir.json', static fn (): GenerationResult => localityBuild($routes, $engine));
 
     $warned = array_values(array_filter(
         $warm->diagnostics,

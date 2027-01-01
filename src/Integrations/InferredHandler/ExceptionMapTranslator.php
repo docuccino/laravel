@@ -44,7 +44,7 @@ final class ExceptionMapTranslator implements ExceptionTranslator
 
         $ref = $mapping->ref($exception->exceptionFqcn);
         if ($ref === null) {
-            HandlerDeferralLog::recordMapping($context, $mapping->label, $exception->exceptionFqcn);
+            HandlerDeferralReport::recordMapping($context, $mapping->label, $exception->exceptionFqcn);
 
             return null;
         }
@@ -54,7 +54,7 @@ final class ExceptionMapTranslator implements ExceptionTranslator
 
         $outcomes = $this->outcomes($analysis, $mapping, $exception);
         if ($outcomes === null || count($outcomes) !== 1) {
-            HandlerDeferralLog::recordMapping($context, $ref->target(), $exception->exceptionFqcn);
+            HandlerDeferralReport::recordMapping($context, $ref->target(), $exception->exceptionFqcn);
 
             return null;
         }
@@ -102,7 +102,7 @@ final class ExceptionMapTranslator implements ExceptionTranslator
     private function noted(RouteContext $context, ExceptionMapping $mapping, ThrownException $exception, ThrownException $translated, ?string $target = null): ThrownException
     {
         if ($translated->httpStatusHint === null && FrameworkExceptionTable::match($translated->exceptionFqcn) === null) {
-            HandlerDeferralLog::recordMapping($context, $target ?? $mapping->label, $exception->exceptionFqcn);
+            HandlerDeferralReport::recordMapping($context, $target ?? $mapping->label, $exception->exceptionFqcn);
         }
 
         return $translated;

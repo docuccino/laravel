@@ -3,9 +3,11 @@
 declare(strict_types=1);
 
 use Docuccino\Core\Emit\UirEmitter;
+use Docuccino\Core\Inference\TypeEngine;
 use Docuccino\Laravel\Config\ConfiguredDocuments;
 use Docuccino\Laravel\Pipeline\DocumentBuilder;
 use Docuccino\Laravel\Tests\Support\BuildSettings;
+use Docuccino\Laravel\Tests\Support\BundledBuild;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
 
 /**
@@ -25,6 +27,9 @@ it('emits the no-configuration document byte-identical to its committed golden',
 
     $result = app(DocumentBuilder::class)->build('default', WorkbenchEngine::make());
 
+    // A second time, for its bundle.
+    app()->instance(TypeEngine::class, WorkbenchEngine::make());
+    BundledBuild::generate(app(DocumentBuilder::class)->config('default'));
     assertGolden('workbench-no-config.uir.json', (new UirEmitter)->emit($result->document));
 
     // Spot-checks over the emitted bytes, so a reader of this file can see what the lock is holding:

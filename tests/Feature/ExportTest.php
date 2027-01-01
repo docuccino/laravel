@@ -81,7 +81,7 @@ it('exports ids on every node but a reference, and still diffs by identity', fun
         $golden = 'workbench.openapi32.ids.json';
 
         if ($format === 'openapi-3.2') {
-            assertGolden($golden, $artifact);
+            assertGoldenAt(golden($golden), $artifact);
         } else {
             // Byte for byte, bar the two members that name the version.
             $expected = str_replace(

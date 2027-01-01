@@ -7,7 +7,7 @@ use Docuccino\Core\Inference\DType\ClassT;
 use Docuccino\Core\Inference\TraceVisitor;
 use Docuccino\Core\Inference\TypeEngine;
 use Docuccino\Laravel\Config\DocumentConfigFactory;
-use Docuccino\Laravel\Pipeline\DocumentGenerator;
+use Docuccino\Laravel\Tests\Support\BundledBuild;
 use Docuccino\Laravel\Tests\Support\TraceScript;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
 use Illuminate\Routing\Router;
@@ -77,7 +77,7 @@ function requestHeadersDocument(array $settings = [], bool $golden = false): arr
     $raw['routes'] = ['include' => ['api/orders', 'api/traced/*', 'api/pinned', 'api/quiet', 'api/notes/*', 'api/tenant-notes']];
 
     $config = app(DocumentConfigFactory::class)->make('request-headers', $raw);
-    $emitted = (new UirEmitter)->emit(app(DocumentGenerator::class)->generate($config, app(TypeEngine::class))->document);
+    $emitted = (new UirEmitter)->emit(BundledBuild::generate($config)->document);
 
     if ($golden) {
         assertGolden('workbench-request-headers.uir.json', $emitted);

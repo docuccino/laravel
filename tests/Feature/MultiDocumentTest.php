@@ -6,7 +6,7 @@ use Docuccino\Core\Document\UirDocument;
 use Docuccino\Core\Emit\UirEmitter;
 use Docuccino\Core\Inference\TypeEngine;
 use Docuccino\Laravel\Config\DocumentConfigFactory;
-use Docuccino\Laravel\Pipeline\DocumentGenerator;
+use Docuccino\Laravel\Tests\Support\BundledBuild;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
 use Illuminate\Routing\Router;
 use Workbench\App\Http\Controllers\AdminController;
@@ -44,7 +44,7 @@ function buildDocument(string $key): array
     $raw = documentSettings($key);
     $config = app(DocumentConfigFactory::class)->make($key, $raw);
 
-    return app(DocumentGenerator::class)->generate($config, app(TypeEngine::class))->document->toArray();
+    return BundledBuild::generate($config)->document->toArray();
 }
 
 it('cross-checks #[InDocs]: the admin route appears only in the admin document', function (): void {

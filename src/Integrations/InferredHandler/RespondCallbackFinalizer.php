@@ -39,7 +39,7 @@ final class RespondCallbackFinalizer implements ErrorResponseFinalizer
             // Registered but nowhere to read: every error this route renders may be rewritten, unread.
             $unlocated = $this->reflector->respondUnlocated();
             if ($unlocated !== null) {
-                HandlerDeferralLog::record($context, $unlocated, $exception->exceptionFqcn);
+                HandlerDeferralReport::record($context, $unlocated, $exception->exceptionFqcn);
             }
 
             return Finalization::Keeps;
@@ -53,7 +53,7 @@ final class RespondCallbackFinalizer implements ErrorResponseFinalizer
         // A replacement withdraws the notes rendering left, and this one with them — so it is written with
         // the replacement instead ({@see responses()}).
         if ($plan['unread'] && $plan['finalization'] !== Finalization::Replaces) {
-            HandlerDeferralLog::record($context, $plan['target'], $exception->exceptionFqcn);
+            HandlerDeferralReport::record($context, $plan['target'], $exception->exceptionFqcn);
         }
 
         return $plan['finalization'];
@@ -75,7 +75,7 @@ final class RespondCallbackFinalizer implements ErrorResponseFinalizer
         HandlerResponseBuilder::reportIllegalNames(new ActionAnalysis(returns: $plan['rewrites']), $context, $components);
 
         if ($plan['unread'] && $plan['finalization'] === Finalization::Replaces) {
-            HandlerDeferralLog::record($context, $plan['target'], $exception->exceptionFqcn);
+            HandlerDeferralReport::record($context, $plan['target'], $exception->exceptionFqcn);
         }
 
         if ($plan['rewrites'] === []) {
@@ -110,7 +110,7 @@ final class RespondCallbackFinalizer implements ErrorResponseFinalizer
 
         $draft = $this->unsaid($status);
         $draft->content('application/json');
-        HandlerDeferralLog::record($context, $target, $exception->exceptionFqcn);
+        HandlerDeferralReport::record($context, $target, $exception->exceptionFqcn);
 
         return $draft;
     }

@@ -24,7 +24,7 @@ use Docuccino\Core\Inference\ThrownException;
 use Docuccino\Core\Inference\TypeEngine;
 use Docuccino\Core\Patch\Contribution;
 use Docuccino\Laravel\Exceptions\DefaultExceptionToResponse;
-use Docuccino\Laravel\Integrations\InferredHandler\HandlerDeferralLog;
+use Docuccino\Laravel\Integrations\InferredHandler\HandlerDeferralReport;
 use Docuccino\Laravel\Integrations\InferredHandler\InferredHandlerExceptionToResponse;
 use Docuccino\Laravel\Integrations\RateLimit\RateLimitResponsesExtension;
 use Docuccino\Laravel\Integrations\Support\AppRenderedErrors;
@@ -510,7 +510,7 @@ it('leaves no route note behind when the chain answer is discarded, and keeps th
     // Anti-vacuity: the same consultation really does write both notes, so the emptiness above is a
     // rollback rather than a route nothing ever recorded anything on.
     expect($discarded['notes'])->toBe([])
-        ->and(array_keys($used['notes']))->toBe([AppRenderedErrors::CHANNEL, HandlerDeferralLog::CHANNEL]);
+        ->and(array_keys($used['notes']))->toBe([AppRenderedErrors::CHANNEL, HandlerDeferralReport::CHANNEL]);
 });
 
 it('falls back to the stock body when the chain answer cannot be read', function (?Closure $build): void {

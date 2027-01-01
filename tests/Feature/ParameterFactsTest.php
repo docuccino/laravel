@@ -3,7 +3,6 @@
 declare(strict_types=1);
 
 use Docuccino\Core\Draft\OperationDraft;
-use Docuccino\Core\Emit\UirEmitter;
 use Docuccino\Core\Facts\FactReader;
 use Docuccino\Core\Facts\ValueReader;
 use Docuccino\Core\Inference\ActionAnalysis;
@@ -11,7 +10,6 @@ use Docuccino\Core\Inference\DType\ClassT;
 use Docuccino\Core\Inference\ReturnSite;
 use Docuccino\Core\Inference\SourceLocation;
 use Docuccino\Core\Inference\TypeEngine;
-use Docuccino\Core\Pipeline\GenerationResult;
 use Docuccino\Laravel\Facades\Docuccino;
 use Docuccino\Laravel\Tests\Fixtures\ApiResources\ArticleJsonApiResource;
 use Docuccino\Laravel\Tests\Fixtures\ApiResources\ArticleResource;
@@ -147,7 +145,7 @@ it('builds the same document from its facts, cold, warm and in parallel', functi
     'read off a request' => ['headers'],
 ]);
 
-/** Without this the test above would pass on a stand-in that ignored what it was given. */
+/** Without this the test above would pass if what the bundle says were ignored. */
 it('builds another document from a bundle with none of the facts', function (string $key, string $producer): void {
     [$json, $direct] = BundledBuild::collect($key);
     $bundle = json_decode($json);
@@ -158,11 +156,8 @@ it('builds another document from a bundle with none of the facts', function (str
         $operation->facts = $kept;
     }
 
-    // A path parameter that nothing requires any more is a problem, so none is looked for.
-    BundledBuild::standIn(BundledBuild::read((string) json_encode($bundle), $key));
-
     expect($taken)->toBeGreaterThan(0)
-        ->and((new UirEmitter)->emit(generateDocument(key: $key)->document))->not->toBe($direct[0]);
+        ->and(BundledBuild::compiled((string) json_encode($bundle), $key)[0])->not->toBe($direct[0]);
 })->with([
     'found of a binding or a constraint' => ['path', 'inference'],
     'found of the path alone' => ['path', 'fallback'],
@@ -175,9 +170,8 @@ it('builds another document from a bundle with none of the facts', function (str
 
 /** The first declaration of a part is the one published, and the trail lists what it overruled as it was written. */
 it('keeps what a class says beneath what its action says', function (): void {
-    // Both written before either is read back, since reading one stands in for whatever finds the parameters.
     $bundles = ['plain' => BundledBuild::collect('declared')[0], 'objects' => BundledBuild::collect('objects')[0]];
-    $both = static fn (string $key, string $filter): array => paramsByName(json_decode(BundledBuild::from($bundles[$filter], $key)[0], true)['paths']["/api/declared/{$filter}/both"]['get']);
+    $both = static fn (string $key, string $filter): array => paramsByName(json_decode(BundledBuild::compiled($bundles[$filter], $key)[0], true)['paths']["/api/declared/{$filter}/both"]['get']);
     $plain = $both('declared', 'plain');
     $objects = $both('objects', 'objects');
     $overrode = static fn (array $of): array => array_map(
@@ -201,7 +195,7 @@ it('keeps what a class says beneath what its action says', function (): void {
 /** What replaces an object takes its members away, and leaves standing which of them the author requires. */
 it('lets an object declared after its members replace them', function (string $action, array $schema): void {
     [$json, $direct] = BundledBuild::collect('objects');
-    foreach ([$direct[0], BundledBuild::from($json, 'objects')[0]] as $document) {
+    foreach ([$direct[0], BundledBuild::compiled($json, 'objects')[0]] as $document) {
         $filter = paramsByName(json_decode($document, true)['paths']["/api/declared/objects/{$action}"]['get'])['filter']['schema'];
         unset($filter['x-docuccino'], $filter['properties']['status']['x-docuccino']);
 
@@ -215,7 +209,7 @@ it('lets an object declared after its members replace them', function (string $a
 ]);
 
 it('keeps what was found first over a rule found later, and its default where the rule refuses it', function (): void {
-    $paths = json_decode(BundledBuild::from(BundledBuild::collect('found')[0], 'found')[0], true)['paths'];
+    $paths = json_decode(BundledBuild::compiled(BundledBuild::collect('found')[0], 'found')[0], true)['paths'];
     $of = static fn (string $action): array => paramsByName($paths["/api/found/{$action}"]['get']);
     $overrode = static fn (array $parameter): array => array_column($parameter['x-docuccino']['provenance'][0]['overrode'], 'field');
 
@@ -235,7 +229,7 @@ it('keeps what was found first over a rule found later, and its default where th
 /** What is taken away is gone from the facts, so stating them again in order makes the same parameters. */
 it('makes the same parameters from the facts an operation is left with', function (): void {
     $directory = fragmentCacheDir('parameter-facts');
-    BundledBuild::types(static fn (): GenerationResult => generateDocument(key: 'declared'));
+    generateDocument(key: 'declared');
     $replayed = [];
     foreach (glob($directory.'/*.json') ?: [] as $file) {
         $fragment = json_decode((string) file_get_contents($file), true)['fragment'];

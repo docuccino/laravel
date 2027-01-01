@@ -6,8 +6,8 @@ use Docuccino\Core\Document\UirDocument;
 use Docuccino\Core\Emit\UirEmitter;
 use Docuccino\Core\Inference\TypeEngine;
 use Docuccino\Laravel\Config\DocumentConfigFactory;
-use Docuccino\Laravel\Pipeline\DocumentGenerator;
 use Docuccino\Laravel\Tests\Fixtures\Middleware\ApplicationAuthenticate;
+use Docuccino\Laravel\Tests\Support\BundledBuild;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
 use Illuminate\Auth\Middleware\Authenticate;
 use Illuminate\Routing\Router;
@@ -93,7 +93,7 @@ it('emits the Wave-D auth document byte-identical to its golden', function (): v
     /** @var array<string, mixed> $raw */
     $raw = documentSettings('wave-d-auth');
     $config = app(DocumentConfigFactory::class)->make('wave-d-auth', $raw);
-    $document = app(DocumentGenerator::class)->generate($config, app(TypeEngine::class))->document->toArray();
+    $document = BundledBuild::generate($config)->document->toArray();
 
     assertGolden('workbench-auth.uir.json', (new UirEmitter)->emit(UirDocument::fromArray($document)));
 });

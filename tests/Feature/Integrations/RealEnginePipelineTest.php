@@ -10,7 +10,7 @@ use Docuccino\Core\Inference\TypeEngine;
 use Docuccino\Core\Tests\Support\StubTypeEngine;
 use Docuccino\Inference\PhpStan\Tests\Support\FixtureRunner;
 use Docuccino\Laravel\Config\DocumentConfigFactory;
-use Docuccino\Laravel\Pipeline\DocumentGenerator;
+use Docuccino\Laravel\Tests\Support\BundledBuild;
 
 /**
  * Real-engine pipeline smoke (design §5 / §8): the actual inference-phpstan engine analyses a
@@ -52,7 +52,8 @@ it('unwraps a real JsonResponse<payload> into the emitted response schema', func
     /** @var array<string, mixed> $raw */
     $raw = documentSettings();
     $config = app(DocumentConfigFactory::class)->make('default', $raw);
-    $document = app(DocumentGenerator::class)->generate($config, $engine)->document->toArray();
+    $document = BundledBuild::generate($config)->document->toArray();
+    BundledBuild::holdLast();
 
     $schema = $document['paths']['/api/forms']['get']['responses']['200']['content']['application/json']['schema'] ?? null;
 

@@ -148,7 +148,7 @@ it('builds the same document from its facts', function () use ($document): void 
     $document();
     [$json, $direct] = BundledBuild::collect();
 
-    expect($direct[0])->toContain('in-transit')->and(BundledBuild::from($json))->toBe($direct)->and(BundledBuild::compiled($json))->toBe($direct);
+    expect($direct[0])->toContain('in-transit')->and(BundledBuild::compiled($json))->toBe($direct);
 });
 
 it('answers from the cache as from nothing, and keys it by the files the lists are in', function () use ($document): void {

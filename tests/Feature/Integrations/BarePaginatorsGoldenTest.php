@@ -15,10 +15,8 @@ use Docuccino\Core\Inference\PropertyMetadata;
 use Docuccino\Core\Inference\ReturnSite;
 use Docuccino\Core\Inference\SourceLocation;
 use Docuccino\Core\Inference\TypeEngine;
-use Docuccino\Core\Pipeline\GenerationResult;
 use Docuccino\Laravel\Tests\Fixtures\Pagination\BarePagesController;
 use Docuccino\Laravel\Tests\Fixtures\SpatieData\AuthorData;
-use Docuccino\Laravel\Tests\Support\BundledBuild;
 use Docuccino\Laravel\Tests\Support\PaginationEngine;
 use Docuccino\Laravel\Tests\Support\TraceScript;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
@@ -71,10 +69,4 @@ it('emits the pages paginators send byte-identically to their committed golden',
     bootLaravelData('data');
 
     assertGolden('bare-paginators.uir.json', (new UirEmitter)->emit(localityBuild($routes, $engine)->document));
-});
-
-it('publishes the same from a bundle', function () use ($engine, $routes): void {
-    bootLaravelData('data');
-
-    BundledBuild::expectGolden('bare-paginators.uir.json', static fn (): GenerationResult => localityBuild($routes, $engine));
 });

@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use Docuccino\Core\Emit\UirEmitter;
 use Docuccino\Core\Inference\ActionAnalysis;
 use Docuccino\Core\Inference\DType\ArrayShapeField;
 use Docuccino\Core\Inference\DType\ArrayShapeT;
@@ -11,7 +10,6 @@ use Docuccino\Core\Inference\DType\LiteralT;
 use Docuccino\Core\Inference\ReturnSite;
 use Docuccino\Core\Inference\SourceLocation;
 use Docuccino\Core\Inference\TypeEngine;
-use Docuccino\Core\Pipeline\GenerationResult;
 use Docuccino\Laravel\Integrations\QueryBuilder\QueryBuilderConfig;
 use Docuccino\Laravel\Integrations\QueryBuilder\QueryBuilderParametersExtension;
 use Docuccino\Laravel\Tests\Fixtures\QueryBuilder\StatedListController;
@@ -77,7 +75,7 @@ it('builds the same document from its facts under other settings of the package'
     app()->bind(QueryBuilderParametersExtension::class, static fn (): QueryBuilderParametersExtension => new QueryBuilderParametersExtension(QueryBuilderConfig::fromArray($settings, $major)));
     [$json, $direct] = BundledBuild::collect($key);
 
-    expect(BundledBuild::from($json, $key))->toBe($direct);
+    expect(BundledBuild::compiled($json, $key))->toBe($direct);
 })->with(['bracketed', 'deepObject'])->with([
     'names of its own' => [['parameters' => ['filter' => 'where', 'sort' => 'order', 'include' => 'with', 'fields' => 'only']], 7],
     'no names at all' => [['parameters' => ['filter' => null]], 7],
@@ -86,16 +84,15 @@ it('builds the same document from its facts under other settings of the package'
     'an older release, which reads another grammar' => [['delimiter' => ','], 6],
 ]);
 
-/** Without this the tests above would pass on a stand-in that ignored what it was given. */
+/** Without this the tests above would pass if what the bundle says were ignored. */
 it('builds another document from a bundle with none of the facts', function (string $key): void {
     [$json, $direct] = BundledBuild::collect($key);
     $bundle = json_decode($json);
     foreach ($bundle->operations as $operation) {
         $operation->facts = array_values(array_filter($operation->facts, static fn (stdClass $fact): bool => $fact->producer !== 'integration:query-builder'));
     }
-    BundledBuild::standIn(BundledBuild::read((string) json_encode($bundle), $key));
 
-    expect((new UirEmitter)->emit(generateDocument(key: $key)->document))->not->toBe($direct[0]);
+    expect(BundledBuild::compiled((string) json_encode($bundle), $key)[0])->not->toBe($direct[0]);
 })->with(['bracketed', 'deepObject']);
 
 /** How a document puts the members of a parameter together is its own business, so no fact may differ by it. */
@@ -149,10 +146,10 @@ it('states a list as the values a request may send, and leaves it open where one
 /** A name that is ignored comes back from a replay of the facts unless what was stated of it goes too. */
 it('takes an ignored filter away and its facts with it', function (string $key, array $published) use ($parameters): void {
     [$json, $direct] = BundledBuild::collect($key);
-    expect(BundledBuild::from($json, $key)[0])->toBe($direct[0]);
+    expect(BundledBuild::compiled($json, $key)[0])->toBe($direct[0]);
 
     $directory = fragmentCacheDir('query-builder-facts');
-    BundledBuild::types(static fn (): GenerationResult => generateDocument(key: $key));
+    generateDocument(key: $key);
     $facts = [];
     foreach (glob($directory.'/*.json') ?: [] as $file) {
         $fragment = json_decode((string) file_get_contents($file), true)['fragment'];

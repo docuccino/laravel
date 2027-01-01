@@ -3,9 +3,7 @@
 declare(strict_types=1);
 
 use Docuccino\Core\Emit\UirEmitter;
-use Docuccino\Core\Pipeline\GenerationResult;
 use Docuccino\Laravel\Config\BuildConfig;
-use Docuccino\Laravel\Tests\Support\BundledBuild;
 use Illuminate\Routing\Router;
 use Workbench\App\Http\Controllers\BindingController;
 use Workbench\App\Http\Controllers\DescribedBindingController;
@@ -337,8 +335,4 @@ it('serves a warm build the same bytes and diagnostics as a cold one', function 
     $warm = assertWarmEqualsCold(bindingFactRoutes(), bindingFactRoutes());
 
     assertGolden('workbench-route-bindings.uir.json', (new UirEmitter)->emit($warm->document));
-});
-
-it('publishes the golden bindings from the facts and the types of a bundle', function (): void {
-    BundledBuild::expectGolden('workbench-route-bindings.uir.json', static fn (): GenerationResult => localityBuild(bindingFactRoutes()));
 });

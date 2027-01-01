@@ -96,12 +96,6 @@ function publicExtensionSurface(): array
         'Docuccino\Core\Extensions\Validation\ValidationRule',
         'Docuccino\Core\Extensions\Context',
         'Docuccino\Core\Extensions\Ordering',
-        // The document draft handed to DocumentTransformer::transform() — already public surface (it's
-        // that contract's parameter type, and not @internal). An integration contributing a
-        // whole-document diagnostic (the inferred-handler render-callback skip report) implements the
-        // contract and so references it. This widening was signed off by the maintainer; allow-list
-        // entries are never added without that.
-        'Docuccino\Core\Extensions\Document\UirDocumentDraft',
         'Docuccino\Core\Draft',
         'Docuccino\Core\Inference',
         // Patch is allow-listed per class too: it holds @internal classes (PatchGuard, FieldState) the

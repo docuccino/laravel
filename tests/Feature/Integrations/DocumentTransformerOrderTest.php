@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 use Docuccino\Core\Extensions\BuiltIn\SharedErrorResponses;
 use Docuccino\Core\Extensions\Context\DocumentConfig;
-use Docuccino\Laravel\Integrations\InferredHandler\HandlerDeferralSummaryTransformer;
-use Docuccino\Laravel\Integrations\InferredHandler\RenderCallbackSkipTransformer;
-use Docuccino\Laravel\Integrations\Sanctum\SanctumCookieReport;
 use Docuccino\Laravel\Registry\DefaultExtensions;
 use Docuccino\Laravel\Registry\ExtensionRegistry;
 
@@ -36,15 +33,8 @@ it('runs the document lints last, whatever else is registered', function () use 
     expect(array_slice($order(), -count($lints)))->toBe($lints);
 });
 
-it('runs the one transformer that changes bytes before them, and the FQCN tie-break does not', function () use ($order): void {
+it('runs the one transformer that changes bytes before them', function () use ($order): void {
     $before = array_slice($order(), 0, -count(shippedLints()));
 
-    // Docuccino\Laravel\… sorts after Docuccino\Core\Lint\…, so on the priority tie these three ran
-    // last and the pin is what moves them: an FQCN is not an ordering contract.
-    expect($before)->toContain(
-        SharedErrorResponses::class,
-        HandlerDeferralSummaryTransformer::class,
-        RenderCallbackSkipTransformer::class,
-        SanctumCookieReport::class,
-    );
+    expect($before)->toContain(SharedErrorResponses::class);
 });

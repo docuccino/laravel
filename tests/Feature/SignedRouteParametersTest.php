@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use Docuccino\Core\Document\UirDocument;
 use Docuccino\Core\Emit\UirEmitter;
-use Docuccino\Core\Extensions\Contracts\OperationPhase;
 use Docuccino\Core\Facts\Fact;
 use Docuccino\Core\Facts\FactsBundle;
 use Docuccino\Core\Facts\ParameterFact;
@@ -15,14 +14,7 @@ use Docuccino\Core\Inference\DType\ScalarT;
 use Docuccino\Core\Inference\ReturnSite;
 use Docuccino\Core\Inference\SourceLocation;
 use Docuccino\Core\Inference\TypeEngine;
-use Docuccino\Core\Pipeline\GenerationResult;
-use Docuccino\Laravel\Extensions\AttributeParametersExtension;
-use Docuccino\Laravel\Extensions\PathParametersExtension;
-use Docuccino\Laravel\Integrations\QueryBuilder\QueryBuilderParametersExtension;
 use Docuccino\Laravel\Tests\Support\BundledBuild;
-use Docuccino\Laravel\Tests\Support\BundledParametersExtension;
-use Docuccino\Laravel\Tests\Support\BundledPathExtension;
-use Docuccino\Laravel\Tests\Support\BundledQueryBuilderExtension;
 use Docuccino\Laravel\Tests\Support\CountingTypeEngine;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
 use Illuminate\Http\Middleware\ValidatePostSize;
@@ -209,7 +201,7 @@ it('serves a warm build equal to the cold one and re-reads the route whose alias
 /** What an action takes away is gone from its facts too, or a document built from them would have it back. */
 it('keeps the facts each operation publishes, and none it ignores', function (): void {
     $directory = fragmentCacheDir('signed-fragments');
-    BundledBuild::types(static fn (): GenerationResult => generateDocument(key: 'signed'));
+    generateDocument(key: 'signed');
 
     $names = [];
     foreach (glob($directory.'/*.json') ?: [] as $file) {
@@ -228,29 +220,23 @@ it('builds the same document from its facts written down and read back', functio
     [$json, $direct] = BundledBuild::collect($key);
 
     expect(substr_count($json, '"fact":"parameter"'))->toBeGreaterThanOrEqual(2)
-        ->and(BundledBuild::from($json, $key))->toBe($direct);
+        ->and(BundledBuild::compiled($json, $key))->toBe($direct);
 })->with(['the signed links' => ['signed'], 'the workbench' => ['default']]);
 
-it('publishes the golden document from a bundle', function (): void {
-    [$json] = BundledBuild::collect('signed');
-
-    assertGolden('workbench-signed-links.uir.json', BundledBuild::from($json, 'signed')[0]);
-});
-
-/** Without this the two tests above would pass on a stand-in that ignored what it was given. */
+/** Without this the two tests above would pass if what the bundle says were ignored. */
 it('builds another document from another bundle', function (Closure $change): void {
     [$json, $direct] = BundledBuild::collect('signed');
     $bundle = json_decode($json);
-    $signed = static fn (stdClass $fact): bool => $fact->producer === 'integration:signed-url';
+    $signed = static fn (stdClass $fact): bool => $fact->producer === 'integration:signed-url' && $fact->fact === 'parameter';
     foreach ($bundle->operations as $operation) {
         $facts = array_values(array_filter($operation->facts, $signed));
-        if ($facts !== []) {
+        if (count($facts) > 1) {
             $change($facts);
             $operation->facts = [...array_filter($operation->facts, static fn (stdClass $fact): bool => ! $signed($fact)), ...$facts];
         }
     }
 
-    expect(BundledBuild::from((string) json_encode($bundle), 'signed')[0])->not->toBe($direct[0]);
+    expect(BundledBuild::compiled((string) json_encode($bundle), 'signed')[0])->not->toBe($direct[0]);
 })->with([
     'with no facts' => [function (array &$facts): void {
         $facts = [];
@@ -265,19 +251,6 @@ it('builds another document from another bundle', function (Closure $change): vo
     'with another layer' => [fn (array $facts) => $facts[0]->layer = 'docblock'],
     'with another source' => [fn (array $facts) => $facts[0]->source->line = 1],
 ]);
-
-/** Extensions at one layer are first come, first served, so a stand-in run elsewhere would prove less. */
-it('runs each stand-in where the extensions it replaces start, and nothing that writes between them', function (): void {
-    [$direct, $after] = operationExtensionsBesideStandIns('signed', OperationPhase::Parameters);
-
-    // The Query Builder's 400 is not a fact yet, so it has a stand-in of its own.
-    expect(array_slice($direct, 0, 3))->toBe([PathParametersExtension::class, QueryBuilderParametersExtension::class, AttributeParametersExtension::class])
-        ->and($after)->toBe([
-            BundledPathExtension::class,
-            BundledQueryBuilderExtension::class,
-            ...array_fill(0, count($direct) - 2, BundledParametersExtension::class),
-        ]);
-});
 
 it('gives each host and method of one path its own facts', function (): void {
     /** @var Router $router */
@@ -300,7 +273,7 @@ it('gives each host and method of one path its own facts', function (): void {
         ->and($names('GET', '/api/signed-hosts/{token}', 'open.example.com'))->toBe([])
         ->and($names('GET', '/api/signed-methods/{token}'))->toBe(['signature', 'expires'])
         ->and($names('POST', '/api/signed-methods/{token}'))->toBe([])
-        ->and(BundledBuild::from($json, 'shared'))->toBe($direct);
+        ->and(BundledBuild::compiled($json, 'shared'))->toBe($direct);
 });
 
 /** One host only: where two share a path the document publishes one of them, which need not be the signed one. */
@@ -317,9 +290,9 @@ it('publishes a host-bound route\'s parameters from the facts of that host', fun
     $hostless = str_replace('"host":"signed.example.com",', '', $json);
 
     expect($direct[0])->toContain('"signature"')
-        ->and(BundledBuild::from($json, 'bound'))->toBe($direct)
+        ->and(BundledBuild::compiled($json, 'bound'))->toBe($direct)
         ->and($hostless)->not->toBe($json)
-        ->and(BundledBuild::from($hostless, 'bound')[0])->not->toBe($direct[0]);
+        ->and(BundledBuild::compiled($hostless, 'bound')[0])->not->toBe($direct[0]);
 });
 
 it('writes a bundle the draft schema accepts', function (string $key): void {

@@ -15,7 +15,7 @@ use Docuccino\Core\Inference\ThrowDisposition;
 use Docuccino\Core\Inference\ThrownException;
 use Docuccino\Core\Packs\PackMiddleware;
 use Docuccino\Laravel\Exceptions\DefaultExceptionToResponse;
-use Docuccino\Laravel\Integrations\InferredHandler\HandlerDeferralLog;
+use Docuccino\Laravel\Integrations\InferredHandler\HandlerDeferralReport;
 use Docuccino\Laravel\Integrations\Support\FrameworkExceptionTable;
 use Illuminate\Auth\Middleware\Authenticate;
 use Illuminate\Auth\Middleware\AuthenticateWithBasicAuth;
@@ -214,6 +214,6 @@ final class RouteAuthentication
     {
         return $throw->httpStatusHint === null
             ? $mapped->draft->statusIsUnplaced()
-            : $throw->httpStatusHint === 500 && $mapped->mapper instanceof DefaultExceptionToResponse && in_array($throw->exceptionFqcn, array_merge(...array_values($context->notes()->all()[HandlerDeferralLog::CHANNEL] ?? [])), true);
+            : $throw->httpStatusHint === 500 && $mapped->mapper instanceof DefaultExceptionToResponse && in_array($throw->exceptionFqcn, array_merge(...array_values($context->notes()->all()[HandlerDeferralReport::CHANNEL] ?? [])), true);
     }
 }

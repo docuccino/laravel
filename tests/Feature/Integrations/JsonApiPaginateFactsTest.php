@@ -41,7 +41,7 @@ it('builds the same document from its pagination facts written down and read bac
 
     expect(array_column($facts, 'name'))->toBe([...$names, ...$names, ...$names])
         ->and((new Validator)->validate(json_decode($json), $schema)->isValid())->toBeTrue()
-        ->and(BundledBuild::from($json))->toBe($direct);
+        ->and(BundledBuild::compiled($json))->toBe($direct);
 })->with([
     'by number' => [[], ['page[number]', 'page[size]']],
     'by number, with no total' => [['use_simple_pagination' => true], ['page[number]', 'page[size]']],
@@ -52,17 +52,13 @@ it('builds the same document from its pagination facts written down and read bac
     'in the application\'s own sizes' => [['default_size' => 5, 'max_results' => 7], ['page[number]', 'page[size]']],
 ]);
 
-it('publishes the golden page sizes from a bundle', function (): void {
-    assertGolden('page-size-bounds.uir.json', BundledBuild::from(BundledBuild::collect()[0])[0]);
-});
-
-/** Without this the two tests above would pass on a stand-in that ignored what it was given. */
+/** Without this the two tests above would pass if what the bundle says were ignored. */
 it('builds another document from another bundle', function (Closure $change): void {
     [$json, $direct] = BundledBuild::collect();
     $bundle = json_decode($json);
     $change($bundle->operations[0]);
 
-    expect(BundledBuild::from((string) json_encode($bundle))[0])->not->toBe($direct[0]);
+    expect(BundledBuild::compiled((string) json_encode($bundle))[0])->not->toBe($direct[0]);
 })->with([
     'with no facts' => [fn (stdClass $operation) => $operation->facts = []],
     'with one fact fewer' => [fn (stdClass $operation) => array_shift($operation->facts)],
@@ -83,5 +79,5 @@ it('carries the finder\'s own report of a config it could not read', function ()
     [$json, $direct] = BundledBuild::collect();
 
     expect(array_count_values(array_column($direct[1], 'code'))['json-api-paginate.default-config'] ?? 0)->toBe(3)
-        ->and(BundledBuild::from($json))->toBe($direct);
+        ->and(BundledBuild::compiled($json))->toBe($direct);
 });

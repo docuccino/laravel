@@ -40,7 +40,6 @@ use Docuccino\Laravel\Tests\Fixtures\DeclaredErrors\RequestDescribedException;
 use Docuccino\Laravel\Tests\Fixtures\DeclaredErrors\ThingMissingException;
 use Docuccino\Laravel\Tests\Fixtures\DeclaredErrors\UndeclaredException;
 use Docuccino\Laravel\Tests\Fixtures\DeclaredErrors\ValidationFailedException;
-use Docuccino\Laravel\Tests\Support\BundledBuild;
 use Docuccino\Laravel\Tests\Support\CountingTypeEngine;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
 use Illuminate\Routing\Router;
@@ -1267,5 +1266,4 @@ it('byte-locks a document whose error components say what they are', function ()
         ->and(describedComponent($document, 'DescribedFailure'))->toBe('The request could not be completed.');
 
     assertGolden('workbench-described-error.uir.json', (new UirEmitter)->emit($warm->document));
-    BundledBuild::expectGolden('workbench-described-error.uir.json', static fn (): GenerationResult => localityBuild(declaringRoutes('first', 'second', 'third', 'fourth'), $engine));
 });

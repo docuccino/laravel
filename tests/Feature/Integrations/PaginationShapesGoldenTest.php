@@ -11,11 +11,9 @@ use Docuccino\Core\Inference\PropertyMetadata;
 use Docuccino\Core\Inference\ReturnSite;
 use Docuccino\Core\Inference\SourceLocation;
 use Docuccino\Core\Inference\TypeEngine;
-use Docuccino\Core\Pipeline\GenerationResult;
 use Docuccino\Laravel\Tests\Fixtures\Pagination\PagesController;
 use Docuccino\Laravel\Tests\Fixtures\SpatieData\AuthorData;
 use Docuccino\Laravel\Tests\Fixtures\SpatieData\PaginatedCollectionController;
-use Docuccino\Laravel\Tests\Support\BundledBuild;
 use Docuccino\Laravel\Tests\Support\PaginationEngine;
 use Docuccino\Laravel\Tests\Support\TraceScript;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
@@ -109,10 +107,4 @@ it('emits every paginated shape byte-identically to its committed golden', funct
     // document says about one is the author's to write and this change never puts words there.
     expect($schemas['AuthorData'])->not->toHaveKey('description')
         ->and($schemas['ArticleResource'])->not->toHaveKey('description');
-});
-
-it('publishes the same from a bundle', function () use ($engine, $routes): void {
-    bootLaravelData('data');
-
-    BundledBuild::expectGolden('pagination-shapes.uir.json', static fn (): GenerationResult => localityBuild($routes, $engine));
 });
