@@ -35,6 +35,7 @@ final class QueryBuilderIntegration
     {
         return [
             QueryBuilderParametersExtension::class,
+            SparseFieldsetResponsesExtension::class,
             // The report about what the filters ended up published as, which only a finalize pass can
             // make truthfully — see {@see QueryBuilderUntypedFilterExtension}.
             QueryBuilderUntypedFilterExtension::class,

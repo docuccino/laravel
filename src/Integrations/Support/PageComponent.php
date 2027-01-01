@@ -81,6 +81,12 @@ final class PageComponent
         return (self::KINDS[$kind] ?? self::KINDS['length'])['description'];
     }
 
+    /** Whether a facet of an identity is a page of what it identifies. */
+    public static function isPage(string $facet): bool
+    {
+        return in_array($facet, [...array_column(self::KINDS, 'facet'), ...array_column(self::KINDS, 'bare')], true);
+    }
+
     /**
      * The `{"$ref": …}` a paginated body may point at instead of carrying `$envelope`, or null when
      * the envelope has to stay inline.

@@ -90,6 +90,7 @@ final class QueryBuilderParametersExtension implements OperationExtension
         $context->recordDependencyFiles($visitor->dependencyFiles());
 
         $facts = $visitor->facts;
+        SparseFieldsets::record($context, $facts);
         if ($facts->isEmpty()) {
             $this->reportUnresolved($facts, $context);
             if ($facts->declared !== []) {

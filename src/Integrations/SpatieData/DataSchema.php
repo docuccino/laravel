@@ -10,6 +10,7 @@ use Docuccino\Core\Extensions\Contracts\TypeToSchema;
 use Docuccino\Core\Extensions\Ordering\ExtensionOrder;
 use Docuccino\Core\Extensions\Ordering\Priorities;
 use Docuccino\Core\Extensions\Schema\ComponentHoist;
+use Docuccino\Core\Extensions\Schema\ComponentRegistry;
 use Docuccino\Core\Extensions\Schema\DeclarationFiles;
 use Docuccino\Core\Extensions\Schema\DocumentedExamples;
 use Docuccino\Core\Extensions\Schema\MockHints;
@@ -58,6 +59,9 @@ use Docuccino\Laravel\Integrations\Support\SpatieDataEnvelope;
 #[ExtensionOrder(priority: Priorities::EARLY)]
 final class DataSchema implements TypeToSchema
 {
+    /** Whether the object being built leaves members out, as `only('author.name')` has one below it do too. */
+    private bool $isLeavingOut = false;
+
     private readonly NestedCollectionWrap $nestedWrap;
 
     private readonly WrittenDate $dates;
@@ -180,7 +184,12 @@ final class DataSchema implements TypeToSchema
             return new SchemaResult(['type' => 'object'], 0.4);
         }
 
-        return $this->hoist->hoist($context, $fqcn, function () use ($fqcn, $facts, $metadata, $context): array {
+        // Published beside the class's own component, which still says what every other route sends.
+        $published = $this->published($fqcn, $context);
+        $leavesOut = $this->isLeavingOut || WrittenWrap::leavesOut($type, $published) || ($context->atRoot() && $this->lessOnRequest($fqcn));
+        $schemaId = $leavesOut ? SchemaIdentity::publishedId($fqcn, ComponentRegistry::SPARSE) : $facts['schemaId'];
+
+        $build = function () use ($fqcn, $metadata, $context, $leavesOut, $published): array {
             $properties = [];
             $required = [];
             $keys = [];
@@ -191,7 +200,7 @@ final class DataSchema implements TypeToSchema
             foreach ($metadata->properties as $property) {
                 $considered[] = $property->name;
 
-                if (in_array($property->name, $facts['hidden'], true) || $this->reflector->isPropertyHidden($fqcn, $property->name)) {
+                if (! in_array($property->name, $published, true)) {
                     continue;
                 }
 
@@ -225,7 +234,7 @@ final class DataSchema implements TypeToSchema
             }
 
             $object = ['type' => 'object', 'properties' => $properties];
-            if ($required !== []) {
+            if ($required !== [] && ! $leavesOut) {
                 $object['required'] = $required;
             }
 
@@ -236,7 +245,31 @@ final class DataSchema implements TypeToSchema
             $object = PropertyAnnotations::applyTo($context, $object, $fqcn, $keys);
 
             return MockHints::applyTo($context, $object, $fqcn, $keys);
-        }, $facts['schemaName'], $facts['schemaId']);
+        };
+
+        return $this->hoist->hoist($context, $fqcn, function () use ($build, $leavesOut): array {
+            [$outer, $this->isLeavingOut] = [$this->isLeavingOut, $leavesOut];
+            try {
+                return $build();
+            } finally {
+                $this->isLeavingOut = $outer;
+            }
+        }, $facts['schemaName'], $schemaId);
+    }
+
+    /** @return list<string> the properties of a Data class that its component has a member for */
+    private function published(string $fqcn, SchemaContext $context): array
+    {
+        $properties = array_column($context->engine()->classMetadata(new ClassRef($fqcn))->properties, 'name');
+        $hidden = $this->reflector->classFacts($fqcn)['hidden'];
+
+        return array_values(array_filter($properties, fn (string $property): bool => ! in_array($property, $hidden, true) && ! $this->reflector->isPropertyHidden($fqcn, $property)));
+    }
+
+    /** Whether a request may have members of a returned object left out, by `only` or `except`. */
+    private function lessOnRequest(string $fqcn): bool
+    {
+        return array_intersect($this->reflector->requestPartials($fqcn), ['only', 'except']) !== [];
     }
 
     /**
@@ -332,6 +365,11 @@ final class DataSchema implements TypeToSchema
         // Spatie's collection generics are `<TKey of array-key, TValue>`, so the item is the LAST arg.
         // Reading typeArgs[0] on `PaginatedDataCollection<int, AuthorData>` documents `{type: integer}`.
         $item = DataClassReflector::collectionValueType($type);
+        $leavesOut = $item instanceof ClassT && DataClassReflector::isData($item->fqcn)
+            && ($this->isLeavingOut || WrittenWrap::leavesOut($type, $this->published($item->fqcn, $context)) || ($context->atRoot() && $this->lessOnRequest($item->fqcn)));
+        if ($leavesOut) {
+            $item = WrittenWrap::leavingOut($item);
+        }
         $items = $item !== null ? $context->convert($item) : [];
 
         $written = WrittenWrap::on($type);
@@ -350,8 +388,9 @@ final class DataSchema implements TypeToSchema
             );
 
             // One page-of-X component per Data class and kind, so N paginated operations share it. A page this
-            // action put under a key of its own is not that page, and stays on the operation.
-            $reference = $dataKey !== ($this->wrap->key(null) ?? 'data') ? null : PageComponent::reference(
+            // action put under a key of its own is not that page, nor is one whose items leave members out, and
+            // it stays on the operation.
+            $reference = $leavesOut || $dataKey !== ($this->wrap->key(null) ?? 'data') ? null : PageComponent::reference(
                 $context,
                 $kind,
                 $item instanceof ClassT ? $item->fqcn : null,

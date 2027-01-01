@@ -20,7 +20,12 @@ use Docuccino\Inference\PhpStan\Tests\Support\FixtureRunner;
 use Docuccino\Inference\PhpStan\Tests\Support\RealScope;
 use Docuccino\Inference\PhpStan\Translation\TypeTranslator;
 use Docuccino\Laravel\Tests\Fixtures\SpatieData\AuthorData;
+use Docuccino\Laravel\Tests\Fixtures\SpatieData\BylineData;
+use Docuccino\Laravel\Tests\Fixtures\SpatieData\CreditedData;
+use Docuccino\Laravel\Tests\Fixtures\SpatieData\RequestOnlyProbeData;
+use Docuccino\Laravel\Tests\Fixtures\SpatieData\SignInData;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Pagination\CursorPaginator;
 use Illuminate\Pagination\LengthAwarePaginator;
 use PhpParser\Node;
@@ -29,6 +34,7 @@ use Spatie\LaravelData\Concerns\AppendableData;
 use Spatie\LaravelData\CursorPaginatedDataCollection;
 use Spatie\LaravelData\DataCollection;
 use Spatie\LaravelData\PaginatedDataCollection;
+use Spatie\LaravelData\Support\Partials\PartialsCollection;
 use Spatie\LaravelData\Support\Wrapping\Wrap;
 
 /*
@@ -164,6 +170,127 @@ it('publishes what two additional() calls send, whichever way the condition goes
     'a closure on one path' => ['$author->additional(["a" => 1])->additional($flag ? ["a" => fn (): int => 2] : [])', ['a' => null], ['a']],
 ]);
 
+it('requires no member that only() or except() may leave out', function (Closure $sent, ClassT $type) use ($authors): void {
+    bootLaravelData(null);
+    $document = selfUnwrappedPageBuild($authors, [new ReturnSite($type, new SourceLocation(''))])->document->toArray();
+    $schema = resolveSchema($document, $document['paths']['/api/zz-pages']['get']['responses']['200']['content']['application/json']['schema']);
+
+    $wire = $sent()->toResponse(request())->getData(true);
+    [$wire, $schema] = isset($wire['data']) ? [$wire['data'], $schema['properties']['data']] : [$wire, $schema];
+    [$wire, $schema] = array_is_list($wire) ? [$wire[0], resolveSchema($document, $schema['items'])] : [$wire, $schema];
+
+    expect(array_keys($wire))->toBe(['name'])
+        ->and(array_keys($schema['properties']))->toBe(['name', 'email'])
+        ->and($schema)->not->toHaveKey('required');
+})->with([
+    'an object' => [static fn () => $author()->only('name'), new ClassT(AuthorData::class, [new ClassT(PartialsCollection::class)])],
+    'a collection' => [static fn () => (new DataCollection(AuthorData::class, [$author()]))->except('email'), new ClassT(DataCollection::class, [new ClassT(AuthorData::class), new ClassT(PartialsCollection::class)])],
+    'a page' => [
+        static fn () => (new PaginatedDataCollection(AuthorData::class, new LengthAwarePaginator([$author()], 1, 15)))->only('name'),
+        new ClassT(PaginatedDataCollection::class, [new ClassT(AuthorData::class), new ClassT(PartialsCollection::class)]),
+    ],
+]);
+
+it('publishes the object as it is where what only() or except() leaves out was not in it', function (string $calls, Closure $sent, bool $whole): void {
+    bootLaravelData(null);
+    // The calls as the engine reads them, so that the names go all the way from the source to the document.
+    $type = RealScope::returned(
+        'function row(\\'.SignInData::class.' $data, string $any) { $name = "code"; return $data'.$calls.'; }',
+        static fn (Node\Expr $expr, Scope $scope): ClassT => ReturnedWrap::sentAs(new ClassT(SignInData::class), $expr, $scope, static fn (string $file) => null, (new TypeTranslator)->translate(...)),
+    )[0];
+    $classes = [
+        AuthorData::class => new ClassMetadata(AuthorData::class, [new PropertyMetadata('name', ScalarT::string()), new PropertyMetadata('email', ScalarT::string())]),
+        SignInData::class => new ClassMetadata(SignInData::class, [new PropertyMetadata('email', ScalarT::string()), new PropertyMetadata('author', new ClassT(AuthorData::class)), new PropertyMetadata('code', ScalarT::string())]),
+    ];
+    $document = selfUnwrappedPageBuild($classes, [new ReturnSite($type, new SourceLocation(''))])->document->toArray();
+    $schema = $document['paths']['/api/zz-pages']['get']['responses']['200']['content']['application/json']['schema'];
+    $wire = $sent(new SignInData('e', new AuthorData('a', 'a@example.com'), 'c'))->toResponse(request())->getData(true);
+
+    expect($schema['$ref'])->toBe('#/components/schemas/'.($whole ? 'SignInData' : 'SignInDataSparse'))
+        ->and(resolveSchema($document, $schema)['required'] ?? [])->toBe($whole ? ['email', 'author'] : [])
+        // Whole means that every member is sent, those of the object below included.
+        ->and(isset($wire['email'], $wire['author']['name'], $wire['author']['email']))->toBe($whole);
+})->with([
+    'except() a hidden member' => ['->except("code")', static fn (SignInData $data) => $data->except('code'), true],
+    'except() a published one' => ['->except("email")', static fn (SignInData $data) => $data->except('email'), false],
+    'except() both' => ['->except("code", "email")', static fn (SignInData $data) => $data->except('code', 'email'), false],
+    'both, between braces' => ['->except("{code, email}")', static fn (SignInData $data) => $data->except('{code, email}'), false],
+    'chained, a hidden one twice' => ['->except("code")->exceptWhen("code", true)', static fn (SignInData $data) => $data->except('code')->exceptWhen('code', true), true],
+    'chained, a published one first' => ['->except("email")->except("code")', static fn (SignInData $data) => $data->except('email')->except('code'), false],
+    'except() a member below' => ['->except("author.email")', static fn (SignInData $data) => $data->except('author.email'), false],
+    'except() all' => ['->except("*")', static fn (SignInData $data) => $data->except('*'), false],
+    'except() all below' => ['->except("author.*")', static fn (SignInData $data) => $data->except('author.*'), false],
+    'a name in a variable' => ['->except($name)', static fn (SignInData $data) => $data->except('code'), true],
+    'a name nobody can read' => ['->except($any)', static fn (SignInData $data) => $data->except('author'), false],
+    'only() every published member' => ['->only("email", "author")', static fn (SignInData $data) => $data->only('email', 'author'), true],
+    'every one, over two calls' => ['->only("email")->only("author")', static fn (SignInData $data) => $data->only('email')->only('author'), true],
+    'only() some' => ['->only("email", "code")', static fn (SignInData $data) => $data->only('email', 'code'), false],
+    'only() a member below' => ['->only("email", "author.name")', static fn (SignInData $data) => $data->only('email', 'author.name'), false],
+    'only() all' => ['->only("*")', static fn (SignInData $data) => $data->only('*'), true],
+    'every one, then less' => ['->only("email", "author")->except("author")', static fn (SignInData $data) => $data->only('email', 'author')->except('author'), false],
+]);
+
+it('requires no member a request may leave out, whatever the action writes', function (): void {
+    bootLaravelData(null);
+    $class = RequestOnlyProbeData::class;
+    $type = new ClassT($class, [new ClassT(PartialsCollection::class, [new ArrayShapeT([new ArrayShapeField('except', new LiteralT('code'))])])]);
+    $document = selfUnwrappedPageBuild([$class => new ClassMetadata($class, [new PropertyMetadata('name', ScalarT::string())])], [new ReturnSite($type, new SourceLocation(''))])->document->toArray();
+
+    expect($document['paths']['/api/zz-pages']['get']['responses']['200']['content']['application/json']['schema']['$ref'])->toBe('#/components/schemas/RequestOnlyProbeDataSparse');
+});
+
+it('keeps the page of a class where nothing published is left out of its items', function (string $name, bool $shared) use ($authors): void {
+    bootLaravelData(null);
+    $partials = new ClassT(PartialsCollection::class, [new ArrayShapeT([new ArrayShapeField('except', new LiteralT($name))])]);
+    $document = selfUnwrappedPageBuild($authors, [new ReturnSite(new ClassT(PaginatedDataCollection::class, [new ClassT(AuthorData::class), $partials]), new SourceLocation(''))])->document->toArray();
+
+    expect(array_key_exists('AuthorDataSparse', $document['components']['schemas']))->toBe(! $shared)
+        ->and(isset($document['paths']['/api/zz-pages']['get']['responses']['200']['content']['application/json']['schema']['$ref']))->toBe($shared);
+})->with(['one it has not' => ['code', true], 'one it has' => ['email', false]]);
+
+it('keeps the members of the class required where nothing leaves them out', function () use ($authors): void {
+    bootLaravelData(null);
+    $build = static fn (ClassT ...$types): array => selfUnwrappedPageBuild($authors, array_map(static fn (ClassT $type): ReturnSite => new ReturnSite($type, new SourceLocation('')), $types))->document->toArray()['components']['schemas'];
+    $partial = new ClassT(AuthorData::class, [new ClassT(PartialsCollection::class)]);
+    $both = $build(new ClassT(AuthorData::class), $partial);
+
+    expect($both['AuthorData']['required'])->toBe(['name', 'email'])
+        ->and($both['AuthorDataSparse'])->not->toHaveKey('required')
+        // The one doesn't take its name from whether the other is published.
+        ->and(array_keys($build($partial)))->toContain('AuthorDataSparse')->not->toContain('AuthorData');
+});
+
+it('requires no member of an object below the one that leaves some out', function (string $class, Closure $sent, bool $written, string $query, string $below = AuthorData::class): void {
+    bootLaravelData(null);
+    $type = new ClassT($class, $written ? [new ClassT(PartialsCollection::class)] : []);
+    $classes = [$below => new ClassMetadata($below, [new PropertyMetadata('name', ScalarT::string()), new PropertyMetadata('email', ScalarT::string())]), $class => new ClassMetadata($class, [new PropertyMetadata('title', ScalarT::string()), new PropertyMetadata('author', new ClassT($below))])];
+    $document = selfUnwrappedPageBuild($classes, [new ReturnSite($type, new SourceLocation(''))])->document->toArray();
+    $schema = resolveSchema($document, $document['paths']['/api/zz-pages']['get']['responses']['200']['content']['application/json']['schema']);
+
+    $wire = $sent(new $class('t', new $below('a', 'a@example.com')))->toResponse(Request::create('/?'.$query))->getData(true);
+
+    expect(array_keys($wire['author']))->toBe(['name'])
+        ->and($schema)->not->toHaveKey('required')
+        ->and($schema['properties']['author']['$ref'])->toBe('#/components/schemas/'.class_basename($below).'Sparse')
+        ->and($document['components']['schemas'][class_basename($below).'Sparse'])->not->toHaveKey('required');
+})->with([
+    'only()' => [BylineData::class, static fn (BylineData $data) => $data->only('author.name'), true, ''],
+    'except()' => [BylineData::class, static fn (BylineData $data) => $data->except('author.email'), true, ''],
+    'a request' => [CreditedData::class, static fn (CreditedData $data) => $data, false, 'only=author.name', RequestOnlyProbeData::class],
+]);
+
+it('requires no member a request may have left out', function (string $class, bool $required): void {
+    bootLaravelData(null);
+    $classes = [$class => new ClassMetadata($class, [new PropertyMetadata('name', ScalarT::string())])];
+    $document = selfUnwrappedPageBuild($classes, [new ReturnSite(new ClassT($class), new SourceLocation(''))])->document->toArray();
+    $schema = resolveSchema($document, $document['paths']['/api/zz-pages']['get']['responses']['200']['content']['application/json']['schema']);
+
+    expect(isset($schema['required']))->toBe($required);
+})->with([
+    'by only' => [RequestOnlyProbeData::class, false],
+    'by neither' => [AuthorData::class, true],
+]);
+
 it('recovers the members an action adds from its source', function (): void {
     ensureFixtureAvailable(FixtureRunner::available());
 
@@ -233,4 +360,16 @@ it('rebuilds the action when the constant its key is written in changes', functi
     )['namedKey'])->dependencyFiles;
 
     expect(fragmentAcrossDependencyEdit($dependencies, 'app/Support/EnvelopeKeys.php'))->toBe(['warm' => true, 'staleAfterEdit' => true]);
+})->group('fixture');
+
+it('recovers from its source that an action leaves members out', function (): void {
+    ensureFixtureAvailable(FixtureRunner::available());
+
+    $type = ActionAnalysis::fromArray(FixtureRunner::analyzeMany(
+        'app/Http/Controllers/WrittenWrapController.php',
+        'App\\Http\\Controllers\\WrittenWrapController',
+        ['withFewerMembers'],
+    )['withFewerMembers'])->returns[0]->type;
+
+    expect(array_map(static fn (DType $argument): string => $argument->fqcn, $type->typeArgs))->toBe([PartialsCollection::class, Wrap::class]);
 })->group('fixture');
