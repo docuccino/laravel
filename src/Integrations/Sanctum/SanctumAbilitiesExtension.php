@@ -5,91 +5,26 @@ declare(strict_types=1);
 namespace Docuccino\Laravel\Integrations\Sanctum;
 
 use Docuccino\Attributes\Abilities;
-use Docuccino\Core\Draft\OperationDraft;
-use Docuccino\Core\Extensions\Context\DeclaredAccess;
 use Docuccino\Core\Extensions\Context\RouteContext;
-use Docuccino\Core\Extensions\Contracts\OperationExtension;
-use Docuccino\Core\Extensions\Contracts\OperationPhase;
-use Docuccino\Core\Facts\AuthorizationFact;
-use Docuccino\Core\Patch\Contribution;
+use Docuccino\Laravel\Packs\BuiltInPack;
 
 /**
- * Documents the Sanctum token abilities an operation requires. Each `abilities:`/`ability:` middleware (or
- * the deprecated `CheckScopes`/`CheckForAnyScope` FQCN forms) and each `#[Abilities]` attribute becomes an
- * entry in the machine-readable `x-abilities` member, plus a "Requires token ability: …" line after
- * whatever description the operation has. `sanctumToken` is an HTTP bearer scheme, so OAS can't carry abilities as scopes — hence the
- * extension member. Skipped for `#[Unauthenticated]`, where an abilities line would contradict
- * `security: []`.
+ * What Sanctum's middleware asks of a token, as `resources/packs/sanctum-abilities.yaml` says it, and then
+ * what each `#[Abilities]` attribute does, which asks for all of its own.
  */
-final class SanctumAbilitiesExtension implements OperationExtension
+final class SanctumAbilitiesExtension extends BuiltInPack
 {
-    public function __construct(
-        private readonly AbilityMiddlewareParser $parser = new AbilityMiddlewareParser,
-    ) {}
+    protected const string PACK = 'sanctum-abilities';
 
-    public function phase(): OperationPhase
+    protected function requirements(RouteContext $context): array
     {
-        return OperationPhase::Security;
-    }
-
-    public function handle(OperationDraft $operation, RouteContext $context): void
-    {
-        if (DeclaredAccess::of($context->attributes)->open) {
-            return;
-        }
-
-        $requirements = $this->requirements($context);
-        if ($requirements === []) {
-            return;
-        }
-
-        $operation->state(new AuthorizationFact(
-            array_map(static fn (AbilityRequirement $r): array => $r->asFact(), $requirements),
-            Contribution::integration('sanctum-abilities', $context->actionSource()),
-            $this->note($requirements),
-        ));
-    }
-
-    /**
-     * Middleware requirements first, then `#[Abilities]` ones — the attribute is an all-of requirement.
-     *
-     * Keyed by the JSON each requirement publishes — the dedupe docs/design/uir-and-extensions.md §2
-     * "A contested published slot" separates from a merge — so an ability stated by both the middleware
-     * and the attribute, or by two spellings of one middleware, is one requirement; two that differ
-     * anywhere are two the server enforces separately and both are published.
-     *
-     * @return list<AbilityRequirement>
-     */
-    private function requirements(RouteContext $context): array
-    {
-        $requirements = [];
-        foreach ($context->route->middleware as $middleware) {
-            $requirement = $this->parser->parse($middleware);
-            if ($requirement !== null) {
-                $requirements[json_encode($requirement->toArray(), JSON_THROW_ON_ERROR)] = $requirement;
-            }
-        }
-
+        $requirements = parent::requirements($context);
         foreach ($context->attributes->all(Abilities::class) as $attribute) {
             if ($attribute->abilities !== []) {
-                $requirement = new AbilityRequirement(AbilityRequirement::ALL, $attribute->abilities);
-                $requirements[json_encode($requirement->toArray(), JSON_THROW_ON_ERROR)] = $requirement;
+                $requirements[] = ['grant' => 'tokenAbility', 'match' => 'all', 'values' => array_values(array_unique($attribute->abilities)), 'realm' => null];
             }
         }
 
-        return array_values($requirements);
-    }
-
-    /**
-     * One line per distinct sentence: a single-ability requirement reads the same whichever way `match`
-     * reads it, so an `any` and an `all` over one ability say one thing and say it once.
-     *
-     * @param  list<AbilityRequirement>  $requirements
-     */
-    private function note(array $requirements): string
-    {
-        $sentences = array_unique(array_map(static fn (AbilityRequirement $r): string => $r->describe(), $requirements));
-
-        return implode("\n\n", $sentences);
+        return $requirements;
     }
 }

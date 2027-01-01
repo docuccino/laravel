@@ -89,7 +89,7 @@ final class ImplicitResponsesExtension implements OperationExtension
         // 401 — behind an authenticator and not explicitly public, as whatever that authenticator throws.
         $refusal = $this->authentication->refusal($context);
         if ($refusal !== null && ! DeclaredAccess::of($context->attributes)->open) {
-            $this->synthesize($operation, $context, 401, $refusal, 'auth-middleware');
+            $this->answer($operation, $context, $refusal, 'auth-middleware');
         }
 
         // 422 — the route validates its input, in the body or in the query.
@@ -99,25 +99,29 @@ final class ImplicitResponsesExtension implements OperationExtension
 
         // 404 — one per operation, regardless of how many params are model-bound.
         if ($context->routeBindings !== []) {
-            $this->synthesize($operation, $context, 404, self::MODEL_NOT_FOUND, 'route-model-binding');
+            $this->answer($operation, $context, self::thrown(self::MODEL_NOT_FOUND, 404), 'route-model-binding');
         }
 
         // 403 — authorization middleware or a FormRequest authorize() gate. Whether the operation
         // already carries one is read BEFORE the synthesis: every other producer of a 403 — an explicit
         // throw, an attribute, an action's authorize() — has run by now, and their 403 is reachable
         // whatever the gates say.
-        $authorization = $this->authorizationSignal($context);
+        $signals = $this->authorizationSignals($context);
+        $authorization = $signals[403] ?? null;
         if ($authorization !== null) {
             $noOther403 = ! $operation->hasResponse('403');
             if ($authorization['signal'] === 'formrequest-authorize') {
-                $this->refuse($operation, $context, 403, $authorization['exception'], $authorization['signal'], FormRequestFailure::AUTHORIZATION);
+                $this->refuse($operation, $context, 403, self::AUTHORIZATION, $authorization['signal'], FormRequestFailure::AUTHORIZATION);
             } else {
-                $this->synthesize($operation, $context, 403, $authorization['exception'], $authorization['signal']);
+                $this->answer($operation, $context, $authorization['throw'], $authorization['signal']);
             }
 
             if ($noOther403 && $operation->hasResponse('403')) {
                 $this->reportUndeniableGates($context, $authorization['signal']);
             }
+        }
+        foreach (array_diff_key($signals, [403 => true]) as $signal) {
+            $this->answer($operation, $context, $signal['throw'], $signal['signal']);
         }
     }
 
@@ -141,7 +145,8 @@ final class ImplicitResponsesExtension implements OperationExtension
                 // ability, which {@see CanGate::matches()} answers to and which denies every request
                 // that meets it because no policy stands behind it. Returning on the second is also
                 // what leaves the report below at least one finding to name.
-                if ($this->middlewareSignal($context, $middleware) !== null) {
+                $other = $this->middlewareSignal($context, $middleware);
+                if ($other !== null && ($other['throw']->httpStatusHint ?? 403) === 403) {
                     return;
                 }
 
@@ -186,7 +191,7 @@ final class ImplicitResponsesExtension implements OperationExtension
     ): void {
         $failure = FormRequestFailure::of($context, $hook);
         if ($failure === null || ! $failure->isRead()) {
-            $this->synthesize($operation, $context, $status, $exceptionFqcn, $signal);
+            $this->answer($operation, $context, self::thrown($exceptionFqcn, $status), $signal);
             if ($failure !== null) {
                 $this->reportUnreadFailure($context, $failure, $status);
             }
@@ -233,23 +238,38 @@ final class ImplicitResponsesExtension implements OperationExtension
             : $context->actionSource();
     }
 
-    private function synthesize(
-        OperationDraft $operation,
-        RouteContext $context,
-        int $status,
-        string $exceptionFqcn,
-        string $signal,
-    ): void {
-        $throw = new ThrownException($exceptionFqcn, $status, [], ThrowConfidence::Certain, ThrowDisposition::Signal);
+    private static function thrown(string $exceptionFqcn, int $status): ThrownException
+    {
+        return new ThrownException($exceptionFqcn, $status, [], ThrowConfidence::Certain, ThrowDisposition::Signal);
+    }
+
+    private function answer(OperationDraft $operation, RouteContext $context, ThrownException $throw, string $signal): void
+    {
+        $components = $context->components()->snapshot();
         $source = $this->signalSource($context, $signal);
 
         // The ignore is read off the MAPPED status rather than off the synthetic one, so a mapper that
         // answers this signal somewhere else is dropped by an attribute naming where it really landed
         // ({@see IgnoredResponses::mapThrow()}).
         $mapped = IgnoredResponses::mapThrow($context, $throw);
-        if ($mapped !== null) {
-            $this->applier->apply($operation, $mapped->draft, self::PRODUCER, $source);
+        if ($mapped === null) {
+            return;
         }
+
+        if (RouteAuthentication::guesses($context, $throw, $mapped)) {
+            $context->components()->restore($components);
+            // It names no route: every route the middleware is on has the one remedy, so it is said once.
+            $context->components->addDiagnostic(new Diagnostic(
+                severity: Severity::Warning,
+                code: 'pack.status-unknown',
+                message: sprintf('%s answers with %s, and the status that is sent with could not be read, so the response is not documented.', $this->authentication->packedWith($throw->exceptionFqcn), $throw->exceptionFqcn),
+                help: 'In the pack that describes the middleware, write the status in place of the exception, or describe the exception under errors.',
+            ));
+
+            return;
+        }
+
+        $this->applier->apply($operation, $mapped->draft, self::PRODUCER, $source);
     }
 
     /**
@@ -281,21 +301,27 @@ final class ImplicitResponsesExtension implements OperationExtension
     }
 
     /**
-     * The 403 signal and the exception it stands for, or null. Authorization middleware first, then a
-     * FormRequest whose `authorize()` gate is not a literal `return true`.
+     * The first signal for each status a refused caller is answered with, and the exception it stands for: a
+     * 403 but where a pack says otherwise. Authorization middleware first, then a FormRequest whose
+     * `authorize()` gate is not a literal `return true`.
      *
-     * @return array{signal: string, exception: string}|null
+     * @return array<int|string, array{signal: string, throw: ThrownException}> by status, or by exception where it is not known
      */
-    private function authorizationSignal(RouteContext $context): ?array
+    private function authorizationSignals(RouteContext $context): array
     {
+        $signals = [];
         foreach ($context->route->middleware as $middleware) {
             $signal = $this->middlewareSignal($context, $middleware);
             if ($signal !== null) {
-                return $signal;
+                $signals[$signal['throw']->httpStatusHint ?? $signal['throw']->exceptionFqcn] ??= $signal;
             }
         }
 
-        return $this->formRequestAuthorizes($context) ? ['signal' => 'formrequest-authorize', 'exception' => self::AUTHORIZATION] : null;
+        if (! isset($signals[403]) && $this->formRequestAuthorizes($context)) {
+            $signals[403] = ['signal' => 'formrequest-authorize', 'throw' => self::thrown(self::AUTHORIZATION, 403)];
+        }
+
+        return $signals;
     }
 
     /**
@@ -303,20 +329,20 @@ final class ImplicitResponsesExtension implements OperationExtension
      * above takes the first answer in route order, while the reachability check needs to know whether
      * anything OTHER than a `can:` gate is also holding the 403 up.
      *
-     * @return array{signal: string, exception: string}|null
+     * @return array{signal: string, throw: ThrownException}|null
      */
     private function middlewareSignal(RouteContext $context, string $middleware): ?array
     {
         if (CanGate::matches($middleware)) {
-            return ['signal' => 'can-middleware', 'exception' => self::AUTHORIZATION];
+            return ['signal' => 'can-middleware', 'throw' => self::thrown(self::AUTHORIZATION, 403)];
         }
         // Asked by class, through the build's alias map: an application's own alias or subclass of either
         // middleware produces the 403 too, and an alias re-pointed elsewhere does not.
         if ($this->middleware->runs($context, $middleware, ValidateSignature::class)) {
-            return ['signal' => 'signed-middleware', 'exception' => self::AUTHORIZATION];
+            return ['signal' => 'signed-middleware', 'throw' => self::thrown(self::AUTHORIZATION, 403)];
         }
         if ($this->middleware->runs($context, $middleware, EnsureEmailIsVerified::class)) {
-            return ['signal' => 'verified-middleware', 'exception' => self::AUTHORIZATION];
+            return ['signal' => 'verified-middleware', 'throw' => self::thrown(self::AUTHORIZATION, 403)];
         }
 
         // A user or token lacking what a package's middleware names, as the package throws it.

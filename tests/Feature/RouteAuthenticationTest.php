@@ -8,12 +8,18 @@ use Docuccino\Core\Extensions\Context\RouteContext;
 use Docuccino\Core\Extensions\Context\RouteDescriptor;
 use Docuccino\Core\Inference\ActionRef;
 use Docuccino\Core\Inference\NullTypeEngine;
+use Docuccino\Core\Inference\ThrownException;
 use Docuccino\Laravel\Integrations\Passport\PassportIntegration;
-use Docuccino\Laravel\Integrations\Permission\PermissionIntegration;
-use Docuccino\Laravel\Integrations\Sanctum\SanctumIntegration;
+use Docuccino\Laravel\Integrations\Permission\PermissionExtension;
+use Docuccino\Laravel\Integrations\Sanctum\SanctumAbilitiesExtension;
 use Docuccino\Laravel\Registry\IntegrationToggles;
+use Docuccino\Laravel\Support\MiddlewareClasses;
 use Docuccino\Laravel\Support\RouteAuthentication;
 use Docuccino\Laravel\Tests\Fixtures\Middleware\ApplicationAuthenticate;
+use Docuccino\Laravel\Tests\Fixtures\Packs\AccountClosed;
+use Docuccino\Laravel\Tests\Fixtures\Packs\AccountMissing;
+use Docuccino\Laravel\Tests\Fixtures\Packs\AccountUnpaid;
+use Docuccino\Laravel\Tests\Fixtures\Packs\EnsureRole;
 use Illuminate\Auth\Middleware\Authenticate;
 use Illuminate\Auth\Middleware\AuthenticateWithBasicAuth;
 use Illuminate\Foundation\Auth\User;
@@ -30,6 +36,7 @@ use Laravel\Sanctum\PersonalAccessToken;
 use Spatie\Permission\Exceptions\UnauthorizedException;
 use Spatie\Permission\Middleware\PermissionMiddleware;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 /**
@@ -75,10 +82,19 @@ function middlewareThrows(object $middleware, Request $request, array $arguments
     return null;
 }
 
-/** @return array<class-string, array{refusal: class-string, denial: class-string, signal: string}> */
+/**
+ * @param  array{signal: string, throw: ThrownException}|null  $denial
+ * @return array{string, string, int|null}|null
+ */
+function shownDenial(?array $denial): ?array
+{
+    return $denial === null ? null : [$denial['signal'], $denial['throw']->exceptionFqcn, $denial['throw']->httpStatusHint];
+}
+
+/** @return array<string, array<string, mixed>> */
 function packageAuthenticators(): array
 {
-    return [...PassportIntegration::authenticators(), ...SanctumIntegration::authenticators()];
+    return [...PassportIntegration::authenticators(), ...SanctumAbilitiesExtension::authenticators()];
 }
 
 /**
@@ -149,11 +165,11 @@ it('names the exception each authenticator really throws at a guest', function (
 it("names what each auth package's middleware throws at a guest", function (string $class): void {
     bootPassport();
 
-    expect(guestRefusal(app($class), 'read'))->toBe(packageAuthenticators()[$class]['refusal']);
+    expect(guestRefusal(app($class), 'read'))->toBe(packageAuthenticators()[$class]['guest']);
 })->with(array_keys(packageAuthenticators()));
 
 it("names what each auth package's middleware throws at a token lacking what it names", function (string $class): void {
-    expect(tokenDenial($class))->toBe(packageAuthenticators()[$class]['denial']);
+    expect(tokenDenial($class))->toBe(packageAuthenticators()[$class]['denied']);
 })->with(array_keys(packageAuthenticators()));
 
 /**
@@ -192,7 +208,7 @@ it('accounts for every middleware class the installed auth packages ship', funct
 
 it('leaves out the auth packages\' middleware that lets a guest through', function (string $class): void {
     expect(guestRefusal(app($class)))->toBeNull()
-        ->and(app(RouteAuthentication::class)->refusal(routeAuthenticationContext([$class])))->toBeNull();
+        ->and(app(RouteAuthentication::class)->refusal(routeAuthenticationContext([$class]))?->exceptionFqcn)->toBeNull();
 })->with([
     'Laravel\\Sanctum\\Http\\Middleware\\AuthenticateSession',
     'Laravel\\Sanctum\\Http\\Middleware\\EnsureFrontendRequestsAreStateful',
@@ -202,12 +218,12 @@ it("answers an auth package's middleware under any alias the application gives i
     $authentication = app(RouteAuthentication::class);
     app('router')->aliasMiddleware('token-can', CheckAbilities::class);
 
-    expect($authentication->refusal(routeAuthenticationContext(['token-can:read'])))->toBe('Illuminate\\Auth\\AuthenticationException')
-        ->and($authentication->denial(routeAuthenticationContext(['token-can:read']), 'token-can:read'))
-        ->toBe(['signal' => 'token-middleware', 'exception' => 'Laravel\\Sanctum\\Exceptions\\MissingAbilityException'])
-        ->and($authentication->refusal(routeAuthenticationContext([CheckAbilities::class.':read'])))->toBe('Illuminate\\Auth\\AuthenticationException')
+    expect($authentication->refusal(routeAuthenticationContext(['token-can:read']))?->exceptionFqcn)->toBe('Illuminate\\Auth\\AuthenticationException')
+        ->and(shownDenial($authentication->denial(routeAuthenticationContext(['token-can:read']), 'token-can:read')))
+        ->toBe(['token-middleware', 'Laravel\\Sanctum\\Exceptions\\MissingAbilityException', 403])
+        ->and($authentication->refusal(routeAuthenticationContext([CheckAbilities::class.':read']))?->exceptionFqcn)->toBe('Illuminate\\Auth\\AuthenticationException')
         // Anti-vacuity: the alias names nothing until the application registers it.
-        ->and($authentication->refusal(routeAuthenticationContext(['other-alias:read'])))->toBeNull();
+        ->and($authentication->refusal(routeAuthenticationContext(['other-alias:read']))?->exceptionFqcn)->toBeNull();
 });
 
 /** An entry naming no scope checks the token and nothing past it, so it denies nothing a token holds. */
@@ -226,7 +242,7 @@ it('finds no denial on an entry that names no scope, or on middleware that is no
  */
 it("names what spatie's middleware throws at a guest and at a member lacking what it names", function (string $class): void {
     $member = bootPermissionTables();
-    $thrown = PermissionIntegration::authenticators()[$class];
+    $thrown = PermissionExtension::authenticators()[$class];
     $answers = static function (object $middleware): array {
         $request = Request::create('/api/things', 'GET', server: ['HTTP_ACCEPT' => 'application/json']);
         try {
@@ -241,15 +257,15 @@ it("names what spatie's middleware throws at a guest and at a member lacking wha
     $guest = $answers(app($class));
     $this->actingAs($member);
 
-    expect($thrown['refusal'])->toBeNull()
-        ->and($guest)->toBe([$thrown['denial'], 403])
-        ->and($answers(app($class)))->toBe([$thrown['denial'], 403]);
-})->with(array_keys(PermissionIntegration::authenticators()));
+    expect($thrown)->not->toHaveKey('guest')
+        ->and($guest)->toBe([$thrown['denied'], $thrown['deniedStatus']])
+        ->and($answers(app($class)))->toBe([$thrown['denied'], $thrown['deniedStatus']]);
+})->with(array_keys(PermissionExtension::authenticators()));
 
 it('accounts for every middleware class spatie/laravel-permission ships', function (): void {
     $directory = dirname((string) (new ReflectionClass(PermissionMiddleware::class))->getFileName());
     $shipped = array_map(static fn (string $file): string => 'Spatie\\Permission\\Middleware\\'.basename($file, '.php'), (array) glob($directory.'/*.php'));
-    $listed = array_keys(PermissionIntegration::authenticators());
+    $listed = array_keys(PermissionExtension::authenticators());
     sort($shipped);
     sort($listed);
 
@@ -268,11 +284,11 @@ it("reads spatie's middleware as refusing a guest with its 403 and no 401", func
     $enabled = ['permission' => ['enabled' => true]];
     $alone = routeAuthenticationContext(['permission:edit'], integrations: $enabled);
 
-    expect($authentication->refusal($alone))->toBeNull()
+    expect($authentication->refusal($alone)?->exceptionFqcn)->toBeNull()
         ->and($authentication->refusesGuests($alone))->toBeTrue()
-        ->and($authentication->denial($alone, 'permission:edit'))
-        ->toBe(['signal' => 'permission-middleware', 'exception' => UnauthorizedException::class])
-        ->and($authentication->refusal(routeAuthenticationContext(['permission:edit', 'auth'], integrations: $enabled)))
+        ->and(shownDenial($authentication->denial($alone, 'permission:edit')))
+        ->toBe(['permission-middleware', UnauthorizedException::class, 403])
+        ->and($authentication->refusal(routeAuthenticationContext(['permission:edit', 'auth'], integrations: $enabled))?->exceptionFqcn)
         ->toBe('Illuminate\\Auth\\AuthenticationException')
         // Anti-vacuity: the same route in a document that leaves the integration off.
         ->and($authentication->refusesGuests(routeAuthenticationContext(['permission:edit'])))->toBeFalse()
@@ -284,11 +300,11 @@ it("drops an auth package's middleware from a document that disables its integra
     $authentication = app(RouteAuthentication::class);
     $disabled = routeAuthenticationContext([CheckAbilities::class.':read'], integrations: ['sanctum' => ['enabled' => false]]);
 
-    expect($authentication->refusal($disabled))->toBeNull()
+    expect($authentication->refusal($disabled)?->exceptionFqcn)->toBeNull()
         ->and($authentication->denial($disabled, CheckAbilities::class.':read'))->toBeNull()
         ->and(IntegrationToggles::authenticators($disabled->document))->toBe(PassportIntegration::authenticators())
         // Anti-vacuity: the same route in a document that leaves it on.
-        ->and($authentication->refusal(routeAuthenticationContext([CheckAbilities::class.':read'])))->not->toBeNull();
+        ->and($authentication->refusal(routeAuthenticationContext([CheckAbilities::class.':read']))?->exceptionFqcn)->not->toBeNull();
 });
 
 it('lists the framework authenticators and nothing else', function (): void {
@@ -297,11 +313,11 @@ it('lists the framework authenticators and nothing else', function (): void {
 
 it('leaves out auth.session, which lets a guest through', function (): void {
     expect(guestRefusal(app(AuthenticateSession::class)))->toBeNull()
-        ->and(app(RouteAuthentication::class)->refusal(routeAuthenticationContext(['auth.session'])))->toBeNull();
+        ->and(app(RouteAuthentication::class)->refusal(routeAuthenticationContext(['auth.session']))?->exceptionFqcn)->toBeNull();
 });
 
 it('answers every spelling of an authenticator with its exception', function (string $middleware, string $exception): void {
-    expect(app(RouteAuthentication::class)->refusal(routeAuthenticationContext([$middleware])))->toBe($exception);
+    expect(app(RouteAuthentication::class)->refusal(routeAuthenticationContext([$middleware]))?->exceptionFqcn)->toBe($exception);
 })->with([
     'auth' => ['auth', 'Illuminate\\Auth\\AuthenticationException'],
     'auth:sanctum' => ['auth:sanctum', 'Illuminate\\Auth\\AuthenticationException'],
@@ -312,24 +328,38 @@ it('answers every spelling of an authenticator with its exception', function (st
 ]);
 
 it('answers for the first authenticator the route runs', function (): void {
-    expect(app(RouteAuthentication::class)->refusal(routeAuthenticationContext(['throttle:60,1', 'auth.basic', 'auth'])))
+    expect(app(RouteAuthentication::class)->refusal(routeAuthenticationContext(['throttle:60,1', 'auth.basic', 'auth']))?->exceptionFqcn)
         ->toBe('Symfony\\Component\\HttpKernel\\Exception\\UnauthorizedHttpException');
 });
 
 it('counts middleware the configured pattern names as an authenticator of its own', function (): void {
     $authentication = app(RouteAuthentication::class);
 
-    expect($authentication->refusal(routeAuthenticationContext(['jwt:access'], 'jwt*')))->toBe('Illuminate\\Auth\\AuthenticationException')
+    expect($authentication->refusal(routeAuthenticationContext(['jwt:access'], 'jwt*'))?->exceptionFqcn)->toBe('Illuminate\\Auth\\AuthenticationException')
         ->and($authentication->refusesGuests(routeAuthenticationContext(['jwt:access'], 'jwt*')))->toBeTrue()
         // Anti-vacuity: the same route with no pattern runs nothing this can name.
-        ->and($authentication->refusal(routeAuthenticationContext(['jwt:access'])))->toBeNull()
+        ->and($authentication->refusal(routeAuthenticationContext(['jwt:access']))?->exceptionFqcn)->toBeNull()
         ->and($authentication->refusesGuests(routeAuthenticationContext(['jwt:access'])))->toBeFalse();
 });
 
 it('finds no authenticator on a route that runs none', function (array $middleware): void {
-    expect(app(RouteAuthentication::class)->refusal(routeAuthenticationContext($middleware, 'auth*')))->toBeNull();
+    expect(app(RouteAuthentication::class)->refusal(routeAuthenticationContext($middleware, 'auth*'))?->exceptionFqcn)->toBeNull();
 })->with([
     'no middleware' => [[]],
     'throttle and can' => [['throttle:60,1', 'can:view,post']],
     'an alias outside the pattern' => [['jwt:access']],
 ]);
+
+/** What a class is sent as follows from its parents, so one of them edited is a new answer. */
+it('keys a route on every file the exceptions a pack names are declared in', function (): void {
+    $answer = static fn (string $class): array => ['guest' => $class, 'denied' => AccountUnpaid::class];
+    $authentication = new RouteAuthentication(app(MiddlewareClasses::class), static fn (): array => [EnsureRole::class => $answer(AccountClosed::class)]);
+    $context = routeAuthenticationContext([EnsureRole::class.':admin']);
+    $files = static fn (string ...$classes): array => array_map(static fn (string $class): string => basename((string) (new ReflectionClass($class))->getFileName()), $classes);
+
+    $authentication->refusal($context);
+    $authentication->denial($context, EnsureRole::class.':admin');
+
+    expect(array_map(basename(...), $context->dependencies()->files()))
+        ->toContain(...$files(AccountClosed::class, HttpException::class, AccountUnpaid::class, AccountMissing::class));
+});

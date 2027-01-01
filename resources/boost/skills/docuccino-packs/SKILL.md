@@ -1,11 +1,11 @@
 ---
 name: docuccino-packs
-description: Writes Docuccino packs, the YAML files that say what a validation rule or an exception means. Use it when docuccino:validate or docuccino:export reports validation.rule-unrecoverable, when an exception is documented as a plain 500, when the API document lacks what an installed package checks, or when a package should ship its own pack.
+description: Writes Docuccino packs, the YAML files that say what a validation rule, an exception or a middleware means. Use it when docuccino:validate or docuccino:export reports validation.rule-unrecoverable, when an exception is documented as a plain 500, when a middleware checks a role, permission or token ability the document doesn't mention, when the API document lacks what an installed package checks, or when a package should ship its own pack.
 ---
 
 # Writing Docuccino packs
 
-A pack tells Docuccino what a rule object or an exception means where it can't read the code. API clients are
+A pack tells Docuccino what a rule object, an exception or a middleware means where it can't read the code. API clients are
 generated from what you write, so state **only what the class's source proves**. A missing limit costs little. A
 wrong one makes clients refuse values the server accepts.
 
@@ -45,6 +45,9 @@ An exception thrown inside a package is never on this list, since Docuccino does
 package for its exceptions. Where the application can meet one, its own method that calls the package has to say so
 with `@throws`, or no entry for it is used. Suggest that line; don't add it unasked.
 
+Middleware: no notice names it either. `php artisan route:list --json` gives each route's middleware by class, with
+its arguments. Take the application's own classes, and those of packages the document says nothing about.
+
 Several documents? Name one after the command: `docuccino:export admin --format=full …`.
 
 The list can be short of some: a route documented with one plain 500 can hide a second exception behind it. After
@@ -75,12 +78,36 @@ Read the whole class, its constructor and its parents. Then decide, line by line
   such as `\p{L}`. Mind that PHP's `$` also accepts a final line break, and `/i` ignores case.
 - If nothing is left for `schema`, write no entry. Put the class on the list for step 6.
 
-In a package's pack, describe only that package's exceptions. An entry for one of Laravel's, Symfony's or PHP's own is not used there.
+In a package's pack, describe only classes of packages. An entry for a class the application declares, or for one of
+Laravel's, Symfony's or PHP's own, is not used there.
 
 For an exception, `status` has to come from code: its own `render()`, the status its constructor passes to
 `HttpException`, or the application's handler. A plain exception with none of these is a 500, and the document
 already says so. An exception the document has with another status needs no entry: Docuccino has read its answer
 from the code. Write a `schema` only for a body you can read in that code.
+
+For middleware, read `handle()` and whatever it calls to decide. Write what a caller has to hold only where the
+code compares the caller's own permissions, roles or token abilities with names you can read.
+
+| The middleware's code | What you may write |
+|---|---|
+| `in_array($user->role, $roles, true)` with `string ...$roles` | `requires: { grant: role, match: any, values: $args }` |
+| `$user->canAny(…)` on one argument it explodes itself, and `Auth::guard()` on the next | `grant: permission, match: any`, with `split` and `realm` as step 3 shows |
+| `hasAnyRole(…)` or `canAny(…)`, either one lets the caller through | `grant: roleOrPermission, match: any` |
+| Every ability in a loop, refused at the first `tokenCan()` that is false | `grant: tokenAbility, match: all, values: $args` |
+| Let through at the first `tokenCan()` that is true | `grant: tokenAbility, match: any, values: $args` |
+| `hasRole('admin')`, the name in the code | `grant: role, match: any, values: [admin]` |
+| `abort(403)`, or `throw new Forbidden` | `denied: 403`, or the exception by its class name |
+| No user, and another answer than the rest get | `guest: 401`, or the exception |
+| Every role or permission needed, not just one | `denied` alone. The format can't say `all` of those |
+| A flag, a subscription, a tenant, an address or a signature is checked | `denied` alone, if the status is in the code |
+| A redirect, or a response it builds itself | Nothing |
+
+- Write no entry for middleware that only adds to the request or the response, or that refuses only in some
+  environments or for some requests.
+- Write none for Laravel's own, nor for spatie/laravel-permission, Sanctum or Passport. Docuccino knows those.
+- An argument the code gives a default is known only where the route writes it.
+- An entry answers for subclasses. One that checks something else needs an entry of its own.
 
 ## 3. Write the entry
 
@@ -141,6 +168,25 @@ constraints:
       maxLength: { $arg: 0 }
 ```
 
+- Middleware is keyed by its class, never by its alias:
+
+```yaml
+middleware:
+  App\Http\Middleware\EnsureRole: # 'role:editor,admin'
+    requires: { grant: role, match: any, values: $args }
+    guest: 401
+    denied: 403
+  App\Http\Middleware\EnsurePermission: # 'can-do:edit|publish,staff', for ($permissions, $guard)
+    requires: { grant: permission, match: any, values: { $arg: 0, split: '|' }, realm: { $arg: 1 } }
+    denied: App\Exceptions\Forbidden
+errors:
+  App\Exceptions\Forbidden: { status: 403 }
+```
+
+- An exception named by `denied` or `guest` is documented with the status read from its `render()`, or from where
+  `handle()` throws it. A plain exception with neither is documented as a 500. For an HTTP exception thrown anywhere
+  else, describe it under `errors` as well: `pack.status-unknown` means its status couldn't be read.
+
 - Spell a class as it is declared, capitals included, and a parameter as the constructor does, without its `$`.
 - `description` is read by whoever calls the API. Say what is accepted, not how it is checked, and name no class.
 
@@ -168,6 +214,6 @@ The diff calls a new limit breaking. The server always had it, and now the docum
 
 ## 6. Report
 
-- Each entry, with the line of code that proves each limit.
+- Each entry, with the line of code that proves each limit, requirement and status.
 - Each class you left out or described only in part, and why.
 - What changed in the document.

@@ -33,6 +33,7 @@ use Docuccino\Laravel\Integrations\RateLimit\RateLimitResponsesExtension;
 use Docuccino\Laravel\Integrations\Support\AppRenderedErrors;
 use Docuccino\Laravel\Integrations\Support\FrameworkExceptionTable;
 use Docuccino\Laravel\Packs\PackErrors;
+use Docuccino\Laravel\Support\RouteAuthentication;
 use Docuccino\Laravel\Tests\Fixtures\InferredHandler\ProbeRejection;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -178,8 +179,9 @@ it('divides every producer of a framework-shaped error body between writing the 
         // the shared table for a status key and a reason phrase and never for a body, and so does the
         // `respond()` finalizer, which runs once the chain has answered: no tier is left to hear a note. The
         // exception-map translator asks the table only whether a class it translates to has a status the
-        // table places, and publishes nothing itself — the chain after it renders what it hands on.
-        ->and($neither)->toBe([ExceptionMapTranslator::class, HandlerResponseBuilder::class, RespondCallbackFinalizer::class]);
+        // table places, and publishes nothing itself — the chain after it renders what it hands on. So
+        // does what a route's middleware answers with.
+        ->and($neither)->toBe([ExceptionMapTranslator::class, HandlerResponseBuilder::class, RespondCallbackFinalizer::class, RouteAuthentication::class]);
 });
 
 it('places a producer that names the note and the table through an alias', function (): void {

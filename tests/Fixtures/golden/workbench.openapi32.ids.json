@@ -825,6 +825,9 @@
               }
             },
             "x-docuccino-id": "res:v1:7q5tefxx5awq7kgm"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           }
         },
         "x-docuccino-id": "op:v1:qt65glh6idihuuzu",

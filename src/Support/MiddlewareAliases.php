@@ -95,6 +95,29 @@ final class MiddlewareAliases
     }
 
     /**
+     * A name on a route that is no alias, no group and no class. Laravel cannot run it either, so it is said
+     * once for each name, by a route that does not depend on the order they are registered in.
+     *
+     * @param  non-empty-list<string>  $routeSignatures
+     */
+    public static function unknownName(string $name, array $routeSignatures): Diagnostic
+    {
+        $others = count($routeSignatures) - 1;
+
+        return new Diagnostic(
+            severity: Severity::Warning,
+            code: 'route.middleware-unknown',
+            message: sprintf(
+                'The middleware "%s" is no alias, group or class the application has, so nothing it asks of a caller is documented.%s',
+                $name,
+                $others === 0 ? '' : sprintf(' %d other %s it too.', $others, $others === 1 ? 'route names' : 'routes name'),
+            ),
+            routeSignature: min($routeSignatures),
+            help: 'Register the alias where the application configures its middleware, or correct the name.',
+        );
+    }
+
+    /**
      * @param  ?callable(Diagnostic): void  $report
      * @return array<array-key, mixed>
      */

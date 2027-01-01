@@ -10,6 +10,7 @@ use Docuccino\Core\Diagnostics\Severity;
 use Docuccino\Core\Packs\PackFile;
 use Docuccino\Core\Packs\PackOrigin;
 use Docuccino\Core\Support\ConfinedPath;
+use Docuccino\Laravel\Routing\VendorRoutePolicy;
 
 /**
  * Finds the pack files a build reads: the ones `packs` lists in docuccino.yaml, and the ones installed
@@ -68,6 +69,31 @@ final readonly class PackFiles
         return $paths;
     }
 
+    /**
+     * Whether this pack may take a file for a package's. What is in the application's folder and not in vendor/ is
+     * the application's, and only the pack of a module in there may speak for it, of that module alone. A path
+     * repository is linked into vendor/, and PHP names a file by where the link leads, so each package's own
+     * directory is asked too. The application may itself live in one of them, or in vendor/: a package's demo.
+     */
+    public function isPackageFile(string $file, string $pack): bool
+    {
+        if ($this->vendorDir === null) {
+            return false;
+        }
+
+        $within = static fn (string $root, string $path): bool => (new VendorRoutePolicy(realpath($root) ?: $root))->isVendorFile($path);
+        [$base, $vendor, $pack] = array_map(static fn (string $path): string => realpath($path) ?: $path, [$this->basePath, $this->vendorDir, $pack]);
+        $ours = $within($base, $file) && ! ($within($base, $vendor) && $within($vendor, $file));
+
+        foreach ([$vendor, ...array_column($this->installed(), 'root')] as $root) {
+            if ($within($root, $file) && (! $ours || ($within($root, $pack) && ! $within($root, $base)))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     /** @param  string  $package  the package naming the path, or '' for the project */
     private function file(mixed $path, string $root, string $package, PackOrigin $origin): PackFile|Diagnostic
     {
@@ -96,12 +122,23 @@ final readonly class PackFiles
      */
     private function packages(): array
     {
-        if ($this->vendorDir === null) {
-            return [];
+        $out = [];
+        foreach ($this->installed() as $name => ['root' => $root, 'extra' => $extra]) {
+            $extra = is_array($extra) ? ($extra['docuccino'] ?? null) : null;
+            if (is_array($extra) && isset($extra['packs'])) {
+                $out[$name] = [$root, $extra['packs']];
+            }
         }
+        ksort($out, SORT_STRING);
 
+        return $out;
+    }
+
+    /** @return array<string, array{root: string, extra: mixed}> every installed package, where one of them may name a pack */
+    private function installed(): array
+    {
         $composer = $this->vendorDir.'/composer';
-        $bytes = @file_get_contents($composer.'/installed.json');
+        $bytes = $this->vendorDir === null ? false : @file_get_contents($composer.'/installed.json');
         // The file runs to megabytes and hardly any installation holds a pack, so it is parsed only for one.
         if ($bytes === false || ! str_contains($bytes, '"packs"')) {
             return [];
@@ -114,12 +151,10 @@ final readonly class PackFiles
         foreach (is_array($packages) ? $packages : [] as $package) {
             $name = is_array($package) ? ($package['name'] ?? null) : null;
             $path = is_array($package) ? ($package['install-path'] ?? null) : null;
-            $extra = is_array($package) && is_array($package['extra'] ?? null) ? ($package['extra']['docuccino'] ?? null) : null;
-            if (is_string($name) && is_string($path) && is_array($extra) && isset($extra['packs'])) {
-                $out[$name] = [ConfinedPath::normalize(str_starts_with($path, '/') ? $path : $composer.'/'.$path), $extra['packs']];
+            if (is_array($package) && is_string($name) && is_string($path)) {
+                $out[$name] = ['root' => ConfinedPath::normalize(str_starts_with($path, '/') ? $path : $composer.'/'.$path), 'extra' => $package['extra'] ?? null];
             }
         }
-        ksort($out, SORT_STRING);
 
         return $out;
     }

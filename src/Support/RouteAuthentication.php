@@ -6,9 +6,24 @@ namespace Docuccino\Laravel\Support;
 
 use Closure;
 use Docuccino\Core\Extensions\Context\DocumentConfig;
+use Docuccino\Core\Extensions\Context\MappedResponse;
 use Docuccino\Core\Extensions\Context\RouteContext;
+use Docuccino\Core\Extensions\Schema\DeclarationFiles;
+use Docuccino\Core\Inference\ActionRef;
+use Docuccino\Core\Inference\ThrowConfidence;
+use Docuccino\Core\Inference\ThrowDisposition;
+use Docuccino\Core\Inference\ThrownException;
+use Docuccino\Core\Packs\PackMiddleware;
+use Docuccino\Laravel\Exceptions\DefaultExceptionToResponse;
+use Docuccino\Laravel\Integrations\InferredHandler\HandlerDeferralLog;
+use Docuccino\Laravel\Integrations\Support\FrameworkExceptionTable;
 use Illuminate\Auth\Middleware\Authenticate;
 use Illuminate\Auth\Middleware\AuthenticateWithBasicAuth;
+use Illuminate\Http\Exceptions\HttpResponseException;
+use ReflectionMethod;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 /**
  * Whether a route refuses a request that carries no credentials, and with which exception. Read from the
@@ -21,10 +36,13 @@ use Illuminate\Auth\Middleware\AuthenticateWithBasicAuth;
  * names an authenticator of their own ({@see AuthMiddlewareDetector}). A package's own middleware counts
  * where its integration is enabled for the document, which names each class that reads the user or token
  * itself and what it throws; which classes those are depends on the package's installed version, so the
- * integration owns the list. Such a class refuses a guest with a 401 (`refusal`), or with the same 403 it
- * gives a user lacking what the entry names (a null `refusal`), and `signal` names it in provenance.
+ * integration owns the list. Each is the entry a pack would have for it, and the build's packs add theirs: the
+ * nearest class with an entry answers for a middleware, alone. An entry with `denied` and no `guest` refuses a
+ * guest with that same answer.
  *
- * @phpstan-type Authenticators array<class-string, array{refusal: class-string|null, denial: class-string, signal: string}>
+ * @phpstan-import-type MiddlewareEntry from PackMiddleware
+ *
+ * @phpstan-type Authenticators array<string, MiddlewareEntry>
  */
 final class RouteAuthentication
 {
@@ -44,6 +62,9 @@ final class RouteAuthentication
     /** @var Closure(DocumentConfig): Authenticators */
     private readonly Closure $authenticators;
 
+    /** @var Authenticators what this build's packs say, which is known once they are read */
+    public array $packed = [];
+
     /**
      * @param  (Closure(DocumentConfig): Authenticators)|null  $authenticators  the middleware the document's
      *                                                                          enabled integrations name: what
@@ -57,27 +78,43 @@ final class RouteAuthentication
     }
 
     /**
-     * The exception the route's first authenticator throws for a request without credentials, or null
-     * where nothing on the route refuses one.
+     * The entry that speaks for a middleware: its class's, or its nearest parent's.
+     *
+     * @return MiddlewareEntry
      */
-    public function refusal(RouteContext $context): ?string
+    public function described(RouteContext $context, string $middleware): array
     {
-        $refusals = self::REFUSALS;
-        foreach (($this->authenticators)($context->document) as $class => $thrown) {
-            if ($thrown['refusal'] !== null) {
-                $refusals[$class] = $thrown['refusal'];
-            }
-        }
+        $entries = [...($this->authenticators)($context->document), ...$this->packed];
 
+        return $entries[$this->middleware->nearest($context, $middleware, $entries) ?? ''] ?? [];
+    }
+
+    /** The middleware this build's packs answer for with this exception, on a route or not. */
+    public function packedWith(string $exception): string
+    {
+        $named = array_filter($this->packed, static fn (array $entry): bool => in_array($exception, array_map(
+            static fn (mixed $answer): string => ltrim((string) $answer, '\\'),
+            [$entry['denied'] ?? '', $entry['guest'] ?? ''],
+        ), true));
+
+        return implode(', ', array_map(static fn (string $class, array $entry): string => sprintf('%s (pack "%s")', $class, $entry['from'] ?? ''), array_keys($named), $named));
+    }
+
+    /**
+     * What the route's first authenticator throws for a request without credentials, or null where nothing on
+     * the route refuses one.
+     */
+    public function refusal(RouteContext $context): ?ThrownException
+    {
         foreach ($context->route->middleware as $middleware) {
-            foreach ($refusals as $class => $exception) {
-                if ($this->middleware->runs($context, $middleware, $class)) {
-                    return $exception;
-                }
+            $entry = $this->described($context, $middleware);
+            $answer = $entry['guest'] ?? null;
+            if ($answer === null && ! isset($entry['denied'])) {
+                $answer = self::REFUSALS[$this->middleware->nearest($context, $middleware, self::REFUSALS) ?? '']
+                    ?? (AuthMiddlewareDetector::matchesEntry($context, $middleware, $this->middleware) ? self::PATTERN_REFUSAL : null);
             }
-
-            if (AuthMiddlewareDetector::matchesEntry($context, $middleware, $this->middleware)) {
-                return self::PATTERN_REFUSAL;
+            if ($answer !== null) {
+                return $this->thrown($context, $middleware, $answer);
             }
         }
 
@@ -105,12 +142,9 @@ final class RouteAuthentication
             return true;
         }
 
-        $authenticators = ($this->authenticators)($context->document);
         foreach ($context->route->middleware as $middleware) {
-            foreach (array_keys($authenticators) as $class) {
-                if ($this->middleware->runs($context, $middleware, $class)) {
-                    return true;
-                }
+            if (isset($this->described($context, $middleware)['denied'])) {
+                return true;
             }
         }
 
@@ -121,20 +155,65 @@ final class RouteAuthentication
      * What one middleware entry throws at a user or token lacking what the entry names, with the signal
      * naming it, or null. An entry naming nothing checks the user or token and nothing past it.
      *
-     * @return array{signal: string, exception: class-string}|null
+     * @return array{signal: string, throw: ThrownException}|null
      */
     public function denial(RouteContext $context, string $middleware): ?array
     {
-        if (MiddlewareName::bare($middleware)) {
+        $entry = $this->described($context, $middleware);
+        // Values the entry states itself are asked for whatever the route names.
+        $values = $entry['requires']['values'] ?? [];
+        if (! isset($entry['denied']) || (MiddlewareName::bare($middleware) && ! (is_array($values) && array_is_list($values)))) {
             return null;
         }
 
-        foreach (($this->authenticators)($context->document) as $class => $thrown) {
-            if ($this->middleware->runs($context, $middleware, $class)) {
-                return ['signal' => $thrown['signal'], 'exception' => $thrown['denial']];
-            }
+        return [
+            'signal' => ['' => 'middleware', 'tokenAbility' => 'token-middleware'][$entry['requires']['grant'] ?? ''] ?? 'permission-middleware',
+            'throw' => $this->thrown($context, $middleware, $entry['denied'], $entry['deniedStatus'] ?? null),
+        ];
+    }
+
+    /**
+     * An answer as the throw it is, for the chain every throw goes through. Its status is the one written, the one
+     * the framework gives the class, or the one the engine reads where the middleware throws it. An HTTP exception
+     * none of them knows the status of has none here, and any other is sent as a 500 unless something renders it.
+     */
+    private function thrown(RouteContext $context, string $middleware, string|int $answer, ?int $status = null): ThrownException
+    {
+        // A status is thrown as `abort()` throws it.
+        $class = is_int($answer) ? ($answer === 404 ? NotFoundHttpException::class : HttpException::class) : ltrim($answer, '\\');
+        $status ??= is_int($answer) ? $answer : FrameworkExceptionTable::match($class)['status'] ?? null;
+        $context->recordDependencyFiles(DeclarationFiles::of($class));
+
+        $read = $status === null ? $this->read($context, $middleware, $class) : null;
+        $carriesOwn = DeclarationFiles::isA($class, HttpExceptionInterface::class) || DeclarationFiles::isA($class, HttpResponseException::class);
+
+        return new ThrownException($class, $status === null ? $read->httpStatusHint ?? ($carriesOwn ? null : 500) : (int) $status, [], ThrowConfidence::Certain, ThrowDisposition::Signal, $read?->response);
+    }
+
+    /** The one way the middleware throws this class, or null where it has several or none that can be read. */
+    private function read(RouteContext $context, string $middleware, string $class): ?ThrownException
+    {
+        $runs = MiddlewareName::name($this->middleware->resolve($context, $middleware));
+        if (! method_exists($runs, 'handle')) {
+            return null;
         }
 
-        return null;
+        $method = new ReflectionMethod($runs, 'handle');
+        $analysis = $context->engine->analyzeAction(new ActionRef((string) $method->getFileName(), $method->class, 'handle', (int) $method->getStartLine()));
+        $context->recordDependencyFiles($analysis->dependencyFiles);
+        $throws = array_values(array_filter($analysis->throws, static fn (ThrownException $throw): bool => $throw->exceptionFqcn === $class));
+
+        return count($throws) === 1 ? $throws[0] : null;
+    }
+
+    /**
+     * Whether the status of an answer is only a stand-in: nothing read one, or the 500 of an exception that has
+     * none stands where the application renders it and this build read no answer there.
+     */
+    public static function guesses(RouteContext $context, ThrownException $throw, MappedResponse $mapped): bool
+    {
+        return $throw->httpStatusHint === null
+            ? $mapped->draft->statusIsUnplaced()
+            : $throw->httpStatusHint === 500 && $mapped->mapper instanceof DefaultExceptionToResponse && in_array($throw->exceptionFqcn, array_merge(...array_values($context->notes()->all()[HandlerDeferralLog::CHANNEL] ?? [])), true);
     }
 }

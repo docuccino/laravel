@@ -50,14 +50,15 @@ final class PassportIntegration
      * valid token with Passport's `AuthenticationException`, and a token lacking a scope the entry names
      * with `MissingScopeException`, in both majors.
      *
-     * @return array<class-string, array{refusal: class-string, denial: class-string, signal: string}>
+     * @return array<class-string, array{requires: array{grant: 'tokenAbility', match: 'any'|'all', values: string}, guest: class-string, denied: class-string}>
      */
     public static function authenticators(): array
     {
         $authenticators = [];
         foreach (self::candidates() as $class) {
             if (class_exists($class)) {
-                $authenticators[$class] = ['refusal' => self::AUTHENTICATION, 'denial' => self::MISSING_SCOPE, 'signal' => 'token-middleware'];
+                $match = str_contains($class, 'Any') ? 'any' : 'all';
+                $authenticators[$class] = ['requires' => ['grant' => 'tokenAbility', 'match' => $match, 'values' => '$args'], 'guest' => self::AUTHENTICATION, 'denied' => self::MISSING_SCOPE];
             }
         }
 

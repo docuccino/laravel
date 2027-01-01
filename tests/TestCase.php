@@ -13,9 +13,15 @@ use Illuminate\Auth\Middleware\Authenticate;
 use Illuminate\Auth\Middleware\Authorize;
 use Illuminate\Auth\Middleware\EnsureEmailIsVerified;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Foundation\Http\Kernel as HttpKernel;
 use Illuminate\Routing\Middleware\ValidateSignature;
 use Illuminate\Routing\Router;
+use Laravel\Sanctum\Http\Middleware\CheckAbilities;
+use Laravel\Sanctum\Http\Middleware\CheckForAnyAbility;
 use Orchestra\Testbench\TestCase as Orchestra;
+use Spatie\Permission\Middleware\PermissionMiddleware;
+use Spatie\Permission\Middleware\RoleMiddleware;
+use Spatie\Permission\Middleware\RoleOrPermissionMiddleware;
 use Workbench\App\Http\Controllers\BrokenController;
 use Workbench\App\Http\Controllers\FormController;
 use Workbench\App\Http\Controllers\IntegrationsController;
@@ -58,6 +64,19 @@ abstract class TestCase extends Orchestra
         // only what boot and a viewer request read, so every test in the suite runs on the real split
         // instead of on a trimmed copy of it, and a `config.stale-php-keys` warning firing anywhere is
         // a defect in the shipped file rather than an artefact of this harness.
+
+        // The packages register no aliases; these are the ones their documentation tells an application to add in
+        // its `bootstrap/app.php`, and they reach the router the way those do, with the HTTP kernel.
+        $app->afterResolving(HttpKernel::class, static function (HttpKernel $kernel): void {
+            $kernel->setMiddlewareAliases([
+                ...$kernel->getMiddlewareAliases(),
+                'permission' => PermissionMiddleware::class,
+                'role' => RoleMiddleware::class,
+                'role_or_permission' => RoleOrPermissionMiddleware::class,
+                'abilities' => CheckAbilities::class,
+                'ability' => CheckForAnyAbility::class,
+            ]);
+        });
 
         // A morph map for the /api/attachments models, registered as an application would. No workbench
         // model declares a morphTo, so no type column publishes it; MorphTypeColumnTest sets its own.

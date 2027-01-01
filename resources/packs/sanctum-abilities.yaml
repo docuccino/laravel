@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=https://spec.docuccino.app/pack/1/schema.json
+# The scope pair is deprecated, and does what the ability pair does.
+pack: 1
+name: sanctum-abilities
+middleware:
+  Laravel\Sanctum\Http\Middleware\CheckAbilities:
+    requires: { grant: tokenAbility, match: all, values: $args }
+    guest: Illuminate\Auth\AuthenticationException
+    denied: Laravel\Sanctum\Exceptions\MissingAbilityException
+  Laravel\Sanctum\Http\Middleware\CheckForAnyAbility:
+    requires: { grant: tokenAbility, match: any, values: $args }
+    guest: Illuminate\Auth\AuthenticationException
+    denied: Laravel\Sanctum\Exceptions\MissingAbilityException
+  Laravel\Sanctum\Http\Middleware\CheckScopes:
+    requires: { grant: tokenAbility, match: all, values: $args }
+    guest: Illuminate\Auth\AuthenticationException
+    denied: Laravel\Sanctum\Exceptions\MissingScopeException
+  Laravel\Sanctum\Http\Middleware\CheckForAnyScope:
+    requires: { grant: tokenAbility, match: any, values: $args }
+    guest: Illuminate\Auth\AuthenticationException
+    denied: Laravel\Sanctum\Exceptions\MissingScopeException

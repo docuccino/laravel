@@ -190,7 +190,8 @@ final class DocuccinoServiceProvider extends PackageServiceProvider
 
         // Which middleware authenticates is the framework's answer plus each auth package's, and the
         // package's is its integration's to give: read per document, so a disabled one contributes none.
-        $this->app->bind(RouteAuthentication::class, static fn (Application $app): RouteAuthentication => new RouteAuthentication(
+        // Scoped, since a build's packs add to it.
+        $this->app->scoped(RouteAuthentication::class, static fn (Application $app): RouteAuthentication => new RouteAuthentication(
             $app->make(MiddlewareClasses::class),
             static fn (DocumentConfig $document): array => IntegrationToggles::authenticators($document),
         ));
@@ -346,6 +347,7 @@ final class DocuccinoServiceProvider extends PackageServiceProvider
         $this->app->bind(PackLoader::class, static fn (Application $app): PackLoader => new PackLoader(
             $app->make(PackFiles::class),
             self::installedVersion(...),
+            static fn (): RouteAuthentication => $app->make(RouteAuthentication::class),
         ));
 
         $this->app->when(DocumentBuilder::class)

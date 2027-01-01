@@ -2,19 +2,20 @@
 
 declare(strict_types=1);
 
-use Docuccino\Laravel\Integrations\Permission\PermissionMiddlewareParser;
+use Docuccino\Core\Packs\PackMiddleware;
+use Docuccino\Laravel\Integrations\Permission\PermissionExtension;
 
 /**
  * Dataset coverage over the three middleware forms, pipe-separated any-of lists, and the optional
  * `,guard` suffix, plus the non-permission degradation (the parse map is the table).
  */
 it('parses each permission middleware form', function (string $middleware, string $type, array $values, ?string $guard): void {
-    $requirement = (new PermissionMiddlewareParser)->parse($middleware);
+    $requirement = packedRequirements(PermissionExtension::class, $middleware)[0] ?? null;
 
     expect($requirement)->not->toBeNull();
-    expect($requirement->type)->toBe($type)
-        ->and($requirement->values)->toBe($values)
-        ->and($requirement->guard)->toBe($guard);
+    expect($requirement['grant'])->toBe($type === 'role_or_permission' ? 'roleOrPermission' : $type)
+        ->and($requirement['values'])->toBe($values)
+        ->and($requirement['realm'])->toBe($guard);
 })->with([
     'single role' => ['role:admin', 'role', ['admin'], null],
     'single permission' => ['permission:edit articles', 'permission', ['edit articles'], null],
@@ -28,7 +29,7 @@ it('parses each permission middleware form', function (string $middleware, strin
 ]);
 
 it('returns null for a non-permission middleware', function (string $middleware): void {
-    expect((new PermissionMiddlewareParser)->parse($middleware))->toBeNull();
+    expect(packedRequirements(PermissionExtension::class, $middleware))->toBe([]);
 })->with([
     'auth' => ['auth:sanctum'],
     'throttle' => ['throttle:60,1'],
@@ -37,11 +38,11 @@ it('returns null for a non-permission middleware', function (string $middleware)
 ]);
 
 it('describes each requirement type, marking multi-value pipe lists as any-of', function (): void {
-    $parser = new PermissionMiddlewareParser;
+    $describe = static fn (string $middleware): string => PackMiddleware::note(packedRequirements(PermissionExtension::class, $middleware));
 
-    expect($parser->parse('permission:edit articles')->describe())->toBe('Requires permission: edit articles')
-        ->and($parser->parse('role:admin|owner')->describe())->toBe('Requires any of these roles: admin, owner')
-        ->and($parser->parse('permission:edit|publish')->describe())->toBe('Requires any of these permissions: edit, publish')
-        ->and($parser->parse('role_or_permission:editor')->describe())->toBe('Requires role or permission: editor')
-        ->and($parser->parse('role_or_permission:editor|admin')->describe())->toBe('Requires any of these roles or permissions: editor, admin');
+    expect($describe('permission:edit articles'))->toBe('Requires permission: edit articles')
+        ->and($describe('role:admin|owner'))->toBe('Requires any of these roles: admin, owner')
+        ->and($describe('permission:edit|publish'))->toBe('Requires any of these permissions: edit, publish')
+        ->and($describe('role_or_permission:editor'))->toBe('Requires role or permission: editor')
+        ->and($describe('role_or_permission:editor|admin'))->toBe('Requires any of these roles or permissions: editor, admin');
 });

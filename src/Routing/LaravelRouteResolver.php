@@ -62,7 +62,7 @@ final class LaravelRouteResolver implements RouteResolver
         private readonly ?VendorRoutePolicy $vendorPolicy = null,
         // How the router gets the middleware registrations it does not have until something constructs
         // the HTTP kernel, which a console build does not ({@see MiddlewareRegistrations}).
-        ?Container $app = null,
+        private readonly ?Container $app = null,
     ) {
         $this->registrations = new MiddlewareRegistrations($router, $app);
     }
@@ -95,6 +95,7 @@ final class LaravelRouteResolver implements RouteResolver
         ['aliases' => $aliases, 'groups' => $groups] = $this->registrations->read($this->record(...));
 
         $served = new ServedForms($collection);
+        $unknown = [];
 
         foreach ($routes as $route) {
             [$gathered, $excluded, $failure] = $this->gathered($route);
@@ -122,6 +123,13 @@ final class LaravelRouteResolver implements RouteResolver
                 continue;
             }
 
+            foreach ($this->registrations->failed() ? [] : $descriptor->middleware as $entry) {
+                $name = MiddlewareName::name($entry);
+                if (! isset($aliases[$name]) && ! isset($groups[$name]) && ! class_exists($name) && $this->app?->bound($name) !== true) {
+                    $unknown[$name][] = $descriptor->signature();
+                }
+            }
+
             foreach (self::shadowedDiagnostics($descriptor, $served->shadowed($route)) as $diagnostic) {
                 $this->record($diagnostic);
             }
@@ -143,6 +151,11 @@ final class LaravelRouteResolver implements RouteResolver
 
                 yield $described;
             }
+        }
+
+        ksort($unknown, SORT_STRING);
+        foreach ($unknown as $name => $signatures) {
+            $this->record(MiddlewareAliases::unknownName((string) $name, $signatures));
         }
     }
 

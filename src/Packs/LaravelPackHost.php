@@ -7,9 +7,12 @@ namespace Docuccino\Laravel\Packs;
 use Closure;
 use Docuccino\Attributes\RuleSchema;
 use Docuccino\Core\Extensions\Contracts\RuleTransformer;
+use Docuccino\Core\Packs\PackFile;
 use Docuccino\Core\Packs\PackHost;
 use Docuccino\Laravel\Integrations\Validation\UnreadRule;
 use Docuccino\Laravel\Integrations\Validation\ValidationIntegration;
+use Docuccino\Laravel\Registry\IntegrationDescriptor;
+use Docuccino\Laravel\Registry\IntegrationToggles;
 use ReflectionClass;
 use ReflectionParameter;
 use Throwable;
@@ -21,8 +24,11 @@ use Throwable;
  */
 final readonly class LaravelPackHost implements PackHost
 {
-    /** @param  Closure(string): ?string  $installedVersion */
-    public function __construct(private Closure $installedVersion) {}
+    /**
+     * @param  Closure(string): ?string  $installedVersion
+     * @param  Closure(string, string): bool  $isPackageFile  asked of a class's file and the pack's
+     */
+    public function __construct(private Closure $installedVersion, private Closure $isPackageFile) {}
 
     public function installedVersion(string $package): ?string
     {
@@ -42,11 +48,12 @@ final readonly class LaravelPackHost implements PackHost
         return in_array($rule, $names, true) || stripos($rule, 'Illuminate\\Validation\\') === 0;
     }
 
-    /** An exception of Laravel, of the Symfony parts it is made of, or of PHP itself. */
-    public function definesError(string $class): bool
+    /** A class of the application, of Laravel, of the Symfony parts it is made of, of PHP itself, or a middleware an integration describes, enabled or not. */
+    public function reserves(string $class, PackFile $pack): bool
     {
         return preg_match('/^(Illuminate|Laravel|Symfony)\\\\/i', $class) === 1
-            || ((class_exists($class) || interface_exists($class)) && (new ReflectionClass($class))->isInternal());
+            || ((class_exists($class) || interface_exists($class)) && ! ($this->isPackageFile)((string) (new ReflectionClass($class))->getFileName(), $pack->path))
+            || array_filter(IntegrationToggles::descriptors(), static fn (IntegrationDescriptor $integration): bool => isset($integration->authenticators()[$class])) !== [];
     }
 
     /** PHP finds a class in any case once it is loaded, or where the file system does, so the declaration answers. */

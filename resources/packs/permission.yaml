@@ -1,0 +1,16 @@
+# yaml-language-server: $schema=https://spec.docuccino.app/pack/1/schema.json
+# What `role:admin|editor,web` and its two siblings ask: any one of the names, of that guard's user.
+pack: 1
+name: permission
+errors:
+  Spatie\Permission\Exceptions\UnauthorizedException: { status: 403 }
+middleware:
+  Spatie\Permission\Middleware\PermissionMiddleware:
+    requires: { grant: permission, match: any, values: { $arg: 0, split: '|' }, realm: { $arg: 1 } }
+    denied: Spatie\Permission\Exceptions\UnauthorizedException
+  Spatie\Permission\Middleware\RoleMiddleware:
+    requires: { grant: role, match: any, values: { $arg: 0, split: '|' }, realm: { $arg: 1 } }
+    denied: Spatie\Permission\Exceptions\UnauthorizedException
+  Spatie\Permission\Middleware\RoleOrPermissionMiddleware:
+    requires: { grant: roleOrPermission, match: any, values: { $arg: 0, split: '|' }, realm: { $arg: 1 } }
+    denied: Spatie\Permission\Exceptions\UnauthorizedException

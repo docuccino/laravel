@@ -44,9 +44,13 @@ use Docuccino\Laravel\Packs\PackErrors;
 use Docuccino\Laravel\Packs\PackFiles;
 use Docuccino\Laravel\Packs\PackLoader;
 use Docuccino\Laravel\Pipeline\DocumentBuilder;
+use Docuccino\Laravel\Support\RouteAuthentication;
 use Docuccino\Laravel\Tests\Fixtures\FormRequest\CustomRuleRequest;
+use Docuccino\Laravel\Tests\Fixtures\Packs\AccountClosed;
+use Docuccino\Laravel\Tests\Fixtures\Packs\AccountNumber;
 use Docuccino\Laravel\Tests\Fixtures\Packs\DailyQuotaExceeded;
 use Docuccino\Laravel\Tests\Fixtures\Packs\DefaultedLimits;
+use Docuccino\Laravel\Tests\Fixtures\Packs\EnsureRole;
 use Docuccino\Laravel\Tests\Fixtures\Packs\InheritedWordLimit;
 use Docuccino\Laravel\Tests\Fixtures\Packs\QuotaExceeded;
 use Docuccino\Laravel\Tests\Fixtures\Packs\TransferController;
@@ -58,8 +62,11 @@ use Docuccino\Laravel\Tests\Fixtures\SpatieData\UnreadRuleDataController;
 use Docuccino\Laravel\Tests\Support\CountingTypeEngine;
 use Docuccino\Laravel\Tests\Support\RulesTraceScript;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
+use Illuminate\Auth\Middleware\Authenticate;
 use Illuminate\Routing\RouteCollection;
 use Illuminate\Routing\Router;
+use Laravel\Sanctum\Http\Middleware\CheckAbilities;
+use Spatie\Permission\Middleware\PermissionMiddleware;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 
 /*
@@ -72,7 +79,7 @@ beforeEach(function (): void {
     mkdir($this->project.'/vendor/composer', 0777, true);
 
     app()->bind(PackFiles::class, fn (): PackFiles => new PackFiles($this->project, $this->project.'/vendor'));
-    app()->bind(PackLoader::class, fn (): PackLoader => new PackLoader(app(PackFiles::class), fn (string $package): ?string => $this->installed[$package] ?? null));
+    app()->bind(PackLoader::class, fn (): PackLoader => new PackLoader(app(PackFiles::class), fn (string $package): ?string => $this->installed[$package] ?? null, static fn (): RouteAuthentication => app(RouteAuthentication::class)));
 
     /** @var Router $router */
     $router = app('router');
@@ -95,13 +102,26 @@ beforeEach(function (): void {
         setBuild('packs', ["docs/$name.yaml"]);
     };
 
-    // Installed packages by name, each with the paths its composer.json lists.
-    $this->install = function (array $packages): void {
-        ($this->write)('vendor/composer/installed.json', json_encode(['packages' => array_map(
-            static fn (string $name, mixed $paths): array => ['name' => $name, 'install-path' => '../'.$name, 'extra' => ['docuccino' => ['packs' => $paths]]],
-            array_keys($packages),
-            $packages,
-        )], JSON_THROW_ON_ERROR));
+    // Installed packages by name, each with the paths its composer.json lists. The fixture classes are one
+    // more, unless a test says they are the application's.
+    $this->install = function (array $packages, bool $fixtures = true): void {
+        ($this->write)('vendor/composer/installed.json', json_encode(['packages' => [
+            ...array_map(
+                static fn (string $name, mixed $paths): array => ['name' => $name, 'install-path' => '../'.$name, 'extra' => ['docuccino' => ['packs' => $paths]]],
+                array_keys($packages),
+                $packages,
+            ),
+            ...($fixtures ? [['name' => 'fixtures/packs', 'install-path' => dirname(__DIR__).'/Fixtures/Packs']] : []),
+        ]], JSON_THROW_ON_ERROR));
+    };
+
+    // A class declared in a directory of the project, by the class it extends.
+    $this->declare = function (string $directory, string $parent): string {
+        $space = 'PackOwner'.bin2hex(random_bytes(6));
+        ($this->write)($directory.'/Declared.php', "<?php\nnamespace $space;\nclass Declared extends \\$parent {}\n");
+        require $this->project.'/'.$directory.'/Declared.php';
+
+        return $space.'\\Declared';
     };
 
     $this->engine = function (): CountingTypeEngine {
@@ -149,6 +169,7 @@ beforeEach(function (): void {
 
 afterEach(function (): void {
     removeTemporaryDirectory($this->project);
+    removeTemporaryDirectory($this->outside ?? null);
     removeFragmentCacheDirs('packs');
 });
 
@@ -507,6 +528,120 @@ it('lets no package describe an exception the framework or PHP defines', functio
     'PHP\'s own, in another case' => ['exception', [[], ['pack.class-missing']]],
 ]);
 
+it('lets no package describe a middleware the framework or an integration already does', function (string $class): void {
+    ($this->install)(['acme/iban' => ['p.yaml']]);
+    $text = "pack: 1\nname: theirs\nmiddleware: { ".$class.': { denied: 404 } }';
+    ($this->write)('vendor/acme/iban/p.yaml', $text);
+    $codes = fn (mixed $listed): array => array_map(static fn ($d): string => $d->code, app(PackLoader::class)->load($listed)->diagnostics);
+
+    expect($codes(null))->toBe(['pack.reserved'])->and(app(PackLoader::class)->load(null)->extensions)->toBe([]);
+
+    ($this->install)([]);
+    ($this->write)('docs/mine.yaml', $text);
+    expect($codes(['docs/mine.yaml']))->toBe([])->and(app(PackLoader::class)->load(['docs/mine.yaml'])->extensions)->toHaveCount(1);
+})->with([
+    'Laravel\'s' => [Authenticate::class],
+    'Laravel\'s, from the root' => ['\\'.Authenticate::class],
+    'Sanctum\'s' => [CheckAbilities::class],
+    'spatie\'s' => [PermissionMiddleware::class],
+]);
+
+/** A class the application declares is its own to describe, whatever it extends. */
+it('lets no package describe a class the application declares', function (string $slot, string $parent, string $entry): void {
+    $class = ($this->declare)('app', $parent);
+    $text = "pack: 1\nname: theirs\n$slot: { $class: $entry }";
+    ($this->install)(['acme/iban' => ['p.yaml']]);
+    ($this->write)('vendor/acme/iban/p.yaml', $text);
+
+    expect(app(PackLoader::class)->load(null))->extensions->toHaveCount(0)
+        ->diagnostics->toHaveCount(1)->diagnostics->{0}->code->toBe('pack.reserved');
+
+    ($this->install)([]);
+    ($this->write)('docs/mine.yaml', $text);
+    expect(app(PackLoader::class)->load(['docs/mine.yaml']))->extensions->toHaveCount(1)->diagnostics->toBe([]);
+})->with([
+    'its own authenticator' => ['middleware', Authenticate::class, '{ denied: 404 }'],
+    'its own of spatie\'s' => ['middleware', PermissionMiddleware::class, '{ denied: 404 }'],
+    'an exception' => ['errors', RuntimeException::class, '{ status: 409 }'],
+    'a rule' => ['constraints', WordLimit::class, '{ schema: { format: iban } }'],
+]);
+
+it('lets a package describe the classes of any package', function (string $slot, string $parent, string $entry, string $directory): void {
+    if ($directory === 'path-repository') {
+        // Composer links a path repository into vendor/, and PHP names a class's file by where the link leads.
+        $this->outside = (string) realpath(temporaryDirectory('packs-outside'));
+        mkdir($this->project.'/vendor/acme');
+        symlink($this->outside, $this->project.'/vendor/acme/iban');
+        $directory = 'vendor/acme/iban/src';
+        $class = ($this->declare)($directory, $parent);
+        expect((new ReflectionClass($class))->getFileName())->toBe($this->outside.'/src/Declared.php');
+    } else {
+        $class = ($this->declare)($directory, $parent);
+    }
+    ($this->install)(['acme/iban' => ['p.yaml'], 'acme/other' => []]);
+    ($this->write)('vendor/acme/iban/p.yaml', "pack: 1\nname: theirs\n$slot: { $class: $entry }");
+
+    expect(app(PackLoader::class)->load(null))->extensions->toHaveCount(1)->diagnostics->toBe([]);
+})->with([
+    'a middleware' => ['middleware', Authenticate::class, '{ denied: 404 }'],
+    'an exception' => ['errors', RuntimeException::class, '{ status: 409 }'],
+    'a rule' => ['constraints', WordLimit::class, '{ schema: { format: iban } }'],
+])->with(['vendor/acme/iban/src', 'vendor/acme/other/src', 'path-repository']);
+
+/** A module is installed as a package is, from a path repository inside the application. */
+it('takes a module in the application\'s folder for the application\'s', function (string $slot, string $parent, string $entry): void {
+    mkdir($this->project.'/modules/auth', 0777, true);
+    mkdir($this->project.'/vendor/app-modules');
+    symlink('../../modules/auth', $this->project.'/vendor/app-modules/auth');
+    $class = ($this->declare)('vendor/app-modules/auth/src', $parent);
+    expect((new ReflectionClass($class))->getFileName())->toBe($this->project.'/modules/auth/src/Declared.php');
+    $text = "pack: 1\nname: theirs\n$slot: { $class: $entry }";
+
+    // To a stranger's pack it is the application's, and the module's own pack may describe it.
+    ($this->install)(['acme/iban' => ['p.yaml'], 'app-modules/auth' => []]);
+    ($this->write)('vendor/acme/iban/p.yaml', $text);
+    expect(app(PackLoader::class)->load(null))->extensions->toHaveCount(0)
+        ->diagnostics->toHaveCount(1)->diagnostics->{0}->code->toBe('pack.reserved');
+
+    ($this->install)(['app-modules/auth' => ['p.yaml']]);
+    ($this->write)('vendor/app-modules/auth/p.yaml', $text);
+    expect(app(PackLoader::class)->load(null))->extensions->toHaveCount(1)->diagnostics->toBe([]);
+})->with([
+    'a middleware' => ['middleware', Authenticate::class, '{ denied: 404 }'],
+    'an exception' => ['errors', RuntimeException::class, '{ status: 409 }'],
+    'a rule' => ['constraints', WordLimit::class, '{ schema: { format: iban } }'],
+]);
+
+/** A demo application kept in the repository of a package it installs by path. */
+it('knows an application that lives inside a package', function (): void {
+    $ours = ($this->declare)('demo/app', Authenticate::class);
+    $theirs = ($this->declare)('src', Authenticate::class);
+    ($this->write)('demo/vendor/composer/installed.json', json_encode(['packages' => [['name' => 'acme/iban', 'install-path' => '../../..', 'extra' => ['docuccino' => ['packs' => 'p.yaml']]]]], JSON_THROW_ON_ERROR));
+    ($this->write)('p.yaml', "pack: 1\nname: theirs\nmiddleware: { $ours: { denied: 404 }, $theirs: { denied: 404 } }");
+    app()->bind(PackFiles::class, fn (): PackFiles => new PackFiles($this->project.'/demo', $this->project.'/demo/vendor'));
+
+    $loaded = app(PackLoader::class)->load(null);
+
+    expect(array_keys(app(RouteAuthentication::class)->packed))->toBe([$theirs])
+        ->and(array_map(static fn ($d): string => $d->code, $loaded->diagnostics))->toBe(['pack.reserved']);
+});
+
+it('reports an unknown status alike on a warm build and a cold one', function (): void {
+    $route = static fn (string $action) => app('router')->post('api/closed/'.$action, [TransferController::class, $action])->middleware(EnsureRole::class.':a');
+    ($this->projectPack)('middleware: { '.EnsureRole::class.': { guest: '.AccountClosed::class.', denied: '.AccountClosed::class.' } }');
+    $said = fn (): array => diagnosticRecords(diagnosticsCoded(($this->build)()->diagnostics, 'pack.status-unknown'));
+
+    $route('store');
+    fragmentCacheDir('packs');
+    $first = $said();
+    // One route is read from the cache now and the other is built.
+    $route('other');
+    $warm = $said();
+    fragmentCacheDir('packs');
+
+    expect($first)->toHaveCount(1)->and($warm)->toBe($first)->and($said())->toBe($first);
+});
+
 it('catches no framework exception with a package\'s entry for a broad class of its own', function (string $thrown): void {
     // An entry covers the classes below it, and QuotaExceeded is itself below RuntimeException, not above it.
     $entries = [QuotaExceeded::class => ['pack' => 'p', 'label' => 'p.yaml', 'project' => false, 'entry' => ['status' => 429]]];
@@ -662,6 +797,31 @@ it('builds warm what it builds cold when packs change', function (Closure $befor
     'a pack added' => [fn () => null, fn () => ($this->projectPack)(PACK_ACCOUNT)],
     'a pack removed' => [fn () => ($this->projectPack)(PACK_ACCOUNT), fn () => setBuild('packs', [])],
     'a limit edited' => [fn () => ($this->projectPack)(PACK_ACCOUNT), fn () => ($this->projectPack)(str_replace('34', '30', PACK_ACCOUNT))],
+    'a class that is the application\'s now' => [
+        function (): void {
+            $this->other ??= ($this->declare)('vendor/acme/iban/src', RuntimeException::class);
+            ($this->install)(['acme/iban' => ['p.yaml']]);
+            ($this->write)('vendor/acme/iban/p.yaml', "pack: 1\nname: theirs\nerrors: { ".QuotaExceeded::class.": { status: 429 }, {$this->other}: { status: 409 } }");
+        },
+        fn () => ($this->install)(['acme/iban' => ['p.yaml']], fixtures: false),
+    ],
+    'a rule that is the application\'s now' => [
+        function (): void {
+            $this->other ??= ($this->declare)('vendor/acme/iban/src', WordLimit::class);
+            ($this->install)(['acme/iban' => ['p.yaml']]);
+            ($this->write)('vendor/acme/iban/p.yaml', "pack: 1\nname: theirs\nconstraints: { ".AccountNumber::class.": { schema: { format: iban } }, {$this->other}: { schema: { format: iban } } }");
+        },
+        fn () => ($this->install)(['acme/iban' => ['p.yaml']], fixtures: false),
+    ],
+    'a middleware that is the application\'s now' => [
+        function (): void {
+            $this->other ??= ($this->declare)('vendor/acme/iban/src', Authenticate::class);
+            app('router')->post('api/transfers/store', [TransferController::class, 'store'])->middleware(EnsureRole::class);
+            ($this->install)(['acme/iban' => ['p.yaml']]);
+            ($this->write)('vendor/acme/iban/p.yaml', "pack: 1\nname: theirs\nmiddleware: { ".EnsureRole::class.": { denied: 410 }, {$this->other}: { denied: 409 } }");
+        },
+        fn () => ($this->install)(['acme/iban' => ['p.yaml']], fixtures: false),
+    ],
     'an error edited' => [fn () => ($this->projectPack)(PACK_QUOTA), fn () => ($this->projectPack)(str_replace('429', '503', PACK_QUOTA))],
     'an entry that stops applying' => [
         fn () => ($this->projectPack)('constraints: { '.PACK_NAMESPACE.'AccountNumber: { schema: { maxLength: 5 } } }'),

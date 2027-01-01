@@ -32,6 +32,23 @@ final class MiddlewareClasses
     }
 
     /**
+     * The class among these that an entry runs, or its nearest parent there, or null.
+     *
+     * @param  array<string, mixed>  $byClass
+     */
+    public function nearest(RouteContext $context, string $middleware, array $byClass): ?string
+    {
+        $class = MiddlewareName::name($this->resolve($context, $middleware));
+        foreach ([$class, ...(class_exists($class) ? class_parents($class) : [])] as $candidate) {
+            if (isset($byClass[$candidate])) {
+                return $candidate;
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * The entry as the framework resolves it: its alias's class with the arguments kept, or the entry
      * itself where no alias answers. What a reader of an entry's spelling reads it from where the
      * application named the middleware under an alias of its own.

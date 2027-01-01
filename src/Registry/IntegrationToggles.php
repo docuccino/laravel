@@ -12,9 +12,11 @@ use Docuccino\Laravel\Integrations\Eloquent\EloquentIntegration;
 use Docuccino\Laravel\Integrations\JsonApiPaginate\JsonApiPaginateIntegration;
 use Docuccino\Laravel\Integrations\LaravelActions\LaravelActionsIntegration;
 use Docuccino\Laravel\Integrations\Passport\PassportIntegration;
+use Docuccino\Laravel\Integrations\Permission\PermissionExtension;
 use Docuccino\Laravel\Integrations\Permission\PermissionIntegration;
 use Docuccino\Laravel\Integrations\QueryBuilder\QueryBuilderIntegration;
 use Docuccino\Laravel\Integrations\RateLimit\RateLimitIntegration;
+use Docuccino\Laravel\Integrations\Sanctum\SanctumAbilitiesExtension;
 use Docuccino\Laravel\Integrations\Sanctum\SanctumIntegration;
 use Docuccino\Laravel\Integrations\SpatieData\SpatieDataIntegration;
 use Docuccino\Laravel\Integrations\TimacdonaldJsonApi\TimacdonaldJsonApiIntegration;
@@ -93,7 +95,7 @@ final class IntegrationToggles
                 'sanctum', 'laravel/sanctum', true, null,
                 static fn (?callable $probe): bool => SanctumIntegration::installed($probe),
                 static fn (): array => SanctumIntegration::extensions(),
-                static fn (): array => SanctumIntegration::authenticators(),
+                static fn (): array => SanctumAbilitiesExtension::authenticators(),
             ),
             new IntegrationDescriptor(
                 'passport', 'laravel/passport', true, null,
@@ -105,7 +107,7 @@ final class IntegrationToggles
                 'permission', 'spatie/laravel-permission', false, 'document permission requirements',
                 static fn (?callable $probe): bool => PermissionIntegration::installed($probe),
                 static fn (): array => PermissionIntegration::extensions(),
-                static fn (): array => PermissionIntegration::authenticators(),
+                static fn (): array => PermissionExtension::authenticators(),
             ),
         ];
 

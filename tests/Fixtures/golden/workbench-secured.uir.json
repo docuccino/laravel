@@ -2542,7 +2542,29 @@
                 "symbol": "Workbench\\App\\Http\\Controllers\\FormController::index"
               }
             }
-          ]
+          ],
+          "uses": {
+            "responses": {
+              "403": {
+                "id": "res:v1:irraoskowhqrphw6",
+                "provenance": [
+                  {
+                    "producer": "integration:implicit-response",
+                    "layer": "integration",
+                    "fields": [
+                      "component",
+                      "description"
+                    ],
+                    "source": {
+                      "file": "workbench/app/Http/Controllers/FormController.php",
+                      "line": 25,
+                      "symbol": "implicit:permission-middleware"
+                    }
+                  }
+                ]
+              }
+            }
+          }
         },
         "operationId": "get.api.moderated-forms",
         "summary": "List forms.",
@@ -2588,6 +2610,9 @@
                 }
               }
             }
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
           }
         },
         "x-permissions": [
@@ -5054,7 +5079,7 @@
     "document": {
       "id": "doc:secured",
       "configHash": "d89a86d522eb398c0a3d894b165ad3d553ea98b9606eab23fb4d7a6a100fb07f",
-      "contentHash": "699004f98b09bbc6ee7d8335288350b7a0f2f097f6117328e86fb206b1944e17"
+      "contentHash": "ddb9513e45e3546f96bbc0f294e8eb61a5b828d392fab8cf916deb65179ea866"
     },
     "generator": {
       "name": "docuccino/laravel",
