@@ -7,8 +7,8 @@ namespace Docuccino\Laravel\Extensions;
 use Docuccino\Core\Inference\SourceLocation;
 use Docuccino\Core\Inference\TraceVisitor;
 use Docuccino\Core\Inference\TypeScope;
+use Docuccino\Core\Support\HeaderNames;
 use Docuccino\Laravel\Support\FrameworkClasses;
-use Docuccino\Laravel\Support\HeaderNames;
 use Illuminate\Support\Facades\Facade;
 use PhpParser\Node;
 

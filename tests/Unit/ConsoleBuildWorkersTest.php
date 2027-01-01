@@ -94,14 +94,15 @@ it('shares the operations between a configured count as it stands, and works it 
         static fn (string $path): ?string => $path === '/proc/self/status' ? "Cpus_allowed_list:\t0-7\n" : null,
         static fn (string $command): ?string => null,
     ));
-    $before = ini_set('memory_limit', '1G');
+    // Raised and not lowered: PHP refuses a limit below what this process holds by now.
+    $before = ini_set('memory_limit', '4G');
 
     try {
         setBuild('engine.workers', 7);
         expect($workers()->for(1000))->toBe(7);
 
         setBuild('engine.workers', null);
-        expect(array_map($workers()->for(...), [100, 450, 1000]))->toBe([5, 6, 8]);
+        expect(array_map($workers()->for(...), [100, 2500, 5000]))->toBe([5, 6, 8]);
     } finally {
         ini_set('memory_limit', (string) $before);
     }

@@ -7,6 +7,7 @@ namespace Docuccino\Laravel\Config;
 use Docuccino\Core\Diagnostics\Diagnostic;
 use Docuccino\Core\Diagnostics\Severity;
 use Docuccino\Core\Extensions\Context\DocumentConfig;
+use Docuccino\Core\Lint\LintSwitches;
 use Docuccino\Core\Support\ConfiguredFlag;
 use Docuccino\Core\Support\Hydrate;
 use Docuccino\Laravel\Registry\IntegrationToggles;

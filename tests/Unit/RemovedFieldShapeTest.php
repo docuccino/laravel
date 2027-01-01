@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-use Docuccino\Laravel\Versioning\OasTypeNames;
+use Docuccino\Core\Versioning\OasTypeNames;
 use Docuccino\Laravel\Versioning\Scaffold\RemovedFieldShape;
 
 /*

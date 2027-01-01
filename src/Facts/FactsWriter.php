@@ -5,11 +5,14 @@ declare(strict_types=1);
 namespace Docuccino\Laravel\Facts;
 
 use Docuccino\Core\Diagnostics\Diagnostic;
+use Docuccino\Core\Diagnostics\Severity;
 use Docuccino\Core\Extensions\Context\DocumentConfig;
 use Docuccino\Core\Extensions\Context\RepresentationPolicy;
+use Docuccino\Core\Extensions\Contracts\DocumentTransformer;
 use Docuccino\Core\Extensions\Schema\ComponentNames;
 use Docuccino\Core\Extensions\Schema\ComponentRegistry;
 use Docuccino\Core\Facts\Access;
+use Docuccino\Core\Facts\BundleSettings;
 use Docuccino\Core\Facts\DiagnosticReader;
 use Docuccino\Core\Facts\FactReader;
 use Docuccino\Core\Facts\LiteralObjects;
@@ -21,9 +24,12 @@ use Docuccino\Core\Facts\ValueReader;
 use Docuccino\Core\Facts\WorkflowStepReader;
 use Docuccino\Core\Links\OperationLinks;
 use Docuccino\Core\Pipeline\OperationFragment;
+use Docuccino\Core\Pipeline\PublishedOperations;
+use Docuccino\Core\Provenance\ClassNames;
 use Docuccino\Core\Provenance\MessagePaths;
 use Docuccino\Core\Support\Hydrate;
 use Docuccino\Core\Support\JsonValue;
+use Docuccino\Core\Versioning\DeclaredVersions;
 use Docuccino\Core\Workflows\DeclaredSteps;
 use Docuccino\Laravel\DocuccinoServiceProvider;
 use stdClass;
@@ -40,12 +46,17 @@ final class FactsWriter
     /**
      * @param  list<OperationFragment>  $fragments  of a build that kept its facts
      * @param  ComponentRegistry  $found  every component the build registered, which is more than the document publishes
-     * @param  ComponentRegistry  $components  once the document is assembled, since only then is it settled which of them it publishes
      * @param  list<Diagnostic>  $reported  every report made before the document was assembled
+     * @param  DeclaredVersions|null  $versions  what the application says of the versions of its API, where the document is one
+     * @param  list<DocumentTransformer>  $ownTransformers  the application's own, which are PHP and so run nowhere but in it: the bundle says of each that what it changes is missing
+     * @param  array<string, mixed>  $lint  the `lint` of `docuccino.yaml`
      * @param  ValueReader  $problems  told of whatever the core would refuse, which is left out: a path of this machine, or a value too deep to read
      */
-    public static function write(array $fragments, ComponentRegistry $found, ComponentRegistry $components, DocumentConfig $document, MessagePaths $paths, array $reported = [], ValueReader $problems = new ValueReader): string
+    public static function write(array $fragments, ComponentRegistry $found, DocumentConfig $document, MessagePaths $paths, array $reported = [], ValueReader $problems = new ValueReader, ?DeclaredVersions $versions = null, array $ownTransformers = [], array $lint = []): string
     {
+        $fragments = OperationFragment::inOrder($fragments);
+        $components = clone $found;
+        PublishedOperations::of($fragments)->retainIn($components);
         // Everything a fact names, published or not, and each by the name it is published under or would be.
         $all = clone $found;
         $all->retain([
@@ -70,7 +81,7 @@ final class FactsWriter
                 $operations[] = [...self::operation($fragment, $document, $renames[2], $problems), 'facts' => $facts];
             }
         }
-        $diagnostics = self::diagnostics([...$reported, ...$components->givenNameCollisions()], $paths, $problems);
+        $diagnostics = self::diagnostics([...$reported, ...self::leftOut($ownTransformers), ...$components->givenNameCollisions()], $paths, $problems);
 
         return json_encode([
             'facts' => '0.1',
@@ -81,13 +92,31 @@ final class FactsWriter
                 'framework' => 'laravel',
             ],
             'packages' => new stdClass,
+            'settings' => BundleSettings::write($document, $lint, $problems),
             ...($schemes === [] ? [] : ['securitySchemes' => $schemes]),
             ...($responses === [] ? [] : ['responses' => $responses]),
             'types' => (object) TypeFacts::of($all, $problems, RepresentationPolicy::fromConfig($document->representation)->enumNaming),
             'operations' => $operations,
             ...($webhooks === [] ? [] : ['webhooks' => $webhooks]),
+            ...($versions === null ? [] : ['apiVersions' => $versions->toArray()]),
             ...($diagnostics === [] ? [] : ['diagnostics' => $diagnostics]),
         ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION);
+    }
+
+    /**
+     * @param  list<DocumentTransformer>  $ownTransformers
+     * @return list<Diagnostic>
+     */
+    private static function leftOut(array $ownTransformers): array
+    {
+        $classes = array_unique(array_map(static fn (DocumentTransformer $transformer): string => ClassNames::publishable($transformer::class), $ownTransformers));
+
+        return array_values(array_map(static fn (string $class): Diagnostic => new Diagnostic(
+            severity: Severity::Warning,
+            code: 'facts.transformer-left-out',
+            message: sprintf('The document transformer %s did not run: it is code of the application, and a facts bundle carries none. Whatever it changes is missing here.', $class),
+            help: 'Build this document in the application, or state the change where a bundle can carry it: an attribute, another kind of extension, or an overlay.',
+        ), $classes));
     }
 
     /**

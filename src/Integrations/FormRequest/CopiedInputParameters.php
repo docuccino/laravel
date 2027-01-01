@@ -14,8 +14,8 @@ use Docuccino\Core\Extensions\Validation\RuleSet;
 use Docuccino\Core\Extensions\Validation\ValidationRule;
 use Docuccino\Core\Facts\ParameterFact;
 use Docuccino\Core\Patch\Contribution;
+use Docuccino\Core\Support\HeaderNames;
 use Docuccino\Laravel\Integrations\Validation\RuleOrdering;
-use Docuccino\Laravel\Support\HeaderNames;
 
 /**
  * Publishes a FormRequest's rules for a key it copies from a header or a query value

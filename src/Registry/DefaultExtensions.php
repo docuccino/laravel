@@ -21,6 +21,7 @@ use Docuccino\Core\Lint\SensitiveFieldLint;
 use Docuccino\Core\Lint\UndocumentedTagLint;
 use Docuccino\Core\Lint\UnpinnedRedirectLint;
 use Docuccino\Core\Lint\VacuousUnionLint;
+use Docuccino\Core\Versioning\ApiVersionTransformer;
 use Docuccino\Core\Workflows\WorkflowAssembly;
 use Docuccino\Laravel\Exceptions\DefaultExceptionToResponse;
 use Docuccino\Laravel\Extensions\AttributeParametersExtension;
@@ -57,7 +58,6 @@ use Docuccino\Laravel\Links\ResponseLinkFacts;
 use Docuccino\Laravel\Routing\LaravelRouteResolver;
 use Docuccino\Laravel\Support\GatePoliciesDigestContributor;
 use Docuccino\Laravel\Support\LeakageDigestContributor;
-use Docuccino\Laravel\Versioning\ApiVersionTransformer;
 use Docuccino\Laravel\Workflows\WorkflowStepExtension;
 
 /**

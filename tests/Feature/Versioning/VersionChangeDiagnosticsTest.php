@@ -196,3 +196,38 @@ it('reports what goes wrong at every stage of reading a change list', function (
             [$named('Semver\\ZzLabelBecameTitle').' was skipped: its version "1.10.0" is not a date version, so nothing can tell whether it shipped before or after this document\'s.', $spelling],
         ]);
 });
+
+/*
+ * A document is UTF-8 whoever writes it, so a declaration in another encoding is left out where it is read and named there.
+ */
+it('leaves out what is not UTF-8, and says so', function (): void {
+    $class = 'Docuccino\\Laravel\\Tests\\Fixtures\\Versioning\\NotUtf8\\';
+    $diagnostics = versioningDiagnostics('tests/Fixtures/Versioning/NotUtf8');
+    $schema = generateDocument(key: 'v')->document->toArray()['components']['schemas']['FormData'];
+
+    expect(array_map(static fn (Diagnostic $diagnostic): string => $diagnostic->message, $diagnostics))->toBe([
+        $class.'Edit was skipped: one of its declarations has text that is not UTF-8.',
+        $class.'Whole was skipped: its version, its description or what it applies to is not UTF-8.',
+    ])
+        ->and($diagnostics[0]->help)->toContain('as UTF-8')
+        // The other edit of the change stands, and nothing of the change that was left out.
+        ->and(array_keys($schema['properties']))->toBe(['id', 'name', 'publishedAt']);
+});
+
+it('loads no class that only a change it does not apply names', function (): void {
+    $asked = [];
+    $listen = static function (string $class) use (&$asked): void {
+        $asked[] = $class;
+    };
+    spl_autoload_register($listen, prepend: true);
+    try {
+        versioningDiagnostics('tests/Fixtures/Versioning/NotLoaded', '2026-06-01');
+        $newer = in_array('App\\Gone\\LongAgoData', $asked, true);
+        versioningDiagnostics('tests/Fixtures/Versioning/NotLoaded', '2025-06-01');
+    } finally {
+        spl_autoload_unregister($listen);
+    }
+
+    expect($newer)->toBeFalse()
+        ->and($asked)->toContain('App\\Gone\\LongAgoData');
+});

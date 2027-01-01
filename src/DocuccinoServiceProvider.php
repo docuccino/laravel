@@ -16,8 +16,11 @@ use Docuccino\Core\Extensions\Context\DocumentConfig;
 use Docuccino\Core\Extensions\Context\RouteContext;
 use Docuccino\Core\Inference\TypeEngine;
 use Docuccino\Core\Links\RenamedMembers;
+use Docuccino\Core\Lint\DocumentLints;
 use Docuccino\Core\Lint\ExampleSchemaLint;
+use Docuccino\Core\Lint\LeakageOptions;
 use Docuccino\Core\Lint\LintRuleOptions;
+use Docuccino\Core\Lint\LintSwitches;
 use Docuccino\Core\Lint\MissingDescriptionLint;
 use Docuccino\Core\Lint\OperationIdStyleLint;
 use Docuccino\Core\Lint\SensitiveFieldLint;
@@ -36,6 +39,8 @@ use Docuccino\Core\Spec\UirSpec;
 use Docuccino\Core\Support\ConfiguredFlag;
 use Docuccino\Core\TypeGrammar\DeclaredTypeParser;
 use Docuccino\Core\TypeGrammar\TypeStringParser;
+use Docuccino\Core\Versioning\RenamedResponseMembers;
+use Docuccino\Core\Versioning\VersionChangeSource;
 use Docuccino\Laravel\Commands\CacheCommand;
 use Docuccino\Laravel\Commands\ClearCommand;
 use Docuccino\Laravel\Commands\CoverageCommand;
@@ -52,8 +57,6 @@ use Docuccino\Laravel\Config\ConfigPublishers;
 use Docuccino\Laravel\Config\ConfiguredDocuments;
 use Docuccino\Laravel\Config\ConfiguredFlags;
 use Docuccino\Laravel\Config\DocumentConfigFactory;
-use Docuccino\Laravel\Config\LeakageOptions;
-use Docuccino\Laravel\Config\LintSwitches;
 use Docuccino\Laravel\Config\ViewerConfig;
 use Docuccino\Laravel\Engine\ConsoleBuild;
 use Docuccino\Laravel\Engine\ConsoleBuildWorkers;
@@ -101,10 +104,8 @@ use Docuccino\Laravel\Support\LeakageDigestContributor;
 use Docuccino\Laravel\Support\MiddlewareClasses;
 use Docuccino\Laravel\Support\RouteAuthentication;
 use Docuccino\Laravel\Support\SubclassAnswers;
-use Docuccino\Laravel\Versioning\RenamedResponseMembers;
 use Docuccino\Laravel\Versioning\Scaffold\ChangeStub;
 use Docuccino\Laravel\Versioning\VersionChangeCollector;
-use Docuccino\Laravel\Versioning\VersionChangeSource;
 use Docuccino\Laravel\Watch\ArtisanBuildRunner;
 use Docuccino\Laravel\Watch\BuildRunner;
 use Docuccino\Laravel\Watch\BuildToken;
@@ -682,22 +683,10 @@ final class DocuccinoServiceProvider extends PackageServiceProvider
         return app(BuildConfig::class)->section('lint.leakage');
     }
 
-    /**
-     * One `lint.<key>` bag as rule options. The rule's own answer when the key is absent
-     * comes from {@see LintSwitches::DEFAULTS}, so a config file predating the rule keeps
-     * whatever shipped with it.
-     *
-     * @param  key-of<LintSwitches::DEFAULTS>  $key
-     */
+    /** @param  key-of<LintSwitches::DEFAULTS>  $key */
     private static function lintRule(string $key): LintRuleOptions
     {
-        $rule = app(BuildConfig::class)->section('lint.'.$key);
-        $allow = is_array($rule['allow'] ?? null) ? array_values(array_filter($rule['allow'], 'is_string')) : [];
-
-        return new LintRuleOptions(
-            enabled: LintSwitches::enabled($key, $rule),
-            allow: $allow,
-        );
+        return DocumentLints::rule(app(BuildConfig::class)->section('lint'), $key);
     }
 
     /**

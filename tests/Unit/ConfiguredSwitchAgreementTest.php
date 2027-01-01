@@ -7,12 +7,12 @@ use Docuccino\Core\Diagnostics\Diagnostic;
 use Docuccino\Core\Extensions\Context\DocumentConfig;
 use Docuccino\Core\Extensions\Context\RepresentationPolicy;
 use Docuccino\Core\Extensions\Context\ViewerContext;
+use Docuccino\Core\Lint\LeakageOptions;
+use Docuccino\Core\Lint\LintSwitches;
 use Docuccino\Core\Lint\MissingDescriptionLint;
 use Docuccino\Core\Lint\SensitiveFieldLint;
 use Docuccino\Laravel\Config\ConfiguredFlags;
 use Docuccino\Laravel\Config\DocumentConfigFactory;
-use Docuccino\Laravel\Config\LeakageOptions;
-use Docuccino\Laravel\Config\LintSwitches;
 use Docuccino\Laravel\Pipeline\FragmentStore;
 use Docuccino\Laravel\Viewer\ViewerPage;
 

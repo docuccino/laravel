@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Docuccino\Laravel\Versioning\Scaffold;
 
 use Docuccino\Core\Support\Hydrate;
-use Docuccino\Laravel\Versioning\OasTypeNames;
+use Docuccino\Core\Versioning\OasTypeNames;
 
 /**
  * How the scaffolder spells the `type:` of a field a version removed, read off the shape the older

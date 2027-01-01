@@ -3,9 +3,10 @@
 declare(strict_types=1);
 
 use Docuccino\Core\Diagnostics\Diagnostic;
+use Docuccino\Core\Extensions\Schema\SchemaIdentity;
 use Docuccino\Core\Identity\IdentityGenerator;
+use Docuccino\Core\Versioning\SchemaFacet;
 use Docuccino\Laravel\Tests\Fixtures\SpatieData\ArticleData;
-use Docuccino\Laravel\Versioning\SchemaFacet;
 use Illuminate\Routing\Router;
 use Workbench\App\Data\FormData;
 use Workbench\App\Http\Controllers\VersionedFormController;
@@ -88,11 +89,11 @@ it('resolves each facet to the identity the build actually published it under', 
     $identity = new IdentityGenerator;
 
     expect($schemas['ArticleRequest']['x-docuccino']['id'])
-        ->toBe(SchemaFacet::Request->identityOf(ArticleData::class, $identity))
+        ->toBe(SchemaFacet::Request->identityOf(ArticleData::class, $identity, SchemaIdentity::id(ArticleData::class)))
         ->and($schemas['Article']['x-docuccino']['id'])
-        ->toBe(SchemaFacet::Response->identityOf(ArticleData::class, $identity))
-        ->and(SchemaFacet::Request->identityOf(ArticleData::class, $identity))
-        ->not->toBe(SchemaFacet::Response->identityOf(ArticleData::class, $identity));
+        ->toBe(SchemaFacet::Response->identityOf(ArticleData::class, $identity, SchemaIdentity::id(ArticleData::class)))
+        ->and(SchemaFacet::Request->identityOf(ArticleData::class, $identity, SchemaIdentity::id(ArticleData::class)))
+        ->not->toBe(SchemaFacet::Response->identityOf(ArticleData::class, $identity, SchemaIdentity::id(ArticleData::class)));
 });
 
 /*
@@ -103,7 +104,7 @@ it('resolves each facet to the identity the build actually published it under', 
 it('resolves a class that pinned its own diff identity', function (): void {
     $identity = new IdentityGenerator;
 
-    expect(SchemaFacet::Response->identityOf(ArticleData::class, $identity))
+    expect(SchemaFacet::Response->identityOf(ArticleData::class, $identity, SchemaIdentity::id(ArticleData::class)))
         ->not->toBe($identity->namedSchemaId(ArticleData::class))
         ->and(versionedArticleSchemas('tests/Fixtures/Versioning/OptionalResponseBody')['response']['required'])
         ->toContain('subtitle');

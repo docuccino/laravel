@@ -3,9 +3,10 @@
 declare(strict_types=1);
 
 use Docuccino\Core\Diagnostics\Diagnostic;
+use Docuccino\Core\Extensions\Schema\SchemaIdentity;
 use Docuccino\Core\Identity\IdentityGenerator;
+use Docuccino\Core\Versioning\SchemaFacet;
 use Docuccino\Laravel\Tests\Fixtures\SpatieData\ArticleData;
-use Docuccino\Laravel\Versioning\SchemaFacet;
 use Illuminate\Routing\Router;
 use Workbench\App\Data\FormData;
 use Workbench\App\Http\Controllers\VersionedFormController;
@@ -78,8 +79,8 @@ it('resolves a request rename to the identity the build published the request bo
     $schemas = generateDocument(key: 'v')->document->toArray()['components']['schemas'];
     $identity = new IdentityGenerator;
 
-    $request = SchemaFacet::Request->identityOf(ArticleData::class, $identity);
-    $response = SchemaFacet::Response->identityOf(ArticleData::class, $identity);
+    $request = SchemaFacet::Request->identityOf(ArticleData::class, $identity, SchemaIdentity::id(ArticleData::class));
+    $response = SchemaFacet::Response->identityOf(ArticleData::class, $identity, SchemaIdentity::id(ArticleData::class));
 
     expect($schemas['ArticleRequest']['x-docuccino']['id'])->toBe($request)
         ->and($schemas['Article']['x-docuccino']['id'])->toBe($response)

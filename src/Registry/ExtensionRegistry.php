@@ -24,6 +24,7 @@ use Docuccino\Core\Extensions\Contracts\RuleTransformer;
 use Docuccino\Core\Extensions\Contracts\TypeToSchema;
 use Docuccino\Core\Extensions\Contracts\Viewer;
 use Docuccino\Core\Extensions\Ordering\ExtensionSorter;
+use Docuccino\Core\Extensions\Ordering\TransformerOrder;
 use Docuccino\Core\Extensions\ResolvedExtensions;
 use Illuminate\Contracts\Container\Container;
 
@@ -58,15 +59,28 @@ final class ExtensionRegistry
      */
     public function resolve(Container $container, array $defaults, array $configExtensions): ResolvedExtensions
     {
-        $instances = $this->instances($container, $defaults, $configExtensions);
+        $shipped = $this->made($container, $defaults);
+        $added = $this->made($container, [...$this->registrations, ...$configExtensions]);
+        $instances = [...$shipped, ...$added];
         $sorter = new ExtensionSorter;
+
+        $builtIn = $own = [];
+        // One of Docuccino's that an application registers again is still Docuccino's.
+        $names = array_map(static fn (object $extension): string => $extension::class, $shipped);
+        foreach ($this->partition($instances, DocumentTransformer::class) as $transformer) {
+            if (in_array($transformer::class, $names, true)) {
+                $builtIn[] = $transformer;
+            } else {
+                $own[] = $transformer;
+            }
+        }
 
         return new ResolvedExtensions(
             routeResolvers: $sorter->sort($this->partition($instances, RouteResolver::class)),
             operationExtensions: $sorter->sort($this->partition($instances, OperationExtension::class)),
             typeToSchema: $sorter->sort($this->partition($instances, TypeToSchema::class)),
             exceptionToResponse: $sorter->sort($this->partition($instances, ExceptionToResponse::class)),
-            documentTransformers: $sorter->sort($this->partition($instances, DocumentTransformer::class)),
+            documentTransformers: TransformerOrder::arrange($builtIn, $own),
             ruleTransformers: $sorter->sort($this->partition($instances, RuleTransformer::class)),
             responseAnalysisTargets: $sorter->sort($this->partition($instances, ResponseAnalysisTarget::class)),
             responseStatusResolvers: $sorter->sort($this->partition($instances, ResponseStatusResolver::class)),
@@ -79,6 +93,8 @@ final class ExtensionRegistry
             errorResponseFinalizers: $sorter->sort($this->partition($instances, ErrorResponseFinalizer::class)),
             exceptionTranslators: $sorter->sort($this->partition($instances, ExceptionTranslator::class)),
             buildReporters: $sorter->sort($this->partition($instances, BuildReporter::class)),
+            ownTransformers: $own,
+            diagnostics: TransformerOrder::unheeded($builtIn, $own),
         );
     }
 
@@ -99,7 +115,7 @@ final class ExtensionRegistry
     {
         $viewers = [];
 
-        foreach ($this->instances($container, $defaults, $configExtensions) as $instance) {
+        foreach ($this->made($container, [...$defaults, ...$this->registrations, ...$configExtensions]) as $instance) {
             if ($instance instanceof Viewer) {
                 $viewers[$instance->name()] = $instance;
             }
@@ -109,18 +125,17 @@ final class ExtensionRegistry
     }
 
     /**
-     * Every registration as an instance, defaults first — the one order both consumers read, so a
-     * registration cannot reach the build and miss the viewer lookup or the other way round.
+     * Each registration as an instance, in the order given: defaults, then what was registered, then the config's,
+     * for the build and the viewer lookup alike.
      *
-     * @param  list<class-string|object>  $defaults
-     * @param  list<class-string|object>  $configExtensions
+     * @param  list<class-string|object|Closure>  $registrations
      * @return list<object>
      */
-    private function instances(Container $container, array $defaults, array $configExtensions): array
+    private function made(Container $container, array $registrations): array
     {
         $instances = [];
 
-        foreach ([...$defaults, ...$this->registrations, ...$configExtensions] as $registration) {
+        foreach ($registrations as $registration) {
             foreach ($this->expand($registration, $container) as $instance) {
                 $instances[] = $instance;
             }

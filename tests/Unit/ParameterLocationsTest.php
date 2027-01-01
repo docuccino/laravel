@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 use Docuccino\Core\Canonical\Canonicalizer;
 use Docuccino\Core\Document\Parameter;
+use Docuccino\Core\Support\ParameterLocations;
 use Docuccino\Laravel\Support\OverrideHint;
-use Docuccino\Laravel\Support\ParameterLocations;
 
 /*
  * The parameter locations: the reader that folds an author's word against them, and the set itself.

@@ -32,7 +32,7 @@ it('writes nothing that cannot be read, and says where it was', function (Closur
         $fragment = new OperationFragment('/orders', 'get', $operation->freeze(), 'GET /orders', componentSchemas: $components->schemas(), componentResponses: $components->responses(), notes: $notes->all(), facts: $operation->factData(), handler: 'App\Orders');
 
         $problems = new ValueReader;
-        $json = FactsWriter::write([$fragment], $components, $components, new DocumentConfig('default', []), app(MessagePaths::class), problems: $problems);
+        $json = FactsWriter::write([$fragment], $components, new DocumentConfig('default', []), app(MessagePaths::class), problems: $problems);
         $bundle = FactsBundle::read($json);
         if ($problems->problems() === []) {
             expect($bundle->problems())->toBe([], "depth {$depth}");
@@ -73,7 +73,7 @@ it('reads no operation as open to all where what it asks for is too deep to send
     $other = new OperationFragment('/other', 'get', OperationDraft::keepingFacts()->freeze(), 'GET /other', facts: [], handler: 'App\Other');
 
     $problems = new ValueReader;
-    $bundle = FactsBundle::read(FactsWriter::write([$deep, $other], new ComponentRegistry, new ComponentRegistry, new DocumentConfig('default', []), app(MessagePaths::class), problems: $problems));
+    $bundle = FactsBundle::read(FactsWriter::write([$deep, $other], new ComponentRegistry, new DocumentConfig('default', []), app(MessagePaths::class), problems: $problems));
 
     expect($problems->problems())->toContain("GET /orders {$member} nests more than 112 deep.")
         ->and($bundle->facts('GET', '/orders'))->toBeNull()
@@ -82,3 +82,28 @@ it('reads no operation as open to all where what it asks for is too deep to send
     'security' => [static fn (OperationDraft $on, array $nested) => $on->set('security', [['Deep' => $nested]], Contribution::integration('shop')), 'security'],
     'authorization' => [static fn (OperationDraft $on, array $nested) => $on->set('x-permissions', [['type' => 'role', 'values' => $nested]], Contribution::integration('shop')), 'authorization'],
 ]);
+
+/*
+ * What is not published has no say in what the published is called. Which of two routes of one path that is, the writer
+ * settles before there is a document, whatever order it is given them in.
+ */
+it('calls what the document publishes by its own name, whatever a route with no place in it asks for', function (bool $reversed): void {
+    $components = new ComponentRegistry;
+    $fragment = static function (string $path, string $says) use ($components): OperationFragment {
+        $operation = OperationDraft::keepingFacts();
+        $slot = $components->registerResponse('Problem', ['description' => $says]);
+        $operation->response('409')->set('$ref', '#/components/responses/'.$slot, Contribution::integration('shop'));
+
+        return new OperationFragment($path, 'get', $operation->freeze(), 'GET '.$path, componentResponses: [$slot => $components->responses()[$slot]], facts: $operation->factData(), handler: 'App\Orders');
+    };
+    // The one with no place is registered first, so it has the name as its slot.
+    $fragments = [$fragment('/orders/{b}', 'Refused.'), $fragment('/orders/{a}', 'Published.')];
+    $sent = json_decode(FactsWriter::write($reversed ? array_reverse($fragments) : $fragments, $components, new DocumentConfig('default', []), app(MessagePaths::class)), true);
+
+    expect($sent['responses']['Problem'])->toBe(['description' => 'Published.'])
+        ->and($sent['responses'])->toHaveCount(2)
+        ->and($sent)->not->toHaveKey('diagnostics')
+        ->and(array_column($sent['operations'], 'path'))->toBe(['/orders/{a}', '/orders/{b}'])
+        // What was found is left as it was, for whoever makes the document of it.
+        ->and($components->responses())->toHaveCount(2);
+})->with(['as found' => [false], 'the other way about' => [true]]);

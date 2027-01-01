@@ -21,7 +21,8 @@ use Docuccino\Core\Document\UirDocument;
 use Docuccino\Core\Support\Fqcn;
 use Docuccino\Core\Support\Hydrate;
 use Docuccino\Core\Support\Json;
-use Docuccino\Laravel\Versioning\SchemaFacet;
+use Docuccino\Core\Versioning\OperationVerb;
+use Docuccino\Core\Versioning\SchemaFacet;
 
 /**
  * Turns a diff between the version an application published and the one its code is now into draft

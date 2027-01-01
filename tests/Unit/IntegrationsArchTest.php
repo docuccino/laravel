@@ -190,7 +190,7 @@ function publicExtensionSurface(): array
         // request-header reads (an extension) publish a header under the framework's lookup key, and a
         // FormRequest's copied input (an integration) has to find that parameter by the same key — a
         // private copy of the fold is how a copy stops finding the header its read published.
-        'Docuccino\Laravel\Support\HeaderNames',
+        'Docuccino\Core\Support\HeaderNames',
         // And again: the ONE reading of whether laravel-actions validates for a dispatch and which of the
         // action's methods it runs doing so. The request-header reads (an extension) trace those hooks and
         // the laravel-actions integration documents the rules they validate by — two readings of the gate

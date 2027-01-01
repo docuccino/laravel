@@ -79,6 +79,20 @@ it('keeps the same host of the pair whichever order the routes were registered i
     expect($backwards['paths']['/api/zz-hosts'])->toEqual($forwards['paths']['/api/zz-hosts']);
 });
 
+it('decides each method of two hosts on its own, not by the first method a route answers', function (): void {
+    [$document, $diagnostics] = ($this->hostedDocument)(static function ($router): void {
+        $router->domain('b.example.com')->match(['GET', 'PUT'], 'api/zz-hosts', [AdminReportController::class, 'index']);
+        $router->domain('a.example.com')->put('api/zz-hosts', [ApiReportController::class, 'index']);
+    });
+    $item = $document['paths']['/api/zz-hosts'];
+
+    // Both answer PUT, and the first host in order keeps a contested one: that the other answers GET too says
+    // nothing of it.
+    expect($item['get']['servers'][0]['url'])->toBe('https://b.example.com')
+        ->and($item['put']['servers'][0]['url'])->toBe('https://a.example.com')
+        ->and(array_map(static fn ($d): ?string => $d->routeSignature, diagnosticsCoded($diagnostics, 'route.operation-collision')))->toBe(['PUT b.example.com/api/zz-hosts']);
+});
+
 it('lets a host-less route keep the URI when a hosted sibling arrives, byte for byte', function (): void {
     // Locality: adding a route must not move an unrelated route's emitted representation, and a
     // host-less route's operation id must not depend on whether a hosted sibling exists.

@@ -17,7 +17,7 @@ use Docuccino\Core\Inference\ActionRef;
 use Docuccino\Core\Inference\SourceLocation;
 use Docuccino\Core\Patch\Contribution;
 use Docuccino\Core\Provenance\Source;
-use Docuccino\Laravel\Support\HeaderNames;
+use Docuccino\Core\Support\HeaderNames;
 use Docuccino\Laravel\Support\LaravelActionHooks;
 use ReflectionClass;
 

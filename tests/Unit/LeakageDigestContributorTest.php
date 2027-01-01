@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 use Docuccino\Core\Examples\ExampleRedaction;
-use Docuccino\Laravel\Config\LeakageOptions;
+use Docuccino\Core\Lint\LeakageOptions;
 use Docuccino\Laravel\Support\LeakageDigestContributor;
 
 /*

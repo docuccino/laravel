@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Docuccino\Laravel\Tests\Support;
 
 use Closure;
+use Docuccino\Core\Content\CompiledContent;
 use Docuccino\Core\Content\ContentCompiler;
 use Docuccino\Core\Diagnostics\Diagnostic;
 use Docuccino\Core\Emit\UirEmitter;
@@ -12,43 +13,45 @@ use Docuccino\Core\Extensions\Context\DocumentConfig;
 use Docuccino\Core\Extensions\Schema\ComponentRegistry;
 use Docuccino\Core\Facts\ValueReader;
 use Docuccino\Core\Inference\TypeEngine;
+use Docuccino\Core\Links\ResponseLinkAssembly;
+use Docuccino\Core\Lint\DocumentLint;
 use Docuccino\Core\Pipeline\DocumentCompiler;
 use Docuccino\Core\Pipeline\GenerationResult;
 use Docuccino\Core\Pipeline\OperationFragment;
 use Docuccino\Core\Provenance\MessagePaths;
+use Docuccino\Core\Versioning\ApiVersionTransformer;
+use Docuccino\Core\Versioning\DeclaredVersions;
+use Docuccino\Laravel\Config\BuildConfig;
 use Docuccino\Laravel\Config\DocumentConfigFactory;
 use Docuccino\Laravel\Facts\FactsWriter;
 use Docuccino\Laravel\Pipeline\DocumentGenerator;
 use Docuccino\Laravel\Registry\DefaultExtensions;
 use Docuccino\Laravel\Registry\ExtensionRegistry;
+use Docuccino\Laravel\Versioning\VersionChangeCollector;
 
 /**
  * What core alone makes of the facts bundle of a build: its text, the document's settings and its content, and
  * nothing of the adapter or of the application. Every golden is held to it ({@see assertGolden()}).
  *
- * @phpstan-type Kept array{config: DocumentConfig, result: GenerationResult, fragments: list<OperationFragment>, components: ComponentRegistry, reported: list<Diagnostic>, registered: ComponentRegistry}
+ * @phpstan-type Kept array{config: DocumentConfig, result: GenerationResult, fragments: list<OperationFragment>, components: ComponentRegistry, reported: list<Diagnostic>, extensions: list<class-string|object>, versions: array{declared: DeclaredVersions, diagnostics: list<Diagnostic>}|null}
  */
 final class BundledBuild
 {
-    /** The goldens no bundle makes yet, with the reason. */
-    private const array NOT_YET = [
-        'versioned-overlapping-changes.uir.json' => self::VERSIONS,
-        'versioned-forms.openapi32.ids.json' => self::VERSIONS,
-    ];
-
-    private const string VERSIONS = 'What changed between API versions is code of the application, and an adapter transformer applies it to the document.';
-
     /** @var list<Kept> what the test built, in order */
     private array $built = [];
 
-    /** Builds a document as an application does, and keeps what its bundle is written from. */
-    public static function generate(DocumentConfig $config, ?DocumentGenerator $generator = null): GenerationResult
+    /**
+     * Builds a document as an application does, and keeps what its bundle is written from.
+     *
+     * @param  list<class-string|object>  $extensions  the application's own, and those of its packs
+     */
+    public static function generate(DocumentConfig $config, ?DocumentGenerator $generator = null, array $extensions = []): GenerationResult
     {
         $found = [];
-        $result = ($generator ?? app(DocumentGenerator::class))->generate($config, app(TypeEngine::class), assembling: static function (array $fragments, ComponentRegistry $components, array $reported) use (&$found): void {
-            $found = ['fragments' => $fragments, 'registered' => clone $components, 'components' => $components, 'reported' => $reported];
+        $result = ($generator ?? app(DocumentGenerator::class))->generate($config, app(TypeEngine::class), $extensions, assembling: static function (array $fragments, ComponentRegistry $components, array $reported) use (&$found): void {
+            $found = ['fragments' => $fragments, 'components' => clone $components, 'reported' => $reported];
         });
-        self::kept()->built[] = ['config' => $config, 'result' => $result, ...$found];
+        self::kept()->built[] = ['config' => $config, 'result' => $result, 'extensions' => $extensions, 'versions' => $config->declaresApiVersion() ? app(VersionChangeCollector::class)->declared($config) : null, ...$found];
 
         return $result;
     }
@@ -82,15 +85,19 @@ final class BundledBuild
     /** Holds the builds of a golden document to their bundles, or for a golden of another kind the last build. */
     public static function holdGolden(string $golden, string $published): void
     {
-        if (isset(self::NOT_YET[$golden])) {
-            return;
-        }
-
         $builds = str_ends_with($golden, '.uir.json')
             ? array_filter(self::kept()->built, static fn (array $kept): bool => (new UirEmitter)->emit($kept['result']->document) === $published)
             : array_slice(self::kept()->built, -1);
         expect(count($builds))->toBeGreaterThan(0, "Nothing holds {$golden} to a facts bundle: build it with generateDocument() or BundledBuild::generate().");
         array_map(self::hold(...), $builds);
+    }
+
+    /** Holds every build of a test to its bundle, and says how many there were. */
+    public static function holdAll(): int
+    {
+        array_map(self::hold(...), self::kept()->built);
+
+        return count(self::kept()->built);
     }
 
     /** Holds the last build to its bundle, bytes and diagnostics. */
@@ -109,7 +116,8 @@ final class BundledBuild
     private static function bundle(array $kept): string
     {
         $problems = new ValueReader;
-        $json = FactsWriter::write($kept['fragments'], $kept['registered'], $kept['components'], $kept['config'], app(MessagePaths::class), $kept['reported'], $problems);
+        $versions = $kept['versions'];
+        $json = FactsWriter::write($kept['fragments'], $kept['components'], $kept['config'], app(MessagePaths::class), [...$kept['reported'], ...$versions['diagnostics'] ?? []], $problems, $versions['declared'] ?? null, app(ExtensionRegistry::class)->resolve(app(), DefaultExtensions::all($kept['config']), $kept['extensions'])->ownTransformers, app(BuildConfig::class)->section('lint'));
         expect($problems->problems())->toBe([]);
 
         return WrittenBundle::checked($json);
@@ -119,7 +127,9 @@ final class BundledBuild
     private static function compile(string $json, DocumentConfig $config): array
     {
         $resolved = app(ExtensionRegistry::class)->resolve(app(), DefaultExtensions::all($config), []);
-        $ofCore = static fn (object $extension): bool => str_starts_with($extension::class, 'Docuccino\\Core\\');
+        // Of what the compiler brings itself, the application's own would be fed by the adapter.
+        $ofCore = static fn (object $extension): bool => str_starts_with($extension::class, 'Docuccino\\Core\\')
+            && ! $extension instanceof ApiVersionTransformer && ! $extension instanceof ResponseLinkAssembly && ! $extension instanceof DocumentLint;
         $collectors = array_values(array_filter($resolved->routeNoteCollectors, $ofCore));
         foreach ($collectors as $collector) {
             $collector->forget();
@@ -127,8 +137,8 @@ final class BundledBuild
 
         return self::outcome(app(DocumentCompiler::class)->compileBundle(
             $json,
-            $config,
-            app(ContentCompiler::class)->compile($config)[0],
+            null,
+            static fn (DocumentConfig $config): CompiledContent => app(ContentCompiler::class)->compile($config)[0],
             transformers: array_values(array_filter($resolved->documentTransformers, $ofCore)),
             collectors: $collectors,
         ));

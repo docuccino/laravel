@@ -18,6 +18,7 @@ use Docuccino\Core\Inference\SourceLocation;
 use Docuccino\Core\Inference\TypeEngine;
 use Docuccino\Core\Links\ResponseLinkAssembly;
 use Docuccino\Core\Pipeline\GenerationResult;
+use Docuccino\Core\Versioning\ApiVersionTransformer;
 use Docuccino\Core\Workflows\WorkflowAssembly;
 use Docuccino\Inference\PhpStan\Tests\Support\FixtureRunner;
 use Docuccino\Laravel\Tests\Fixtures\ResponseLinks\BranchingCrateResource;
@@ -42,7 +43,6 @@ use Docuccino\Laravel\Tests\Fixtures\ResponseLinks\Token;
 use Docuccino\Laravel\Tests\Fixtures\ResponseLinks\TokenController;
 use Docuccino\Laravel\Tests\Support\BundledBuild;
 use Docuccino\Laravel\Tests\Support\WorkbenchEngine;
-use Docuccino\Laravel\Versioning\ApiVersionTransformer;
 use Illuminate\Routing\Router;
 
 /**

@@ -9,6 +9,15 @@ use Docuccino\Attributes\Versioning\AppliesTo;
 use Docuccino\Core\Diagnostics\Diagnostic;
 use Docuccino\Core\Extensions\Context\AttributeSet;
 use Docuccino\Core\Extensions\Context\DocumentConfig;
+use Docuccino\Core\Extensions\Schema\SchemaIdentity;
+use Docuccino\Core\Versioning\DeclaredChange;
+use Docuccino\Core\Versioning\DeclaredVersions;
+use Docuccino\Core\Versioning\VerbDiagnostics;
+use Docuccino\Core\Versioning\VersionChange;
+use Docuccino\Core\Versioning\VersionChangeSet;
+use Docuccino\Core\Versioning\VersionChangeSource;
+use Docuccino\Core\Versioning\VersionEdit;
+use Docuccino\Laravel\Config\ConfiguredDocuments;
 use Docuccino\Laravel\Routing\AttributeCollector;
 use Docuccino\Laravel\Support\DeclaredClasses;
 use ReflectionClass;
@@ -20,18 +29,34 @@ use ReflectionClass;
  * the document the way every runtime migrations package writes one. It is not that nothing can run —
  * {@see AttributeCollector} states what instantiating an attribute does and does not guarantee.
  *
- * What it read is put in order by {@see VersionChangeSet::ordered()}.
+ * What it read is checked and put in order by {@see DeclaredVersions}.
  *
  * @internal
  */
 final readonly class VersionChangeCollector implements VersionChangeSource
 {
+    private const string SAVE_AS_UTF8 = 'Save the file that declares it as UTF-8, which is all a document can be written in.';
+
     public function __construct(
         private string $basePath,
+        private ConfiguredDocuments $documents,
         private AttributeCollector $attributes = new AttributeCollector,
     ) {}
 
     public function collect(DocumentConfig $document): VersionChangeSet
+    {
+        ['declared' => $declared, 'diagnostics' => $diagnostics] = $this->declared($document);
+        $set = $declared->collect($document);
+
+        return new VersionChangeSet($set->changes, $set->order, [...$diagnostics, ...$set->diagnostics], $set->published);
+    }
+
+    /**
+     * What the document declares as it stands, and what could not be read of it, each said once.
+     *
+     * @return array{declared: DeclaredVersions, diagnostics: list<Diagnostic>}
+     */
+    public function declared(DocumentConfig $document): array
     {
         [$directories, $diagnostics] = ChangeDirectories::resolve($this->basePath, $document);
 
@@ -52,14 +77,26 @@ final readonly class VersionChangeCollector implements VersionChangeSource
             }
         }
 
-        return VersionChangeSet::ordered($changes, $document, $diagnostics);
+        $said = [];
+        foreach ($diagnostics as $diagnostic) {
+            $said[$diagnostic->code."\0".$diagnostic->message] ??= $diagnostic;
+        }
+
+        $declared = new DeclaredVersions($changes, $this->documents->apiVersions());
+        $version = $document->apiVersion();
+        $applied = $version === null ? [] : array_map(static fn (VersionChange $change): string => $change->class, $declared->collect($document)->after($version));
+
+        return ['declared' => new DeclaredVersions(
+            array_map(static fn (DeclaredChange $change): DeclaredChange => in_array($change->name, $applied, true) ? self::identified($change) : $change, $changes),
+            $declared->published,
+        ), 'diagnostics' => array_values($said)];
     }
 
     /**
      * @param  class-string  $class
      * @param  list<Diagnostic>  $diagnostics
      */
-    private function declare(string $class, array &$diagnostics): ?VersionChange
+    private function declare(string $class, array &$diagnostics): ?DeclaredChange
     {
         $reflection = new ReflectionClass($class);
 
@@ -71,32 +108,51 @@ final readonly class VersionChangeCollector implements VersionChangeSource
             return null;
         }
 
-        $since = trim($declaration->since);
-        if ($since === '') {
-            $diagnostics[] = VerbDiagnostics::unapplicable($class, 'its #[ApiVersionChange] names no version, so nothing can tell which versions it applies to');
+        $edits = [];
+        foreach (DeclaredEdits::of($attributes) as $edit) {
+            if (self::isText($edit->toArray())) {
+                $edits[] = $edit;
+            } else {
+                $diagnostics[] = VerbDiagnostics::unapplicable($class, 'one of its declarations has text that is not UTF-8', self::SAVE_AS_UTF8);
+            }
+        }
+
+        $change = new DeclaredChange(
+            name: $class,
+            since: $declaration->since,
+            description: $declaration->description,
+            appliesTo: array_map(static fn (AppliesTo $appliesTo): string => $appliesTo->operation, $attributes->all(AppliesTo::class)),
+            edits: $edits,
+        );
+        if (! self::isText([$change->since, $change->description, ...$change->appliesTo])) {
+            $diagnostics[] = VerbDiagnostics::unapplicable($class, 'its version, its description or what it applies to is not UTF-8', self::SAVE_AS_UTF8);
 
             return null;
         }
 
-        $selectors = [];
-        foreach ($attributes->all(AppliesTo::class) as $appliesTo) {
-            $selector = trim($appliesTo->operation);
-            if ($selector === '') {
-                $diagnostics[] = VerbDiagnostics::unapplicable($class, 'one of its #[AppliesTo] declarations names no operation');
+        return $change;
+    }
 
-                continue;
-            }
+    /** With what each class it names pins, asked only of a change that is applied: it loads the class. */
+    private static function identified(DeclaredChange $change): DeclaredChange
+    {
+        return new DeclaredChange($change->name, $change->since, $change->description, $change->appliesTo, array_map(
+            static fn (VersionEdit $edit): VersionEdit => $edit->identifiedBy(self::pinned($edit->schema), self::pinned($edit->type)),
+            $change->edits,
+        ));
+    }
 
-            $selectors[] = $selector;
-        }
+    private static function pinned(string $class): ?string
+    {
+        $class = ltrim(trim($class), '\\');
 
-        return new VersionChange(
-            class: $class,
-            since: $since,
-            description: trim($declaration->description),
-            verbs: VerbOrder::read($attributes, $class, $diagnostics),
-            selectors: array_values(array_unique($selectors)),
-        );
+        return $class === '' ? null : SchemaIdentity::id($class);
+    }
+
+    /** @param  array<array-key, mixed>  $said */
+    private static function isText(array $said): bool
+    {
+        return array_filter($said, static fn (mixed $part): bool => is_string($part) && ! mb_check_encoding($part, 'UTF-8')) === [];
     }
 
     /**

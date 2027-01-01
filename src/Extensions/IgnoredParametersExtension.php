@@ -15,7 +15,7 @@ use Docuccino\Core\Extensions\Contracts\OperationPhase;
 use Docuccino\Core\Extensions\Ordering\ExtensionOrder;
 use Docuccino\Core\Extensions\Ordering\Priorities;
 use Docuccino\Core\Extensions\Validation\DeepObjectMembers;
-use Docuccino\Laravel\Support\ParameterLocations;
+use Docuccino\Core\Support\ParameterLocations;
 use Docuccino\Laravel\Support\UnmatchedDeclaration;
 
 /**

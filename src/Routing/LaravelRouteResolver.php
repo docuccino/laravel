@@ -84,6 +84,16 @@ final class LaravelRouteResolver implements RouteResolver
         return [...$this->pins->take(), ...$middleware];
     }
 
+    /** One PHP cannot load is a class all the same: what is wrong with it is for the build of its route to say. */
+    private static function isClass(string $name): bool
+    {
+        try {
+            return class_exists($name);
+        } catch (Throwable) {
+            return true;
+        }
+    }
+
     public function resolve(DocumentConfig $document): iterable
     {
         $collection = $this->router->getRoutes();
@@ -103,7 +113,7 @@ final class LaravelRouteResolver implements RouteResolver
             // what the router holds of it may be a package's additions alone.
             $unread = ! $this->registrations->failed() ? [] : array_values(array_filter(
                 array_map(MiddlewareName::name(...), array_diff($gathered, $excluded)),
-                static fn (string $name): bool => ! isset($aliases[$name]) && ! class_exists($name),
+                static fn (string $name): bool => ! isset($aliases[$name]) && ! self::isClass($name),
             ));
             $descriptor = $this->describe($route, $gathered, $excluded, $failure !== null || $unread !== [], $aliases, $groups);
 
@@ -125,7 +135,7 @@ final class LaravelRouteResolver implements RouteResolver
 
             foreach ($this->registrations->failed() ? [] : $descriptor->middleware as $entry) {
                 $name = MiddlewareName::name($entry);
-                if (! isset($aliases[$name]) && ! isset($groups[$name]) && ! class_exists($name) && $this->app?->bound($name) !== true) {
+                if (! isset($aliases[$name]) && ! isset($groups[$name]) && ! self::isClass($name) && $this->app?->bound($name) !== true) {
                     $unknown[$name][] = $descriptor->signature();
                 }
             }

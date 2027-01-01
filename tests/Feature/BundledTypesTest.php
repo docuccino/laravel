@@ -2,11 +2,13 @@
 
 declare(strict_types=1);
 
+use Docuccino\Core\Document\Operation;
 use Docuccino\Core\Extensions\Context\DocumentConfig;
 use Docuccino\Core\Extensions\Schema\ComponentRegistry;
 use Docuccino\Core\Facts\FactsBundle;
 use Docuccino\Core\Facts\ValueReader;
 use Docuccino\Core\Pipeline\GenerationResult;
+use Docuccino\Core\Pipeline\OperationFragment;
 use Docuccino\Core\Provenance\MessagePaths;
 use Docuccino\Laravel\Facts\FactsWriter;
 use Docuccino\Laravel\Facts\TypeFacts;
@@ -71,7 +73,7 @@ it('leaves out a type named after a file of this machine, and says so', function
     $components->registerSchema('Order', ['properties' => ['value' => ['$ref' => '#/components/schemas/Value']]], 'App\Order');
     $problems = new ValueReader;
 
-    $json = FactsWriter::write([], $components, $components, new DocumentConfig('default', []), app(MessagePaths::class), problems: $problems);
+    $json = FactsWriter::write([new OperationFragment('/orders', 'get', new Operation, 'GET /orders', componentSchemas: $components->schemas(), facts: [], handler: 'App\Orders')], $components, new DocumentConfig('default', []), app(MessagePaths::class), problems: $problems);
 
     expect($json)->not->toContain(basename(__FILE__))
         ->and($problems->problems())->toBe(['types.Value.identity is not text of 1 to 512 characters, none of them a control character.'])
