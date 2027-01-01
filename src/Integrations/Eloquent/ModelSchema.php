@@ -123,7 +123,7 @@ final class ModelSchema implements TypeToSchema
                 }
                 // The framework puts them over whatever the method wrote.
                 if ($relations !== []) {
-                    $object['properties'] = [...(array) ($object['properties'] ?? []), ...$relations];
+                    $object['properties'] = array_replace((array) ($object['properties'] ?? []), $relations);
                     $object['required'] = array_values(array_unique([...(array) ($object['required'] ?? []), ...$loaded], SORT_REGULAR));
                 }
                 $object = self::annotated($context, $object, $fqcn, $metadata);
@@ -550,7 +550,7 @@ final class ModelSchema implements TypeToSchema
             $seen[$name] = true;
         }
 
-        return array_keys($seen);
+        return array_map(strval(...), array_keys($seen));
     }
 
     /**

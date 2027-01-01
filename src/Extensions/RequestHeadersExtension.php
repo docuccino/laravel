@@ -89,7 +89,7 @@ final class RequestHeadersExtension implements OperationExtension
         $skipped = $this->skipped($operation, $context);
 
         foreach ($reads->headers() as $key => $header) {
-            if (in_array($key, $skipped, true) || IgnoredHeaders::parameter($key)) {
+            if (in_array((string) $key, $skipped, true) || IgnoredHeaders::parameter((string) $key)) {
                 continue;
             }
 

@@ -229,7 +229,7 @@ final class QueryBuilderTraceVisitor implements FollowsReturnType, TraceVisitor
      */
     public function read(): array
     {
-        return array_keys($this->read);
+        return array_map(strval(...), array_keys($this->read));
     }
 
     /**

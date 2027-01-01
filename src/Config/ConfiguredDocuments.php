@@ -137,7 +137,7 @@ final class ConfiguredDocuments
             }
         }
 
-        return VersionOrder::sorted(array_keys($versions));
+        return VersionOrder::sorted(array_map(strval(...), array_keys($versions)));
     }
 
     /** Whether `$key` names a configured document. */

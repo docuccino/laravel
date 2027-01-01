@@ -106,7 +106,7 @@ final class JsonApiDocument
 
         return new SchemaResult([
             'type' => 'object',
-            'properties' => ['data' => $object->schema, ...$members['properties']],
+            'properties' => array_replace(['data' => $object->schema], $members['properties']),
             'required' => ['data', ...$members['required']],
         ], $object->confidence);
     }

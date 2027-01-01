@@ -896,13 +896,13 @@ final readonly class ChangeScaffolder
                 return null;
             }
 
-            if (str_contains($key, '*')) {
+            if (str_contains((string) $key, '*')) {
                 self::note($gaps, sprintf('`%s` changed for some of the operations that publish it and not others, and "%s" cannot be spelled as a selector without matching more than itself, so nothing was written for it.', $name, $key));
 
                 return null;
             }
 
-            $selectors[] = $key;
+            $selectors[] = (string) $key;
         }
 
         sort($selectors, SORT_STRING);

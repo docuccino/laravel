@@ -370,7 +370,7 @@ final class EloquentModelReflector
 
         // $casts merged with the casts() method (Laravel 11+), the method winning on a key conflict —
         // mirrors HasAttributes::getCasts().
-        $casts = [...self::castMap($defaults['casts'] ?? []), ...$this->castsMethod->read($fqcn)];
+        $casts = array_replace(self::castMap($defaults['casts'] ?? []), $this->castsMethod->read($fqcn));
 
         return [
             'hidden' => self::stringList($defaults['hidden'] ?? []),

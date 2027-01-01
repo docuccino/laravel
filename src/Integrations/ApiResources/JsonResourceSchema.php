@@ -238,7 +238,7 @@ final class JsonResourceSchema implements TypeToSchema
 
         $merged = self::mergedInto($value, $member, $value);
 
-        return $merged === $value ? $component : [...$built, 'properties' => [...$properties, $key => $merged]];
+        return $merged === $value ? $component : [...$built, 'properties' => array_replace($properties, [$key => $merged])];
     }
 
     /**
@@ -271,7 +271,7 @@ final class JsonResourceSchema implements TypeToSchema
     {
         return [
             'type' => 'object',
-            'properties' => [$key => $data, ...($with['properties'] ?? [])],
+            'properties' => array_replace([$key => $data], $with['properties'] ?? []),
             'required' => [$key, ...($with['required'] ?? [])],
         ];
     }

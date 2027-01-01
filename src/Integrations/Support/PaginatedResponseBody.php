@@ -155,7 +155,7 @@ final class PaginatedResponseBody
 
         if ($restated !== []) {
             $inline = is_array($envelope['properties'] ?? null) ? $envelope['properties'] : [];
-            $page = [...$envelope, 'properties' => [...$inline, ...$restated]];
+            $page = [...$envelope, 'properties' => array_replace($inline, $restated)];
         }
 
         if ($properties === []) {
@@ -185,12 +185,12 @@ final class PaginatedResponseBody
         $open = array_key_exists('patternProperties', $member)
             || (array_key_exists('additionalProperties', $member) && $member['additionalProperties'] !== false);
         if ($open) {
-            return array_keys($sent);
+            return array_map(strval(...), array_keys($sent));
         }
 
-        $named = is_array($member['properties'] ?? null) ? array_keys($member['properties']) : [];
+        $named = is_array($member['properties'] ?? null) ? array_map(strval(...), array_keys($member['properties'])) : [];
 
-        return array_values(array_intersect(array_keys($sent), $named));
+        return array_values(array_intersect(array_map(strval(...), array_keys($sent)), $named));
     }
 
     /**
@@ -217,7 +217,7 @@ final class PaginatedResponseBody
             static fn (mixed $key): bool => is_string($key) && array_key_exists($key, $named),
         )) : [];
 
-        $properties = [...$own, ...$named];
+        $properties = array_replace($own, $named);
         foreach ($colliding as $key) {
             // Each side's own value where the other may not send the key, and the merge where both do.
             $alone = [

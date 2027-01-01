@@ -187,7 +187,7 @@ final class CopiedInputs
     {
         // A tagged object read off a key that moves is no partition of the body any more, so it is given up
         // first, and the rules that move are the ones the merged object would have given up.
-        $rules = $rules->releasing(array_keys(self::movable($rules, $copied)));
+        $rules = $rules->releasing(array_map(strval(...), array_keys(self::movable($rules, $copied))));
         $moved = self::movable($rules, $copied);
         if ($moved === []) {
             return $rules;
@@ -198,7 +198,7 @@ final class CopiedInputs
             $moved,
         ));
 
-        return $rules->without(array_keys($moved));
+        return $rules->without(array_map(strval(...), array_keys($moved)));
     }
 
     /**

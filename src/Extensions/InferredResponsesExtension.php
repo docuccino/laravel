@@ -672,7 +672,7 @@ final class InferredResponsesExtension implements OperationExtension
             foreach ($bodies as $mediaType => $schema) {
                 $content = $response->content($mediaType);
                 foreach ($schema as $keyword => $value) {
-                    $content->set($keyword, $value, Contribution::inference($source));
+                    $content->set((string) $keyword, $value, Contribution::inference($source));
                 }
             }
         });
@@ -700,7 +700,7 @@ final class InferredResponsesExtension implements OperationExtension
             // read as "no body at all", which is the one thing inference has ruled out.
             $content = $response->content($mediaType);
             foreach ($result->schema as $keyword => $value) {
-                $content->set($keyword, $value, $contribution);
+                $content->set((string) $keyword, $value, $contribution);
             }
         }
     }

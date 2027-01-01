@@ -28,7 +28,7 @@ final readonly class PrefixTagMapper implements TagMapper
         }
 
         foreach ($this->map as $prefix => $mapped) {
-            if ($prefix !== '' && str_starts_with($tag, $prefix)) {
+            if ($prefix !== '' && str_starts_with($tag, (string) $prefix)) {
                 return $mapped;
             }
         }

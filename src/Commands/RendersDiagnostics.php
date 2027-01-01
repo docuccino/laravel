@@ -127,7 +127,7 @@ trait RendersDiagnostics
 
         $codes = [];
         foreach ($tally as $code => $count) {
-            $codes[] = sprintf('%s (%d)', TerminalText::of($code), $count);
+            $codes[] = sprintf('%s (%d)', TerminalText::of((string) $code), $count);
         }
 
         $this->line(sprintf('  <fg=gray>Accepted, so --fail-on ignores them: %s</>', implode(', ', $codes)));

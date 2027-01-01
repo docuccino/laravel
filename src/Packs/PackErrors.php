@@ -91,7 +91,7 @@ final readonly class PackErrors implements ExceptionToResponse
 
         $content = $draft->content($entry['mediaType'] ?? 'application/json');
         foreach ($entry['schema'] as $keyword => $value) {
-            $content->set($keyword, $value, $by);
+            $content->set((string) $keyword, $value, $by);
         }
 
         return $draft;
